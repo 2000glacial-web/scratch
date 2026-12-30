@@ -1099,9 +1099,10 @@ func restore(d: Variant) -> bool:
 			if typeof(d[k]) != typeof(f[k]):
 				return false
 			f[k] = d[k]
+	var before_shop: bool = not d.lv.has("kind") # 아래에서 빈 칸을 채우면 d.lv도 함께 바뀌므로 먼저 본다
 	for k in ["lv", "mlv", "n", "first", "gauge", "ratio", "pot"]:
 		f[k].merge(fresh()[k])
-	if not d.lv.has("kind"): # 상점이 생기기 전 저장본: 쓰던 복권은 그대로 쓴다
+	if before_shop: # 상점이 생기기 전 저장본: 쓰던 복권은 그대로 쓴다
 		f.lv.kind = 2 if f.on.has("stock") else 1 if D.PLAY.any(func(m): return f.on.has(m)) else 0
 	for u in D.UP: # 예전 저장본의 긁개 단계는 지금 있는 단계까지만
 		f.lv[u.id] = clampi(int(f.lv[u.id]), 0, u.cost.size())
