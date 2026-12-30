@@ -110,7 +110,7 @@ func _ready() -> void:
 	man_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	man_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	man_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # 그림 색 그대로. 어둠만 조금 묻힌다
-	man_mat.albedo_color = Color(0.72, 0.72, 0.68)
+	man_mat.albedo_color = Color(0.95, 0.95, 0.92)
 	man_mat.uv1_scale = Vector3(1.0 / 6.0, 1, 1)
 	man = K.plane(self, Vector2(0.92, 1.15), man_mat, MAN)
 	man.visible = false
