@@ -26,11 +26,13 @@ var lamp := SpotLight3D.new()
 var t := 0.0
 var shown_brush := -1
 const MAN := Vector3(0.0, 2.11, -0.75) ## 그림 맨 위 한가운데
-const MAN_PX := Vector2(64, 80) ## 도트 그림 한 장의 칸 수
+const MAN_PX := Vector2(32, 44) ## 도트 그림 한 장의 칸 수
 const MAN_FRAMES := 10
 const TOP: Array[String] = ["bread", "water", "pawn"] ## 유리 앞 상판: 빵, 생수, 장신구 매입
 var man: MeshInstance3D ## 유리 너머의 빚쟁이: 3D 방에 세운 2D 도트 그림
 var man_mat := StandardMaterial3D.new()
+var glow: MeshInstance3D
+var glow_mat := StandardMaterial3D.new()
 var knock_t := 9.0
 var black := 0.0 ## 불이 꺼진 남은 시간. 그 사이에 나타나고 사라진다
 var here := false
@@ -112,10 +114,15 @@ func _ready() -> void:
 	man_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	man_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	man_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # 그림 색 그대로. 어둠만 조금 묻힌다
-	man_mat.albedo_color = Color(0.92, 0.84, 0.72)
+	man_mat.albedo_color = Color(0.72, 0.7, 0.68)
 	man_mat.uv1_scale = Vector3(1.0 / MAN_FRAMES, 1, 1)
 	man = K.plane(self, MAN_PX, man_mat, MAN) # 크기는 _pixel_fit에서 정한다
 	man.visible = false
+	glow_mat.albedo_texture = load("res://art/guest_light.png")
+	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow = K.plane(self, Vector2(1.14, 1.4), glow_mat, Vector3(0, 1.5, -0.84)) # 뒷문에서 비치는 불빛
+	glow.visible = false
 	var cal := SubViewport.new() # 벽에 건 빚 달력
 	cal.size = Vector2i(320, 440)
 	cal.disable_3d = true
@@ -572,6 +579,7 @@ func _step_man(dt: float) -> void:
 		here = want
 		remove_meta("turning")
 	man.visible = here
+	glow.visible = here
 	if not here:
 		return
 	knock_t += dt
@@ -584,6 +592,7 @@ func _step_man(dt: float) -> void:
 		"angry": f = 6 + int(t * 7.0) % 2
 		"happy": f = 8 + int(t * 2.5) % 2
 	man_mat.uv1_offset.x = f / float(MAN_FRAMES)
+	glow_mat.albedo_color = (Color(1.0, 0.42, 0.34) if mood == "angry" else Color(0.85, 0.85, 0.85)) * (0.94 + 0.06 * roundf(sin(t * 5.0)))
 	_pixel_fit()
 
 
@@ -595,7 +604,7 @@ func _pixel_fit() -> void:
 	var o := to_global(MAN) - cam.global_position
 	var z := -o.dot(b.z)
 	var per := lines / (2.0 * z * tan(deg_to_rad(cam.fov) / 2.0)) # 1미터에 화면 점이 몇 개인지
-	var n := maxf(1.0, roundf(per * 0.017))
+	var n := maxf(1.0, roundf(per * 0.030))
 	var wide := roundf(lines * get_viewport().get_visible_rect().size.aspect())
 	var half := Vector2(wide, lines) / 2.0
 	var at := Vector2(o.dot(b.x), o.dot(b.y)) * per
