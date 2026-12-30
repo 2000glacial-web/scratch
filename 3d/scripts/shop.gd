@@ -1,5 +1,5 @@
 extends Node3D
-## 오른쪽 면의 상점: 점원 없는 약국 카운터. 물건을 누르면 돈이 유리의 구멍으로 들어가고 물건이 나온다.
+## 오른쪽 면의 상점: 점원 없는 가게 카운터. 물건을 누르면 돈이 유리의 구멍으로 들어가고 물건이 나온다.
 ## 유리 너머 가운데(x -0.5~0.5)는 나중에 사람이 설 자리라 비워 둔다
 
 const K := preload("res://scripts/kit.gd")
@@ -31,17 +31,17 @@ func _ready() -> void:
 	rotation_degrees.y = -90
 	var set_ := Node3D.new()
 	add_child(set_)
-	var white := K.tex("gray", 0.7, 0.05, 0.6, Color(1.75, 1.8, 1.7))
+	var white := K.tex("gray", 0.7, 0.05, 0.6, Color(1.6, 1.5, 1.3))
 	var rust := K.tex("rust", 1.4, 0.5, 0.75)
 	var steel := K.tex("gray", 1.2, 0.7, 0.4, Color(1.1, 1.12, 1.12))
 	var dark := K.tex("dark", 1.0, 0.2)
-	var tile := K.tex("gray", 0.5, 0.0, 0.7, Color(0.55, 0.8, 0.75))
+	var tile := K.tex("gray", 0.5, 0.0, 0.7, Color(0.8, 0.72, 0.56))
 	# 계산대: 긴 흰 상판 아래에 불 켜진 유리 진열장
 	K.box(set_, Vector3(4.0, 0.07, 0.72), white, Vector3(0, 0.885, -0.24))
 	K.box(set_, Vector3(4.02, 0.03, 0.02), steel, Vector3(0, 0.885, 0.125))
 	K.box(set_, Vector3(3.9, 0.3, 0.6), white, Vector3(0, 0.15, -0.25))
 	K.box(set_, Vector3(3.9, 0.1, 0.61), dark, Vector3(0, 0.05, -0.24))
-	K.box(set_, Vector3(3.9, 0.56, 0.03), K.tex("gray", 0.6, 0.0, 0.8, Color(0.7, 1.0, 0.92)), Vector3(0, 0.58, -0.5))
+	K.box(set_, Vector3(3.9, 0.56, 0.03), K.tex("gray", 0.6, 0.0, 0.8, Color(0.85, 0.75, 0.6)), Vector3(0, 0.58, -0.5))
 	for i in 6:
 		K.box(set_, Vector3(0.035, 0.56, 0.6), steel, Vector3(-1.95 + i * 0.78, 0.58, -0.22))
 	K.box(set_, Vector3(3.9, 0.03, 0.03), steel, Vector3(0, 0.31, 0.06))
@@ -81,15 +81,14 @@ func _ready() -> void:
 	_paper("외상 사절", Vector2(0.44, 0.19), Vector3(-0.23, 2.1, -0.285), 3.0, Color(0.7, 0.08, 0.05))
 	_paper("돈은 여기에", Vector2(0.42, 0.13), Vector3(0, 1.17, -0.28), -1.5, Color(0.1, 0.1, 0.1))
 	_paper("현금만", Vector2(0.3, 0.16), Vector3(0.29, 2.09, -0.285), -5.0, Color(0.1, 0.2, 0.45))
-	# 간판: 불 켜진 흰 상자와 초록 십자
-	var board := K.box(self, Vector3(3.9, 0.32, 0.06), K.glow(Color(0.66, 0.82, 0.75), 0.42), Vector3(0, 2.47, -0.32))
-	board.layers = 2 # 가까운 상점 등이 간판을 하얗게 태우지 않게
-	K.label(self, "도깨비 약국", 0.26, Color(0.03, 0.26, 0.16), Vector3(0, 2.47, -0.28))
-	for x in [-1.45, 1.45]:
-		for v in [Vector3(0.24, 0.08, 0.02), Vector3(0.08, 0.24, 0.02)]:
-			K.box(self, v, K.glow(Color(0.1, 0.75, 0.35), 0.9), Vector3(x, 2.47, -0.28)).layers = 2
+	# 간판: 불 켜진 크림색 상자에 빨간 띠
+	for q in [[Vector3(3.9, 0.32, 0.06), Color(0.86, 0.74, 0.5), 0.0, 0.42], [Vector3(3.9, 0.04, 0.062), Color(0.75, 0.1, 0.06), 0.14, 0.6], [Vector3(3.9, 0.04, 0.062), Color(0.75, 0.1, 0.06), -0.14, 0.6]]:
+		K.box(self, q[0], K.glow(q[1], q[3]), Vector3(0, 2.47 + q[2], -0.32)).layers = 2 # 가까운 상점 등이 간판을 하얗게 태우지 않게
+	K.label(self, "도깨비 상점", 0.24, Color(0.5, 0.04, 0.03), Vector3(0, 2.47, -0.28))
+	K.label(self, "음료 과자", 0.13, Color(0.2, 0.13, 0.08), Vector3(-1.4, 2.47, -0.28))
+	K.label(self, "복권 잡화", 0.13, Color(0.2, 0.13, 0.08), Vector3(1.4, 2.47, -0.28))
 	for q in [[Vector3(-1.275, 2.2, -0.95), 1.2], [Vector3(1.25, 2.2, -0.95), 1.2], [Vector3(-0.98, 0.835, 0.02), 1.7], [Vector3(0.98, 0.835, 0.02), 1.7]]: # 형광등
-		var m := K.glow(Color(0.85, 1.0, 0.94), 2.0)
+		var m := K.glow(Color(1.0, 0.97, 0.85), 2.0)
 		tubes.append(m)
 		K.cyl(self, 0.014, q[1], m, q[0], Vector3(0, 0, 90), -1, 8)
 	for i in FRONT.size():
@@ -98,7 +97,7 @@ func _ready() -> void:
 		_place(REAR[i], Vector3(SPOT[i].x, SPOT[i].y, -1.03))
 	lamp.position = Vector3(0, 2.62, 1.5)
 	lamp.rotation_degrees = Vector3(-42, 0, 0)
-	lamp.light_color = Color(0.86, 1.0, 0.93)
+	lamp.light_color = Color(1.0, 0.93, 0.76)
 	lamp.light_specular = 0.15
 	lamp.light_energy = 3.2
 	lamp.light_cull_mask = 1
@@ -109,7 +108,7 @@ func _ready() -> void:
 	lamp.light_volumetric_fog_energy = 0.3
 	add_child(lamp)
 	inner.position = Vector3(0, 1.95, -0.62) # 유리 안쪽
-	inner.light_color = Color(0.8, 1.0, 0.92)
+	inner.light_color = Color(1.0, 0.94, 0.78)
 	inner.omni_range = 2.6
 	inner.light_energy = 1.5
 	inner.light_cull_mask = 1
@@ -118,7 +117,7 @@ func _ready() -> void:
 	for x in [-1.2, 1.2]: # 진열장 안
 		var o := OmniLight3D.new()
 		o.position = Vector3(x, 0.76, -0.02)
-		o.light_color = Color(0.9, 1.0, 0.92)
+		o.light_color = Color(1.0, 0.9, 0.7)
 		o.omni_range = 1.4
 		o.light_energy = 0.55
 		add_child(o)
@@ -135,32 +134,41 @@ func _paper(text: String, size: Vector2, at: Vector3, tilt: float, c: Color) -> 
 	return n
 
 
-## 약 상자. k는 pills.png의 칸 번호
-func _box(p: Node3D, k: int, at: Vector3, turn := 0.0) -> void:
+## 과자 봉지. k는 snacks.png의 칸 번호
+func _bag(p: Node3D, k: int, at: Vector3, tilt := 0.0) -> void:
 	if not boxes.has(k):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = load("res://art/pills.png")
+		m.albedo_texture = load("res://art/snacks.png")
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 		m.uv1_scale = Vector3(1 / 8.0, 1, 1)
 		m.uv1_offset = Vector3(k / 8.0, 0, 0)
-		m.roughness = 0.6
+		m.roughness = 0.4
 		boxes[k] = m
-	var s := Vector2(0.105, 0.14)
-	K.plane(p, s, boxes[k], at + Vector3(0, s.y / 2, 0.031).rotated(Vector3.UP, deg_to_rad(turn)), Vector3(0, turn, 0))
-	K.box(p, Vector3(s.x, s.y, 0.06), K.flat(Color(0.62, 0.6, 0.54), 0.0, 0.8), at + Vector3(0, s.y / 2, 0), Vector3(0, turn, 0))
+	K.plane(p, Vector2(0.15, 0.2), boxes[k], at + Vector3(0, 0.1, 0.03), Vector3(-6, 0, tilt))
 
 
-## 약병. 갈색 유리병과 흰 통
-func _bottle(p: Node3D, i: int, at: Vector3) -> void:
-	var tub := i % 3 == 0
-	var body := K.flat(Color(0.78, 0.8, 0.76) if tub else Color(0.26, 0.11, 0.04), 0.0, 0.5 if tub else 0.2)
-	var h := 0.1 if tub else 0.12
-	K.cyl(p, 0.038, h, body, at + Vector3(0, h / 2, 0), Vector3.ZERO, -1, 9)
-	K.cyl(p, 0.0385, h * 0.45, K.flat([Color(0.7, 0.68, 0.56), Color(0.5, 0.66, 0.6), Color(0.72, 0.5, 0.4)][i % 3 if not tub else i % 2 + 1], 0.0, 0.8), at + Vector3(0, h * 0.45, 0), Vector3.ZERO, -1, 9)
-	K.cyl(p, 0.028 if not tub else 0.04, 0.03, K.flat([Color(0.55, 0.1, 0.08), Color(0.8, 0.78, 0.7), Color(0.12, 0.3, 0.45)][i % 3 if not tub else i / 3 % 3], 0.0, 0.5), at + Vector3(0, h + 0.015, 0), Vector3.ZERO, -1, 9)
+## 캔, 컵라면, 사탕 통
+func _can(p: Node3D, k: int, at: Vector3) -> void:
+	K.cyl(p, 0.036, 0.11, K.flat([Color(0.62, 0.1, 0.07), Color(0.12, 0.3, 0.5), Color(0.75, 0.5, 0.1), Color(0.15, 0.4, 0.22)][k % 4], 0.3, 0.35), at + Vector3(0, 0.058, 0), Vector3.ZERO, -1, 9)
+	K.cyl(p, 0.0365, 0.035, K.flat(Color(0.8, 0.75, 0.62), 0.0, 0.7), at + Vector3(0, 0.055, 0), Vector3.ZERO, -1, 9)
+	K.cyl(p, 0.032, 0.008, K.flat(Color(0.7, 0.72, 0.72), 0.7, 0.3), at + Vector3(0, 0.116, 0), Vector3.ZERO, -1, 9)
 
 
-## 약국 살림: 파는 물건이 아니라 분위기를 내는 것들
+func _cup(p: Node3D, k: int, at: Vector3) -> void:
+	K.cyl(p, 0.038, 0.1, K.flat(Color(0.82, 0.78, 0.68), 0.0, 0.8), at + Vector3(0, 0.05, 0), Vector3.ZERO, 0.054, 10)
+	K.cyl(p, 0.044, 0.045, K.flat([Color(0.7, 0.12, 0.06), Color(0.8, 0.42, 0.08), Color(0.2, 0.42, 0.24)][k % 3], 0.0, 0.8), at + Vector3(0, 0.05, 0), Vector3.ZERO, 0.0515, 10)
+	K.cyl(p, 0.056, 0.008, K.flat(Color(0.86, 0.7, 0.4), 0.2, 0.5), at + Vector3(0, 0.104, 0), Vector3.ZERO, -1, 10)
+
+
+func _jar(p: Node3D, at: Vector3, colors: Array) -> void:
+	K.cyl(p, 0.075, 0.015, K.flat(Color(0.5, 0.52, 0.5), 0.3, 0.3), at + Vector3(0, 0.008, 0), Vector3.ZERO, -1, 12)
+	for i in 30:
+		K.ball(p, 0.02, K.flat(colors[i % colors.size()], 0.0, 0.35), at + Vector3(cos(i * 2.4) * 0.045, 0.03 + i / 6 * 0.028, sin(i * 2.4) * 0.045), Vector3.ONE, 6)
+	K.cyl(self, 0.074, 0.18, K.glass(Color(0.75, 0.9, 0.9, 0.12)), at + Vector3(0, 0.1, 0), Vector3.ZERO, -1, 14).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	K.cyl(p, 0.078, 0.03, K.flat(Color(0.65, 0.1, 0.07), 0.0, 0.4), at + Vector3(0, 0.205, 0), Vector3.ZERO, -1, 12)
+
+
+## 가게 살림: 파는 물건이 아니라 분위기를 내는 것들
 func _stock(p: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -168,18 +176,32 @@ func _stock(p: Node3D) -> void:
 		for row in 3:
 			var y: float = [2.075, 1.68, 1.14][row]
 			var kind := rng.randi() % 8
-			for i in q[1]:
-				if rng.randf() < 0.1:
-					continue
-				if i % 4 == 0:
-					kind = rng.randi() % 8
-				var at := Vector3(q[0] + 0.06 + i * 0.12, y, -1.15 if row else -1.1)
-				if (i / 4 + row) % 2 == 0:
-					_box(p, kind, at, rng.randf_range(-7, 7))
-					if row and rng.randf() < 0.6:
-						_box(p, kind, at + Vector3(0.004, 0.14, 0), rng.randf_range(-7, 7))
-				else:
-					_bottle(p, i + row, at)
+			var x: float = q[0]
+			var end: float = q[0] + q[1] * 0.12
+			var way := rng.randi() % 3
+			while x < end - 0.1:
+				var run := rng.randi_range(2, 4) # 같은 물건이 몇 개씩 나란히
+				kind = (kind + rng.randi_range(1, 5)) % 8
+				way = (way + 1) % 3
+				var w: float = [0.155, 0.082, 0.118][way]
+				for i in run:
+					if x + w > end:
+						break
+					var at := Vector3(x + w / 2, y, -1.15 if row else -1.1)
+					x += w
+					if rng.randf() < 0.1 or (row == 2 and at.x > -1.84 and at.x < -1.36): # 생쥐 뒤는 비워서 잘 보이게
+						continue
+					match way:
+						0:
+							_bag(p, kind, at, rng.randf_range(-5, 5))
+						1:
+							_can(p, kind, at)
+							if row:
+								_can(p, kind, at + Vector3(0, 0.12, 0))
+						2:
+							_cup(p, kind, at)
+							if row:
+								_cup(p, kind, at + Vector3(0, 0.11, 0))
 	# 음료 냉장고
 	var fx := 1.62
 	var ice := K.flat(Color(0.66, 0.72, 0.72), 0.1, 0.45)
@@ -208,8 +230,10 @@ func _stock(p: Node3D) -> void:
 	K.box(p, Vector3(0.34, 0.1, 0.26), old, Vector3(1.6, 0.975, -0.62))
 	K.box(p, Vector3(0.3, 0.12, 0.1), old, Vector3(1.6, 1.08, -0.68), Vector3(-15, 0, 0))
 	K.box(p, Vector3(0.2, 0.05, 0.004), K.flat(Color(0.02, 0.05, 0.03)), Vector3(1.6, 1.09, -0.627), Vector3(-15, 0, 0))
-	for i in 3:
-		_box(p, [4, 4, 0][i], Vector3(-1.72 + i * 0.13, 0.92, -0.1), 12 - i * 9)
+	_jar(p, Vector3(-1.72, 0.92, -0.08), [Color(0.8, 0.15, 0.1), Color(0.9, 0.7, 0.2), Color(0.3, 0.6, 0.3)])
+	_jar(p, Vector3(-1.52, 0.92, -0.1), [Color(0.85, 0.45, 0.6), Color(0.9, 0.85, 0.75)])
+	for i in 5: # 오른쪽 기둥에 매단 과자
+		_bag(p, [1, 4, 2, 5, 3][i], Vector3(1.87, 1.86 - i * 0.2, -0.34), 3 - i)
 	# 빛바랜 광고와 달력 (양옆 벽)
 	for q in [["ad", Vector2(0.42, 0.58), Vector3(-2.3, 1.62, -1.2), 2.0], ["calendar", Vector2(0.27, 0.36), Vector3(2.16, 1.75, -1.2), 0.0]]:
 		var m := StandardMaterial3D.new()
@@ -268,8 +292,8 @@ func _place(id: String, at: Vector3) -> void:
 	f.rotation_degrees.x = -12 if front else 0
 	f.scale = Vector3.ONE * (1.1 if front else 0.98)
 	n.add_child(f)
-	K.box(f, Vector3(0.61, 0.2, 0.012), K.flat(Color(0.8, 0.82, 0.74), 0.0, 0.9), Vector3.ZERO)
-	K.box(f, Vector3(0.63, 0.22, 0.008), K.flat(Color(0.05, 0.36, 0.22), 0.0, 0.7), Vector3(0, 0, -0.004))
+	K.box(f, Vector3(0.61, 0.2, 0.012), K.flat(Color(0.84, 0.76, 0.56), 0.0, 0.9), Vector3.ZERO)
+	K.box(f, Vector3(0.63, 0.22, 0.008), K.flat(Color(0.62, 0.1, 0.06), 0.0, 0.7), Vector3(0, 0, -0.004))
 	tags[id] = [K.label(f, "", 0.078, Color(0.04, 0.07, 0.06), Vector3(0, 0.047, 0.012)), K.label(f, "", 0.086, Color(0.7, 0.06, 0.04), Vector3(0, -0.047, 0.012)), goods[id]]
 	gone[id] = _paper("품절", Vector2(0.26, 0.15), at + Vector3(0, 0.16, 0.02), -6.0, Color(0.7, 0.08, 0.05))
 	K.spot(n, "shop_" + id, Vector3(0.74, 0.56, 0.3) if front else Vector3(0.64, 0.52, 0.34), Vector3(0, 0.13, 0.14) if front else Vector3(0, 0.1, 0.0))

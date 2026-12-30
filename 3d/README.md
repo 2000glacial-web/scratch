@@ -27,7 +27,7 @@
 | `scripts/room.gd` | 방과 빛 |
 | `scripts/machines.gd` | 기계와 뽑기 벽 생김새 |
 | `scripts/pusher.gd`, `push_pile.gd` | 동전 밀기의 물리와 생김새, 처음 쌓인 모양 |
-| `scripts/shop.gd` | 오른쪽 약국 상점 |
+| `scripts/shop.gd` | 오른쪽 상점(점원 없는 카운터) |
 | `scripts/ticket.gd`, `money.gd`, `helpers.gd`, `deco.gd` | 복권, 바닥의 돈, 크레인과 생쥐, 장신구 |
 | `scripts/ui.gd` | 화면 위 글씨와 창 |
 | `art/models/` | 블렌더로 만든 장신구 8개와 생쥐 |

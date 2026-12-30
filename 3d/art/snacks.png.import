@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bc8t3nqwfnoxg"
-path="res://.godot/imported/pills.png-78c148b4815fb4942812153784b58389.ctex"
+uid="uid://dde8ihisfv787"
+path="res://.godot/imported/snacks.png-6c1b50b8d1e6cc4e4e1ea46899b4e031.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/pills.png"
-dest_files=["res://.godot/imported/pills.png-78c148b4815fb4942812153784b58389.ctex"]
+source_file="res://art/snacks.png"
+dest_files=["res://.godot/imported/snacks.png-6c1b50b8d1e6cc4e4e1ea46899b4e031.ctex"]
 
 [params]
 
