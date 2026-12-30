@@ -125,6 +125,7 @@ func _ready() -> void:
 	game.item_ready.connect(func(): ui.show_panel("item"))
 	game.shelf_changed.connect(deco.refresh)
 	game.bought.connect(func(id): if id == "brush": _make_tool())
+	game.bought.connect(shop.sold)
 	game.escaped.connect(_win)
 	money.got.connect(func(v):
 		game.collect(v)

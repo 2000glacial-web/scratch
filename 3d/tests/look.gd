@@ -107,7 +107,7 @@ func run() -> void:
 				main.game.s.lv.pins = int("0" + w.trim_prefix("idle")) if w != "idle" else 0
 				main.game.buy("cash")
 				await wait(20)
-			"left", "right", "right0", "sell":
+			"left", "right", "right0", "sell", "shopbuy":
 				if w != "right0": rich()
 				main.game.s.on.erase("x")
 				if w == "sell":
@@ -124,6 +124,11 @@ func run() -> void:
 				else:
 					main.view = -1 if w == "left" else 1
 					await wait(90)
+				if w == "shopbuy": # 돈이 들어가고 물건이 나오는 움직임
+					main._shop_buy("rat")
+					for k in 3:
+						await wait([16, 26, 24][k])
+						await shot("shopbuy_%d" % k)
 			_:
 				rich()
 				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all
