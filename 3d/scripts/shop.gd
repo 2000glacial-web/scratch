@@ -116,7 +116,7 @@ func _ready() -> void:
 	man_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # 그림 색 그대로. 어둠만 조금 묻힌다
 	man_mat.albedo_color = Color(0.72, 0.7, 0.68)
 	man_mat.uv1_scale = Vector3(1.0 / MAN_FRAMES, 1, 1)
-	man = K.plane(self, MAN_PX, man_mat, MAN) # 크기는 _pixel_fit에서 정한다
+	man = K.plane(self, MAN_PX, man_mat, MAN) # 크기는 pixel_fit에서 정한다
 	man.visible = false
 	glow_mat.albedo_texture = load("res://art/guest_light.png")
 	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
@@ -594,23 +594,23 @@ func _step_man(dt: float) -> void:
 		"happy": f = 8 + int(t * 2.5) % 2
 	man_mat.uv1_offset.x = f / float(MAN_FRAMES)
 	glow_mat.albedo_color = (Color(1.0, 0.42, 0.34) if mood == "angry" else Color(0.85, 0.85, 0.85)) * (0.94 + 0.06 * roundf(sin(t * 5.0)))
-	_pixel_fit()
+	pixel_fit(man, to_global(MAN), 0.030)
 
 
 ## 도트 한 칸이 화면 점의 정수배가 되고 늘 정면을 보게 맞춘다. 그래야 칸 크기가 들쭉날쭉하거나 뭉개지지 않는다
-func _pixel_fit() -> void:
+func pixel_fit(n_: MeshInstance3D, top: Vector3, cell: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var b := cam.global_basis
 	var lines := roundf(get_viewport().get_visible_rect().size.y * get_viewport().get_screen_transform().get_scale().y * get_viewport().scaling_3d_scale)
-	var o := to_global(MAN) - cam.global_position
+	var o := top - cam.global_position
 	var z := -o.dot(b.z)
 	var per := lines / (2.0 * z * tan(deg_to_rad(cam.fov) / 2.0)) # 1미터에 화면 점이 몇 개인지
-	var n := maxf(1.0, roundf(per * 0.030))
+	var n := maxf(1.0, roundf(per * cell))
 	var wide := roundf(lines * get_viewport().get_visible_rect().size.aspect())
 	var half := Vector2(wide, lines) / 2.0
 	var at := Vector2(o.dot(b.x), o.dot(b.y)) * per
 	var low := (at - MAN_PX * n * Vector2(0.5, 1.0) + half).round() - half # 왼쪽 아래 모서리를 화면 점에 딱 맞춘다
 	at = (low + MAN_PX * n / 2.0) / per
-	man.global_transform = Transform3D(b.scaled_local(Vector3(n / per, n / per, 1)), cam.global_position + b.x * at.x + b.y * at.y - b.z * z)
+	n_.global_transform = Transform3D(b.scaled_local(Vector3(n / per, n / per, 1)), cam.global_position + b.x * at.x + b.y * at.y - b.z * z)
 
 

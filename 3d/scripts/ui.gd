@@ -39,6 +39,7 @@ var mid := CenterContainer.new()
 var live: Array[Callable] = [] ## 창이 열려 있는 동안 계속 고쳐 쓰는 글씨
 var bar := VBoxContainer.new()
 var turns: Array[Button] = []
+var hud: PanelContainer ## 왼쪽 아래의 돈과 배
 
 ## 창에 보여 주는 명령어: [번호, 이름, 켜고 끌 수 있는지, 하는 일]
 const CMD := [
@@ -103,6 +104,7 @@ func _ready() -> void:
 	back.mouse_filter = MOUSE_FILTER_IGNORE
 	back.add_theme_stylebox_override("panel", box(Color(0.05, 0.035, 0.03, 0.82), Color("7a5a38"), 2, 10))
 	add_child(back)
+	hud = back
 	back.add_child(top)
 	for l in [cash, sub]:
 		l.add_theme_font_override("font", f2)
@@ -247,6 +249,8 @@ func say(t: String, sec := 3.5) -> void:
 
 func _process(dt: float) -> void:
 	var s: Dictionary = game.s
+	hud.visible = not s.won
+	bar.visible = not s.won
 	cash.text = D.won(main.shown_cash)
 	var pot: float = s.pot.mach + s.pot.stock
 	sub.text = "판돈 %s" % D.won(game.price()) + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n투입기 %s" % D.won(s.pot.mach) if s.lv.feed else "")
@@ -352,8 +356,9 @@ func show_panel(id: String, arg := "") -> void:
 		c.queue_free()
 	panel.visible = true
 	shade.visible = true
-	shade.color.a = 0.0 if id == "cmd" else 0.55 # 명령어 창은 화면을 비교할 수 있게 왼쪽에 붙인다
+	shade.color.a = 0.0 if id in ["cmd", "win"] else 0.55 # 명령어 창은 화면을 비교할 수 있게 왼쪽에 붙인다
 	mid.offset_right = -560.0 if id == "cmd" else 0.0
+	mid.offset_top = 404.0 if id == "win" else 0.0 # 결말 글은 장면을 가리지 않게 아래에
 	call("_p_" + id)
 	panel.reset_size()
 
@@ -885,18 +890,12 @@ func _p_win() -> void:
 	var s: Dictionary = game.s
 	var e: String = s.end if s.end != "" else "pay"
 	head(D.ENDS[e])
-	var pic := TextureRect.new()
-	pic.texture = load("res://art/end_%s.png" % e)
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	pic.custom_minimum_size = Vector2(640, 320)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	body.add_child(pic)
 	body.add_child(label({
 		pay = "빚을 모두 갚고 문으로 당당히 걸어 나왔어요.\n오랜만에 보는 아침 해가 눈부셔요.",
 		tunnel = "생쥐를 따라 땅굴을 빠져나왔어요. 빚은 %s 남았지만,\n그건 이제 빈방에 남은 장판이 갚을 거예요." % D.won(game.debt_left()),
-		boss = "카운터 너머에 서 있던 건 모자와 양복을 쓴 나였어요.\n방에 새 사람이 들어왔네요. 이제 빚을 받으러 갈 시간이에요.",
-		bet = "도깨비가 차용증을 푸른 불에 태우고 벽을 뚝딱 열어 줬어요.\n그날 밤, 둘은 해가 뜰 때까지 막걸리를 마셨어요.",
-	}[e], 22, CREAM, 640))
+		boss = "유리에 비친 건 모자와 양복 차림의 나였어요.\n테이블에는 새 차용증이 놓여 있어요. 곧 다음 사람이 올 거예요.",
+		bet = "도깨비가 차용증을 푸른 불에 태워 버렸어요. 이제 문은 잠겨 있지 않아요.\n그날 밤, 둘은 해가 뜰 때까지 막걸리를 마셨어요.",
+	}[e], 22, CREAM, 700))
 	body.add_child(label("%d시간 %d분   복권 %s장   머신 %s판   가장 크게 딴 돈 %s\n본 결말 %d/%d: %s" % [int(s.t / 3600), int(s.t / 60) % 60, D.comma(s.sold), D.comma(s.plays), D.won(s.best), s.ends.size(), D.ENDS.size(), ", ".join(D.ENDS.keys().map(func(k): return D.ENDS[k] if k in s.ends else "???"))], 18, AMBER, 640))
 	var r := HBoxContainer.new()
 	r.add_child(button("처음부터 다시 하기", func(): main.restart()))

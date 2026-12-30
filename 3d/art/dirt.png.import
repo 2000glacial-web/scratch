@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://4lsct7wlx8bb"
-path="res://.godot/imported/end_bet.png-52542c90048da8e335dcdd574ffbcfc5.ctex"
+uid="uid://dwr451f11yjyk"
+path="res://.godot/imported/dirt.png-3b32c912863136ed31c8b8ddf819e7de.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/end_bet.png"
-dest_files=["res://.godot/imported/end_bet.png-52542c90048da8e335dcdd574ffbcfc5.ctex"]
+source_file="res://art/dirt.png"
+dest_files=["res://.godot/imported/dirt.png-3b32c912863136ed31c8b8ddf819e7de.ctex"]
 
 [params]
 

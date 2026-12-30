@@ -139,7 +139,8 @@ func run() -> void:
 					g.s.end = w.trim_prefix("end_")
 					g.s.ends = [g.s.end]
 					g.s.won = true
-					main.ui.show_panel("win")
+					main._win()
+					await wait(OS.get_environment("AT").to_int() if OS.get_environment("AT") else 600)
 				elif w.begins_with("item_"):
 					g.s.item = {tool = w.trim_prefix("item_"), v = 120.0}
 					main.ui.show_panel("item")

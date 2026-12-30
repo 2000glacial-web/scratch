@@ -38,6 +38,7 @@ var shown_bins := []
 var eyes: StandardMaterial3D ## 도깨비의 눈: 꽝 게이지가 찰수록 붉어진다
 var candle: OmniLight3D
 var flame: MeshInstance3D
+var mask: Node3D ## 슬롯 위의 도깨비 가면
 var goblin_spot: StaticBody3D
 var wisps: Array[MeshInstance3D] = [] ## 도깨비가 깨면 떠다니는 푸른 불
 var lines: Array[MeshInstance3D] = []
@@ -358,6 +359,7 @@ func _goblin(n: Node3D) -> void:
 	face_.rotation_degrees.x = 4
 	face_.scale = Vector3.ONE * 1.2
 	n.add_child(face_)
+	mask = face_
 	eyes = K.glow(Color(1.0, 0.45, 0.1), 0.6)
 	for x in [-1, 1]: # 움푹한 눈구멍 안의 눈빛
 		K.ball(face_, 0.0125, eyes, Vector3(x * 0.028, 0.1375, 0.036), Vector3(1.25, 0.62, 0.6), 10).rotation_degrees.z = x * 16

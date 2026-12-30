@@ -15,6 +15,7 @@ const Chart := preload("res://scripts/chart.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Tunnel := preload("res://scripts/tunnel.gd")
+const Ending := preload("res://scripts/ending.gd")
 const Deco := preload("res://scripts/deco.gd")
 const SAVE := "user://save.dat"
 const REST := Vector3(0.6, 0.762, 0.36) ## 긁는 동전이 쉬는 자리
@@ -32,6 +33,7 @@ var helpers := Helpers.new()
 var deco := Deco.new()
 var shop := Shop.new()
 var tunnel := Tunnel.new()
+var ending := Ending.new()
 var view := 0 ## 보는 쪽: -1 왼쪽 뽑기, 0 정면, 1 오른쪽 상점
 var yaw := 0.0
 var feeding := [] ## 판매기로 들어가는 복권들
@@ -97,6 +99,8 @@ func _ready() -> void:
 	add_child(shop)
 	tunnel.game = game
 	add_child(tunnel)
+	ending.main = self
+	add_child(ending)
 	_props()
 	cam.position = CAM
 	cam.rotation_degrees.x = -22.0
@@ -370,6 +374,7 @@ func _begin() -> void:
 	_draw_cards()
 	deco.refresh()
 	room.door_leaf.rotation.y = 0.0
+	ending.stop()
 	idle = 0.0
 	if game.s.won:
 		_win()
@@ -419,15 +424,8 @@ func _win() -> void:
 		ui.close()
 	drag = {}
 	held = false
-	var tw := create_tween()
-	if game.s.end in ["tunnel", "boss", "bet"]:
-		tw.tween_interval(0.8)
-		tw.tween_callback(func(): ui.show_panel("win"))
-		return
-	view = 1
-	tw.tween_property(room.door_leaf, "rotation:y", -1.7, 2.2).set_trans(Tween.TRANS_QUAD)
-	tw.tween_interval(0.6)
-	tw.tween_callback(func(): ui.show_panel("win"))
+	view = 0
+	ending.start(game.s.end if game.s.end != "" else "pay")
 
 
 # ───────── 마우스 ─────────
@@ -519,6 +517,8 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _press(p: Vector2) -> void:
+	if game.s.won:
+		ending.skip()
 	if ui.open != "" or game.s.won:
 		return
 	if not drag.is_empty(): # 놓은 것을 놓친 경우 (창 밖에서 놓기 등)
@@ -870,8 +870,11 @@ func _process(dt: float) -> void:
 	post.material.set_shader_parameter("tt", tt)
 	post.material.set_shader_parameter("sleepy", sleepy * (0.55 + 0.45 * pow(maxf(0.0, sin(tt * 0.9)), 3.0)))
 	post.material.set_shader_parameter("black", clampf(minf(game.dark * 1.5, (4.0 - game.dark) * 2.5), 0.0, 1.0) if game.dark > 0 else 0.0)
-	shop.visible = yaw < -1.0
-	machines.seen = absf(yaw) < 60.0
+	if ending.how != "": # 결말에서는 장면이 눈을 움직인다
+		ending.step(dt)
+		post.material.set_shader_parameter("black", ending.black)
+	shop.visible = yaw < -1.0 or ending.how in ["boss", "pay"]
+	machines.seen = absf(yaw) < 60.0 or ending.how != ""
 	machines.pusher.sound = sound.on
 	machines.gacha_lamp.visible = yaw > 1.0
 	speed *= pow(0.0005, dt)
