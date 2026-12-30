@@ -284,6 +284,18 @@ func basic() -> void:
 	check("구슬 위험도 바꾸기", s.risk == 2)
 	s.lv.pins = 0
 	main.ui.close()
+	# 당첨 효과: 배수가 클수록 단계가 오르고, 곧바로 또 터지면 낮춰 보여 주고, 차분하게면 1단계까지만
+	var pt = main.party
+	pt.calm()
+	check("당첨 효과 단계", D.PLAY.all(func(m): return range(4).all(func(k): return pt.tier(m, pt.STEP[m][k]) == k + 1 and pt.tier(m, pt.STEP[m][k] * 0.95) == k)))
+	check("가장 큰 당첨은 방 전체", pt.win("slot", 150.0) == 4 and pt.show_k == 4 and pt.show_t == 0.0)
+	pt.age.slot = 99.0
+	check("잇달아 터지면 한 단계 낮게", pt.win("slot", 150.0) == 3)
+	pt.calm()
+	pt.soft = true
+	check("차분하게는 1단계까지", pt.win("slot", 150.0) == 1 and pt.show_t > 9.0)
+	pt.soft = false
+	pt.calm()
 	# 규칙이 기준표와 맞는지
 	var g = main.Game.new()
 	g.s.n.wheel = 99

@@ -6,6 +6,7 @@ const D := preload("res://scripts/data.gd")
 const Game := preload("res://scripts/game.gd")
 const Room := preload("res://scripts/room.gd")
 const Machines := preload("res://scripts/machines.gd")
+const Party := preload("res://scripts/party.gd")
 const Ticket := preload("res://scripts/ticket.gd")
 const Money := preload("res://scripts/money.gd")
 const Helpers := preload("res://scripts/helpers.gd")
@@ -23,6 +24,7 @@ const CAM := Vector3(0, 1.86, 1.28)
 var game := Game.new()
 var room := Room.new()
 var machines := Machines.new()
+var party := Party.new() ## 당첨 효과
 var ticket := Ticket.new()
 var money := Money.new()
 var helpers := Helpers.new()
@@ -71,6 +73,10 @@ func _ready() -> void:
 	add_child(room)
 	machines.game = game
 	add_child(machines)
+	party.main = self
+	party.machines = machines
+	party.room = room
+	add_child(party)
 	ticket.game = game
 	ticket.position = Vector3(0, 0.7525, 0.17)
 	add_child(ticket)
@@ -117,9 +123,7 @@ func _ready() -> void:
 		money.spill(from[0], v, ratio, from[1])
 		machines.hit(m, 2.0 if big else 1.0)
 		sound.play("pour%d" % (2 if ratio >= 12 else 1 if ratio >= 3 else 0), clampf(-7.0 + 3.0 * log(1.0 + ratio), -6.0, 6.0))
-		if big:
-			machines.blaze(m, clampf(0.6 + ratio / 40.0, 0.7, 2.0))
-			bump(0.0, 0.25))
+		party.win(m, ratio / game.bonus(m)))
 	game.boomed.connect(bump)
 	game.ticket_changed.connect(func():
 		ticket.refresh()
@@ -312,7 +316,7 @@ func store(last_one := false) -> void:
 	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({game = game.snapshot(), quality = quality, sound = sound.on})
+	f.store_var({game = game.snapshot(), quality = quality, sound = sound.on, soft = party.soft})
 	var ok := f.get_error() == OK
 	f.close()
 	if ok:
@@ -327,6 +331,7 @@ func load_game() -> void:
 			f.close()
 		if d is Dictionary and game.restore(d.get("game")):
 			sound.on = d.get("sound", true)
+			party.soft = d.get("soft", false) == true
 			set_quality(clampi(int(d.get("quality", 1)), 0, 2))
 		else: # 못 읽는 저장본은 지우지 않고 옆에 남겨 둔다
 			DirAccess.copy_absolute(SAVE, SAVE + ".bad")
@@ -345,6 +350,7 @@ func _begin() -> void:
 	tool_.position = REST
 	money.clear()
 	machines.calm()
+	party.calm()
 	machines.pusher.reload()
 	for f in feeding:
 		f.n.queue_free()
@@ -812,7 +818,7 @@ func _process(dt: float) -> void:
 	sound.scratch(speed)
 	flash = maxf(0.0, flash - dt * 1.6)
 	shake = maxf(0.0, shake - dt * 1.2)
-	post.material.set_shader_parameter("flash", minf(flash, 1.0) * (0.6 + 0.4 * sin(room.t * 30.0)))
+	post.material.set_shader_parameter("flash", minf(flash, 1.0) * (0.6 + 0.4 * sin(room.t * 12.0)))
 	cam.h_offset = randf_range(-1, 1) * shake * 0.02
 	cam.v_offset = randf_range(-1, 1) * shake * 0.02
 	# 손에 쥔 긁개

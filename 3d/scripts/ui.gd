@@ -711,6 +711,7 @@ func _p_menu() -> void:
 	head("메뉴", "메뉴를 보는 동안은 시간이 멈춰요.")
 	body.add_child(button("소리: " + ("켬" if main.sound.on else "끔"), func(): main.sound.on = not main.sound.on; again()))
 	body.add_child(button("전체 화면 (F11)", func(): main.toggle_fullscreen()))
+	body.add_child(button("당첨 효과: " + ("차분하게" if main.party.soft else "화려하게"), func(): main.party.soft = not main.party.soft; again()))
 	body.add_child(button("화면 품질: " + ["가볍게", "보통", "높게"][main.quality], func(): main.set_quality((main.quality + 1) % 3); again()))
 	body.add_child(button("처음부터 다시 하기", func(): show_panel("reset")))
 	body.add_child(button("저장하고 끝내기", func(): main.quit()))

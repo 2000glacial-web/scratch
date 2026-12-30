@@ -874,8 +874,6 @@ func _step_balls(dt: float) -> void:
 		balls.remove_at(i)
 		var m: float = b.m
 		lit = {k = b.k, t = 0.6}
-		if m >= 5:
-			boomed.emit(0.6, 0.2)
 		sfx.emit("jack" if m >= 5 else "hit" if m >= 1.3 else "blank")
 		pay("plinko", b.p * m * b.b)
 		if b.lack > 0:
@@ -921,8 +919,6 @@ func _step_wheel(dt: float) -> void:
 		wheel = {}
 		last_num = w.num
 		if w.m > 0:
-			if w.m >= 10:
-				boomed.emit(0.8, 0.3)
 			sfx.emit("jack" if w.m >= 10 else "hit")
 			pay("wheel", w.p * w.m * w.b)
 		else:
@@ -1029,7 +1025,6 @@ func _step_slot(dt: float) -> void:
 		if w.twice:
 			m *= 2.0
 		if m >= 50:
-			boomed.emit(1.5, 0.6)
 			_say("대박! %s배 당첨!" % D.comma(int(m)), 6)
 		sfx.emit("jack" if m >= 10 else "hit" if m > 1 else "clink")
 		pay("slot", w.p * m * w.b)

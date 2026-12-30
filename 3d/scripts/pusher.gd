@@ -631,6 +631,7 @@ func reload() -> void:
 var _snd := {}
 var pop := 0.0
 var flash := 0.0
+var party := -1.0 ## 큰 당첨이면 0~1의 색, 아니면 -1
 
 
 func _fx(what: String) -> void:
@@ -822,6 +823,7 @@ func _process(dt: float) -> void:
 	var up := clampf(pop / 0.7, 0.0, 1.0)
 	_chase += dt * (9.0 if flash > 0 else 6.0 if live else 1.2)
 	for k in CHASE: # 한 무리씩 차례로 켜지고 꼬리가 남는다
+		bulbs[k].emission = Color(1.0, 0.72, 0.35) if party < 0 else Color.from_hsv(fposmod(party + float(k) / CHASE, 1.0), 0.8, 1.0)
 		var on := clampf(1.0 - fposmod(_chase - k, float(CHASE)) / 2.0, 0.0, 1.0)
 		bulbs[k].emission_energy_multiplier = (0.1 + 2.2 * maxf(on, up * 0.7)) * (1.6 if flash > 0 else 1.0 if live else 0.35)
 	edge.emission_energy_multiplier = (0.6 if not live else 1.2) + up * 1.2 + (1.5 if flash > 0 else 0.0)

@@ -11,6 +11,7 @@ var lamp := Node3D.new() ## 천장에 매달린 전등
 var lamp_light := SpotLight3D.new()
 var lamp_glow := OmniLight3D.new()
 var bulb: MeshInstance3D
+var dim := 0.0 ## 큰 당첨 때 전등이 잠깐 어두워진다
 var fills: Array[Light3D] = []
 var door_bar: MeshInstance3D
 var door_text: Label3D
@@ -232,7 +233,7 @@ func _process(dt: float) -> void:
 	lamp.rotation = Vector3(swing * 0.5, 0, swing)
 	# 전등이 가끔 아주 살짝 깜박인다
 	var f := 1.0 if fmod(t, 23.0) > 0.25 else 0.55 + 0.45 * absf(sin(t * 40.0))
-	lamp_light.light_energy = (3.2 if on.get("L2", true) else 2.2) * f * (1.0 + kick * 0.5)
+	lamp_light.light_energy = (3.2 if on.get("L2", true) else 2.2) * f * (1.0 + kick * 0.5) * (1.0 - dim)
 
 
 func set_goal(ratio: float, text: String) -> void:

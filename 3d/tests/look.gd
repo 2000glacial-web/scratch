@@ -15,8 +15,11 @@ func _init() -> void:
 
 
 func wait(n: int) -> void:
+	# 찍지 않을 프레임은 그리지 않아서 빠르다. --fixed-fps 60 이 필요하고, GPU 입자를 쓰게 되면 빼야 한다
 	for i in n:
+		RenderingServer.render_loop_enabled = i >= n - 5
 		await process_frame
+	RenderingServer.render_loop_enabled = true
 
 
 func shot(n: String) -> void:
@@ -145,6 +148,19 @@ func run() -> void:
 						if c[2] and (w == "fx-all" or w == "fx-" + c[0]):
 							main.set_fx(c[0], false)
 					await wait(8)
+				elif w.begins_with("win"): # 당첨 효과. 예: win-slot-4
+					var m: String = w.get_slice("-", 1)
+					var k := int(w.get_slice("-", 2))
+					main.game.buy("cash")
+					main.game.lit = {k = [4, 2, 1, 1, 0][k], t = 0.6}
+					if m == "slot":
+						main.game.reel = main.Game.slot_line(main.game.strips(), D.SEVEN)
+						main.game.won_lines = main.Game.slot_eval(main.game.strips(), main.game.reel).hit
+					await wait(10)
+					main.game.pay(m, main.game.price() * main.Party.STEP[m][k - 1])
+					await wait(20)
+					await shot(w + "a")
+					await wait(45)
 				elif w.begins_with("item"): # 뽑은 장신구 창. 예: item4
 					main.game.s.item = {i = int(w.substr(4)), v = 1200.0}
 					main.ui.show_panel("item")

@@ -28,6 +28,7 @@
 | `scripts/main.gd` | 카메라와 마우스 조작 |
 | `scripts/room.gd` | 방과 빛 |
 | `scripts/machines.gd` | 기계와 뽑기 벽 생김새 |
+| `scripts/party.gd` | 당첨 효과 네 단계 |
 | `scripts/pusher.gd`, `push_pile.gd` | 동전 밀기의 물리와 생김새, 처음 쌓인 모양 |
 | `scripts/shop.gd` | 오른쪽 상점(점원 없는 카운터) |
 | `scripts/ticket.gd`, `money.gd`, `helpers.gd`, `deco.gd` | 복권, 바닥의 돈, 크레인과 생쥐, 장신구 |
