@@ -1,4 +1,4 @@
-// 복권 그림, 룰렛 판, 슬롯 그림, 빚쟁이, 지폐를 만든다. 실행: node tools/pictures.js
+// 복권 그림, 룰렛 판, 슬롯 그림, 지폐를 만든다. 실행: node tools/pictures.js
 const { chromium } = require('playwright'), path = require('path');
 const out = f => path.join(__dirname, '../art', f);
 const I = [
@@ -69,34 +69,6 @@ const bg = k => { const [a, b, c, art] = bgs[k]; return `<svg ${FULL} width="512
 const foil = () => { let p = ''; for (let i = -6; i < 30; i++) p += `<path d="M-10 ${i * 11}` + Array.from({ length: 9 }, (_, k) => `q25 ${(k % 2 ? 1 : -1) * (9 + (i * 5 + k * 3) % 8)} 50 ${(i + k) % 3 - 1}`).join('') + '"/>'; return `<svg ${FULL} width="380" height="180"><rect width="380" height="180" fill="#a9b0b8"/><g fill="none" stroke="#7f8a96" stroke-width="3">${p}</g></svg>`; };
 const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" height="48" fill="${c}"/><rect x="3" y="3" width="90" height="42" fill="none" stroke="${d}" stroke-width="2"/><circle cx="48" cy="24" r="13" fill="${d}" opacity=".45"/><text x="48" y="31" font-family="Arial" font-weight="900" font-size="19" text-anchor="middle" fill="#fffbe8" stroke="${d}" stroke-width=".8">${n}</text></svg>`;
 
-// 빚쟁이: 납작한 그림 6장 (160x200씩). 기다림, 두드림 둘, 투덜, 화남, 기쁨
-// 얼굴은 중절모 그늘에 가려 안 보인다. 그래서 자세와 손짓, 담뱃불로 기분을 나타낸다
-const guest = () => {
-  const O = 'stroke="#08070b" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"', SK = '#8a5f49', SU = '#1b1d29', SL = '#2a2d3d', RIM = '#6f8f8b', NO = 'fill="none" stroke-linejoin="round" stroke-linecap="round"';
-  const fist = (x, y, k = 1, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})"><path d="M-14 -10Q-14 -17 -7 -16Q-1 -20 5 -16Q14 -17 14 -8L13 8Q10 15 -2 14Q-14 14 -14 4Z" fill="${SK}" ${O}/><path d="M4 -14Q12 -15 12 -7L11 7Q9 12 2 12Q8 0 4 -14Z" fill="#573a33"/><path d="M-6 -15V-4M1 -17V-4M8 -15V-4M-13 2Q-4 -2 4 3" fill="none" stroke="#08070b" stroke-width="2.4"/><rect x="-6" y="-9" width="7" height="5" fill="#d9a92c"/></g>`;
-  const cuff = (x, y, r) => `<rect x="${x - 10}" y="${y - 5}" width="20" height="10" fill="#8f8a7c" ${O} transform="rotate(${r} ${x} ${y})"/>`;
-  const sleeve = d => `<path d="${d}" stroke="#08070b" stroke-width="33" ${NO}/><path d="${d}" stroke="${SL}" stroke-width="26" ${NO}/><path d="${d}" stroke="${SU}" stroke-width="22" ${NO} transform="translate(2 2)"/>`;
-  // 긴 외투와 세운 깃
-  const body = `<path d="M8 200L14 128Q20 104 54 96L106 96Q140 104 146 128L152 200Z" fill="${SU}" ${O}/><path d="M16 128Q22 108 52 100" stroke="${RIM}" stroke-width="3" ${NO}/><path d="M60 100L80 200 100 100Z" fill="#0c0b11"/><path d="M66 104L80 172 94 104Z" fill="#4d1218"/><path d="M65 104Q80 138 95 104" stroke="#8d6a1c" stroke-width="4" ${NO} stroke-dasharray="4 2"/><path d="M71 119l5 4M84 121l4-3" stroke="#f0c650" stroke-width="2.5"/><path d="M56 96L38 118 52 126 46 134 78 196 72 140ZM104 96L122 118 108 126 114 134 82 196 88 140Z" fill="${SL}" ${O}/><path d="M50 74L42 104 70 118 62 84ZM110 74L118 104 90 118 98 84Z" fill="${SL}" ${O}/><path d="M50 76L43 103" stroke="${RIM}" stroke-width="3" ${NO}/>`;
-  // 모자 그늘에 묻힌 얼굴: 턱선만 희미하게
-  const head = (tilt = 0, dy = 0, more = '', hat = true) => `<g transform="translate(0 ${dy}) rotate(${tilt} 80 90)"><path d="M54 44H106L105 74Q102 90 90 97H70Q58 90 55 74Z" fill="#07060a" ${O}/><path d="M58 78Q61 88 71 94" stroke="#2e2527" stroke-width="3" ${NO}/>${more}${hat ? HAT : ''}</g>`;
-  const HAT = `<path d="M50 46Q50 12 62 9Q72 6 80 13Q90 5 100 10Q110 15 110 46Z" fill="#20222f" ${O}/><path d="M54 42Q54 18 63 13" stroke="${RIM}" stroke-width="3" ${NO}/><path d="M80 14Q79 24 83 30" stroke="#0b0a10" stroke-width="3" ${NO}/><path d="M50 37Q80 45 110 37V47Q80 55 50 47Z" fill="#5a141b" ${O}/><path d="M20 52Q48 40 80 47Q112 40 140 52Q124 66 80 65Q36 66 20 52Z" fill="#171924" ${O}/><path d="M24 51Q46 43 70 47" stroke="${RIM}" stroke-width="2.6" ${NO}/>`;
-  const smoke = '<path d="M112 80Q120 72 113 64Q124 52 118 40" stroke="#8fa3a0" stroke-width="2.6" fill="none" opacity=".75"/>';
-  const cig = (big = 0) => `<path d="M92 83l14 3" stroke="#a39c8a" stroke-width="4"/>${big ? '<circle cx="108" cy="86" r="9" fill="#a3200f"/>' : ''}<circle cx="108" cy="86" r="${big ? 5.5 : 3.4}" fill="#ff7a2a"/>${big ? '<path d="M96 76l-7-3" stroke="#7a1c10" stroke-width="3"/>' : ''}`;
-  const low = sleeve('M136 134L142 182'), lowL = sleeve('M24 134L18 182');
-  const money = `<g transform="translate(34 132) rotate(-8)">${[-24, -8, 8, 24].map(a => `<g transform="rotate(${a} 0 26)"><rect x="-13" y="-30" width="26" height="46" fill="#4f7d5a" ${O}/><circle cy="-10" r="7" fill="#23503a"/></g>`).join('')}</g>`;
-  const fr = [
-    lowL + body + low + head(0, 0, cig()) + smoke,
-    body + low + sleeve('M26 134L12 160 22 114') + cuff(23, 102, 10) + head(2, 0, cig()) + fist(23, 86, 1.05, 6) + smoke,
-    body + low + sleeve('M26 134L14 164 32 122') + cuff(33, 110, 14) + head(5, 3, cig()) + fist(35, 94, 1.5, 14) + '<path d="M8 76L1 68M18 66L14 54M56 72L64 66" stroke="#c9c2a4" stroke-width="4"/>',
-    // 팔짱을 끼고 고개를 돌린다
-    body + sleeve('M22 136L20 146 88 132') + sleeve('M138 136L138 146 66 146') + cuff(60, 146, 4) + fist(46, 145, .95, -80) + head(-11, 5, cig()) + '<path d="M126 34q8-2 8 6M130 24q14-2 14 14" stroke="#8fa3a0" stroke-width="3" fill="none"/>',
-    // 앞으로 몸을 숙이고 손가락질한다. 담뱃불이 확 타오른다
-    lowL + body + `<path d="M16 128Q22 108 52 100M50 76L43 103" stroke="#a3261b" stroke-width="3.4" ${NO}/>` + head(7, 9, cig(1)) + sleeve('M136 134L146 168 116 148') + cuff(104, 143, 25) + `<g transform="translate(84 136) rotate(8) scale(1.25)"><path d="M14 -13L-4 -13 -28 -9Q-34 -5 -28 -1L-8 -1 -10 13Q2 18 14 12Z" fill="${SK}" ${O}/><path d="M-8 -1H2M-9 6H2" stroke="#08070b" stroke-width="2.4"/></g>` + '<path d="M138 30l8-8M144 42l11-2M130 20l2-12" stroke="#c9382c" stroke-width="4.5"/>',
-    // 모자를 살짝 들어 인사하고 돈을 부채처럼 편다. 그늘 속에서 금니만 반짝인다
-    body + head(-5, 0, '<path d="M66 82Q80 90 94 79" stroke="#5b5446" stroke-width="4" fill="none"/><path d="M84 83h6v6h-6z" fill="#ffcf3a"/><path d="M91 72l2-7 2 7 7 2-7 2-2 7-2-7-7-2z" fill="#fff2b8"/>', false) + `<g transform="translate(4 -4) rotate(7 80 60)">${HAT}</g>` + sleeve('M26 134L14 176 30 164') + money + fist(34, 156, 1, 20) + sleeve('M136 134L150 112 140 74') + cuff(139, 66, -8) + fist(134, 50, .95, -30)];
-  return `<svg ${FULL} width="960" height="200" shape-rendering="crispEdges"><filter id="o" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="1"/><feComponentTransfer result="d"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer><feFlood flood-color="#4c625f"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>` + fr.map((f, i) => `<svg x="${i * 160}" width="160" height="200" viewBox="0 0 160 200"><g filter="url(#o)">${f}</g></svg>`).join('') + '</svg>'; };
-
 (async () => {
   const b = await chromium.launch(), pg = await b.newPage();
   const shot = async (svg, w, h, f) => { await pg.setViewportSize({ width: w, height: h }); await pg.setContent(`<style>*{margin:0}svg{display:block}</style>${svg}`); await pg.screenshot({ path: out(f), omitBackground: true }); };
@@ -105,7 +77,6 @@ const guest = () => {
   const G = `<style>@font-face{font-family:G;src:url(data:font/ttf;base64,${require('fs').readFileSync(path.join(__dirname, '../fonts/Galmuri11.ttf')).toString('base64')})}</style>`;
   await shot(G + snacks(), 384, 64, 'snacks.png');
   await shot(G + ad(), 128, 176, 'ad.png');
-  await shot(guest(), 960, 200, 'guest.png');
   await shot(wheel(), 1024, 1024, 'wheel.png');
   for (const k in bgs) await shot(bg(k), 512, 320, `ticket_${k}.png`);
   await shot(foil(), 380, 180, 'foil.png');

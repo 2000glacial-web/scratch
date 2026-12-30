@@ -25,9 +25,11 @@ var goods := {}
 var lamp := SpotLight3D.new()
 var t := 0.0
 var shown_brush := -1
-const MAN := Vector3(0.0, 1.45, -0.75)
+const MAN := Vector3(0.0, 2.11, -0.75) ## 그림 맨 위 한가운데
+const MAN_PX := Vector2(64, 80) ## 도트 그림 한 장의 칸 수
+const MAN_FRAMES := 10
 const TOP: Array[String] = ["bread", "water", "pawn"] ## 유리 앞 상판: 빵, 생수, 장신구 매입
-var man: MeshInstance3D ## 유리 너머의 빚쟁이: 3D 방에 세운 납작한 그림
+var man: MeshInstance3D ## 유리 너머의 빚쟁이: 3D 방에 세운 2D 도트 그림
 var man_mat := StandardMaterial3D.new()
 var knock_t := 9.0
 var black := 0.0 ## 불이 꺼진 남은 시간. 그 사이에 나타나고 사라진다
@@ -110,9 +112,9 @@ func _ready() -> void:
 	man_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	man_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	man_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # 그림 색 그대로. 어둠만 조금 묻힌다
-	man_mat.albedo_color = Color(0.95, 0.95, 0.92)
-	man_mat.uv1_scale = Vector3(1.0 / 6.0, 1, 1)
-	man = K.plane(self, Vector2(0.92, 1.15), man_mat, MAN)
+	man_mat.albedo_color = Color(0.92, 0.84, 0.72)
+	man_mat.uv1_scale = Vector3(1.0 / MAN_FRAMES, 1, 1)
+	man = K.plane(self, MAN_PX, man_mat, MAN) # 크기는 _pixel_fit에서 정한다
 	man.visible = false
 	var cal := SubViewport.new() # 벽에 건 빚 달력
 	cal.size = Vector2i(320, 440)
@@ -574,20 +576,31 @@ func _step_man(dt: float) -> void:
 		return
 	knock_t += dt
 	var mood: String = game.guest.get("mood", "")
-	# 그림은 툭툭 끊기게 움직인다 (1초에 8번)
-	var beat := floorf(t * 8.0) / 8.0
+	# 자세마다 그림이 두 장이고, 번갈아 보여 준다
 	var f := 0
 	match mood:
-		"wait": f = (2 if fmod(knock_t, 0.25) < 0.12 else 1) if knock_t < 0.75 else 1 if knock_t < 1.3 else 0
-		"grumpy": f = 3
-		"angry": f = 4
-		"happy": f = 5
-	man_mat.uv1_offset.x = f / 6.0
-	man.position = MAN + Vector3(0, 0.008 * roundf(sin(beat * 2.0)), 0)
-	man.rotation.z = 0.0
-	if mood == "angry":
-		man.position += Vector3(0.012 * sin(beat * 40.0), 0, 0.12)
-	elif mood == "happy":
-		man.position.y += 0.02 * absf(sin(beat * 6.0))
-	elif mood == "grumpy":
-		man.rotation.z = 0.02 * sin(beat * 3.0)
+		"wait": f = (3 if fmod(knock_t, 0.25) < 0.12 else 2) if knock_t < 0.75 else 2 if knock_t < 1.3 else int(t * 1.6) % 2
+		"grumpy": f = 4 + int(t * 2.5) % 2
+		"angry": f = 6 + int(t * 7.0) % 2
+		"happy": f = 8 + int(t * 2.5) % 2
+	man_mat.uv1_offset.x = f / float(MAN_FRAMES)
+	_pixel_fit()
+
+
+## 도트 한 칸이 화면 점의 정수배가 되고 늘 정면을 보게 맞춘다. 그래야 칸 크기가 들쭉날쭉하거나 뭉개지지 않는다
+func _pixel_fit() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var b := cam.global_basis
+	var lines := roundf(get_viewport().get_visible_rect().size.y * get_viewport().get_screen_transform().get_scale().y * get_viewport().scaling_3d_scale)
+	var o := to_global(MAN) - cam.global_position
+	var z := -o.dot(b.z)
+	var per := lines / (2.0 * z * tan(deg_to_rad(cam.fov) / 2.0)) # 1미터에 화면 점이 몇 개인지
+	var n := maxf(1.0, roundf(per * 0.017))
+	var wide := roundf(lines * get_viewport().get_visible_rect().size.aspect())
+	var half := Vector2(wide, lines) / 2.0
+	var at := Vector2(o.dot(b.x), o.dot(b.y)) * per
+	var low := (at - MAN_PX * n * Vector2(0.5, 1.0) + half).round() - half # 왼쪽 아래 모서리를 화면 점에 딱 맞춘다
+	at = (low + MAN_PX * n / 2.0) / per
+	man.global_transform = Transform3D(b.scaled_local(Vector3(n / per, n / per, 1)), cam.global_position + b.x * at.x + b.y * at.y - b.z * z)
+
+
