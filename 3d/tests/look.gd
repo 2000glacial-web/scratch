@@ -42,6 +42,9 @@ func run() -> void:
 	main.saving = false
 	root.add_child(main)
 	await wait(12)
+	if "models" in want: # 장신구와 쥐를 한 줄로 크게
+		want.erase("models")
+		await models()
 	for w in want:
 		main.game.reset()
 		main._begin()
@@ -98,6 +101,10 @@ func run() -> void:
 						if c[2] and (w == "fx-all" or w == "fx-" + c[0]):
 							main.set_fx(c[0], false)
 					await wait(8)
+				elif w.begins_with("item"): # 뽑은 장신구 창. 예: item4
+					main.game.s.item = {i = int(w.substr(4)), v = 1200.0}
+					main.ui.show_panel("item")
+					await wait(20)
 				elif ":" in w:
 					main.ui.show_panel(w.get_slice(":", 0), w.get_slice(":", 1))
 				await wait(12)
@@ -105,3 +112,38 @@ func run() -> void:
 		await wait(2)
 		await shot(w.replace(":", "_"))
 	quit()
+
+
+func models() -> void:
+	main.visible = false
+	main.ui.visible = false
+	var n := Node3D.new()
+	root.add_child(n)
+	var l := DirectionalLight3D.new()
+	l.rotation_degrees = Vector3(-40, -35, 0)
+	l.light_energy = 1.3
+	n.add_child(l)
+	var c := Camera3D.new()
+	c.fov = 30
+	c.position = Vector3(0, 50.36, 1.5)
+	c.rotation_degrees.x = -10
+	n.add_child(c)
+	c.current = true
+	for i in 10:
+		var m := Node3D.new()
+		m.position = Vector3((i % 5 - 2) * 0.24, 50.16 if i < 5 else 49.94, 0)
+		n.add_child(m)
+		if i < 8:
+			main.Deco.make(m, i)
+			m.rotation_degrees.y = -15
+		else:
+			m.add_child(main.Deco.dress(load("res://art/models/rat.glb").instantiate()))
+			m.rotation_degrees.y = 130 if i == 8 else 215
+	main.set_fx("G2", false)
+	await wait(6)
+	await shot("models")
+	n.queue_free()
+	main.visible = true
+	main.ui.visible = true
+	main.cam.current = true
+	main.set_fx("G2", true)

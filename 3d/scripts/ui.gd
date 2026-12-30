@@ -2,6 +2,7 @@ extends Control
 ## 화면 위 글씨와 창
 
 const D := preload("res://scripts/data.gd")
+const Deco := preload("res://scripts/deco.gd")
 const Chart := preload("res://scripts/chart.gd")
 const INK := Color("17120f")
 const AMBER := Color("ffb84a")
@@ -405,6 +406,7 @@ func _p_item() -> void:
 		return
 	var d: Dictionary = D.DECO[it.i]
 	head(d.n, ["흔한 장신구", "좋은 장신구", "희귀한 장신구!"][d.g])
+	body.add_child(_turntable(it.i))
 	body.add_child(label("진열하면 %s +%d%%" % [D.DECO_TARGET[d.m], int(d.b * 100)] if d.m != "" else "아무 효과도 없지만 귀여워요", 22, AMBER))
 	var r := HBoxContainer.new()
 	var keep := button("선반에 놓기 (%d/%d)" % [game.s.deco.size(), D.SHELF], func():
@@ -416,6 +418,49 @@ func _p_item() -> void:
 	if keep.disabled:
 		body.add_child(label("선반이 가득 찼어요. 하나를 팔면 놓을 수 있어요.", 18, DIM))
 		_shelf_rows()
+
+
+## 뽑은 장신구를 크게, 천천히 돌려 보여 준다
+func _turntable(i: int) -> Control:
+	var c := SubViewportContainer.new()
+	c.stretch = true
+	c.stretch_shrink = 2
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	c.custom_minimum_size = Vector2(420, 280)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := SubViewport.new()
+	v.own_world_3d = true
+	v.transparent_bg = true
+	c.add_child(v)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.45, 0.6, 0.62)
+	env.environment.ambient_light_energy = 0.55
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	v.add_child(env)
+	for l in [[Vector3(-40, -35, 0), Color(1.0, 0.85, 0.65), 1.7], [Vector3(-15, 150, 0), Color(0.4, 0.9, 0.8), 0.9]]:
+		var d := DirectionalLight3D.new()
+		d.rotation_degrees = l[0]
+		d.light_color = l[1]
+		d.light_energy = l[2]
+		d.shadow_enabled = l[2] > 1.0
+		v.add_child(d)
+	var n := Node3D.new()
+	v.add_child(n)
+	Deco.make(n, i)
+	var b := AABB()
+	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		b = b.merge(m.get_aabb())
+	var cam := Camera3D.new()
+	cam.fov = 28
+	cam.near = 0.01
+	cam.rotation_degrees.x = -14
+	cam.position = Vector3(0, b.size.y * 0.5, 0) + Basis.from_euler(cam.rotation) * Vector3(0, 0, maxf(b.size.y, b.size.x) * 2.15)
+	v.add_child(cam)
+	n.rotation.y = -0.5
+	n.create_tween().set_loops().tween_property(n, "rotation:y", TAU, 7.0).as_relative()
+	return c
 
 
 func _shelf_rows() -> void:

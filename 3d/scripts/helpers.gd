@@ -3,12 +3,13 @@ extends Node3D
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
+const Deco := preload("res://scripts/deco.gd")
 
 var game: RefCounted
 var money: Node3D
 var rat := Node3D.new()
-var tail: Array[MeshInstance3D] = []
-var legs: Array[MeshInstance3D] = []
+var tail: Array[Node3D] = []
+var legs: Array[Node3D] = []
 var card: MeshInstance3D
 var crane := Node3D.new()
 var arm: Node3D
@@ -21,18 +22,12 @@ var path: Array[Vector3] = [Vector3(0.9, 0.76, -0.42), Vector3(0.62, 0.765, -0.2
 
 func _ready() -> void:
 	add_child(rat)
-	var fur := K.flat(Color(0.42, 0.38, 0.36), 0.0, 0.95)
-	var pink := K.flat(Color(0.9, 0.55, 0.52), 0.0, 0.8)
-	K.ball(rat, 0.045, fur, Vector3(0, 0.045, 0.01), Vector3(0.85, 0.85, 1.45), 8)
-	K.ball(rat, 0.032, fur, Vector3(0, 0.058, -0.068), Vector3(0.9, 0.9, 1.25), 8)
-	K.ball(rat, 0.008, pink, Vector3(0, 0.055, -0.108))
-	for x in [-1, 1]:
-		K.cyl(rat, 0.018, 0.006, pink, Vector3(x * 0.024, 0.09, -0.052), Vector3(70, x * 20, 0), -1, 8)
-		K.ball(rat, 0.0055, K.flat(Color(0.02, 0.02, 0.02), 0.0, 0.1), Vector3(x * 0.017, 0.07, -0.095))
-		for z in [-0.03, 0.045]:
-			legs.append(K.box(rat, Vector3(0.012, 0.02, 0.016), pink, Vector3(x * 0.026, 0.01, z)))
-	for i in 6:
-		tail.append(K.ball(rat, 0.009 - i * 0.001, pink, Vector3(0, 0.03, 0.07 + i * 0.022)))
+	var body := Deco.dress(preload("res://art/models/rat.glb").instantiate())
+	rat.add_child(body)
+	for i in 4:
+		legs.append(body.find_child("leg%d" % i, true, false))
+	for i in 9: # 꼬리 마디는 앞 마디에 매달려 있다
+		tail.append(body.find_child("tail%d" % i, true, false))
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load("res://art/ticket_cash.png")
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -80,9 +75,11 @@ func _draw_rat() -> void:
 	rat.rotation.y = lerp_angle(rat.rotation.y, atan2(-to.x, -to.z), 0.25)
 	rat.scale = Vector3.ONE * 1.35
 	for k in legs.size():
-		legs[k].position.y = 0.01 + (0.01 * maxf(0.0, sin(t * 30.0 + k * PI)) if busy else 0.0)
+		var a := t * 26.0 + (0.0 if k in [0, 3] else PI) # 대각선 다리끼리 함께 뛴다
+		legs[k].position.y = 0.012 * maxf(0.0, sin(a)) if busy else 0.0
+		legs[k].rotation.x = cos(a) * 0.55 if busy else 0.0
 	for k in tail.size():
-		tail[k].position.x = sin(t * 9.0 - k * 0.7) * 0.006 * k
+		tail[k].rotation = Vector3((0.2 if k < 2 else -0.13) + 0.03 * sin(t * 5.0), sin(t * 9.0 - k * 0.7) * 0.2, 0)
 	card.visible = r.has("card") and not r.card.is_empty()
 
 

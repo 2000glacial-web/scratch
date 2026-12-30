@@ -25,7 +25,8 @@
 | `scripts/machines.gd` | 기계 생김새 |
 | `scripts/ticket.gd`, `money.gd`, `helpers.gd`, `deco.gd` | 복권, 바닥의 돈, 크레인과 생쥐, 장신구 |
 | `scripts/ui.gd` | 화면 위 글씨와 창 |
-| `tools/` | 무늬와 그림을 만드는 코드 |
+| `art/models/` | 블렌더로 만든 장신구 8개와 생쥐 |
+| `tools/` | 무늬와 그림을 만드는 코드. `models.py`는 블렌더(`pip install bpy`)로 모형을 만듦 |
 | `tests/` | 자동 점검. `bot.gd`는 회수율과 클리어 시간, `hands.gd`는 마우스 조작, `look.gd`는 화면 사진 |
 
 ## 돈 흐름
