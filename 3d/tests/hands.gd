@@ -1,0 +1,265 @@
+extends SceneTree
+## 진짜 마우스 입력을 흉내 내어 조작을 처음부터 해 본다 (화면 없이도 된다)
+## godot --headless --fixed-fps 60 --path 3d -s res://tests/hands.gd -- <basic|soak>
+
+const D := preload("res://scripts/data.gd")
+var main: Node3D
+var s: Dictionary:
+	get: return main.game.s
+var bad := 0
+
+
+func _init() -> void:
+	run.call_deferred()
+
+
+func wait(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func check(name_: String, ok: bool, more := "") -> void:
+	print(("통과  " if ok else "실패  ") + name_ + ("  " + more if more else ""))
+	if not ok:
+		bad += 1
+
+
+func at(p: Vector3) -> Vector2:
+	return main.cam.unproject_position(p)
+
+
+func mouse(p: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = p
+	e.global_position = p
+	root.push_input(e, true)
+
+
+func move(p: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = p
+	e.global_position = p
+	root.push_input(e, true)
+
+
+func click(p: Vector2) -> void:
+	move(p)
+	await wait(2)
+	mouse(p, true)
+	await wait(2)
+	mouse(p, false)
+	await wait(2)
+
+
+func drag(a: Vector2, b: Vector2, n := 20) -> void:
+	move(a)
+	await wait(2)
+	mouse(a, true)
+	for i in n:
+		move(a.lerp(b, (i + 1.0) / n))
+		await wait(1)
+	await wait(2)
+	mouse(b, false)
+	await wait(2)
+
+
+## id가 붙은 곳을 화면에서 찾는다
+func find(id: String) -> Vector2:
+	var v := root.get_visible_rect().size
+	var sum := Vector2.ZERO
+	var n := 0
+	for y in range(8, int(v.y), 12):
+		for x in range(8, int(v.x), 12):
+			if main.pick(Vector2(x, y)) == id:
+				sum += Vector2(x, y)
+				n += 1
+	if n == 0:
+		return Vector2(-1, -1)
+	var c := sum / n
+	if main.pick(c) == id:
+		return c
+	for r in range(0, 200, 6):
+		for a in 12:
+			var q := c + Vector2.from_angle(a * TAU / 12) * r
+			if main.pick(q) == id:
+				return q
+	return Vector2(-1, -1)
+
+
+func press_button(text: String) -> bool:
+	for b in main.ui.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and b.text.begins_with(text):
+			await click(b.get_global_rect().get_center())
+			return true
+	return false
+
+
+func scratch_all() -> void:
+	await click(find("tool"))
+	var t: Vector3 = main.ticket.position
+	for r in 14:
+		if main.game.ticket_done():
+			return
+		var z := t.z - 0.03 + r * 0.021
+		var a := at(Vector3(t.x - 0.385, 0.755, z))
+		var b := at(Vector3(t.x + 0.21, 0.755, z))
+		await drag(a if r % 2 else b, b if r % 2 else a, 10)
+
+
+func run() -> void:
+	main = load("res://main.tscn").instantiate()
+	main.saving = false
+	root.add_child(main)
+	await wait(5)
+	var a := OS.get_cmdline_user_args()
+	if a.size() and a[0] == "scaled": # 큰 화면에서도 누른 자리가 맞는지
+		root.size = Vector2i(2560, 1080)
+		await wait(5)
+		var p := find("buy_cash")
+		var w: Vector2 = root.get_screen_transform() * p
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.position = w
+			root.push_input(e, false)
+			await wait(2)
+		check("큰 화면에서 누르기", s.made == 1, "%s -> %s" % [p, w])
+	elif a.size() and a[0] == "soak":
+		await soak()
+	else:
+		await basic()
+	print("실패 %d개" % bad)
+	quit(bad)
+
+
+func basic() -> void:
+	for id in ["tool", "buy_cash", "buy_stock", "buy_mach", "seller", "gacha", "stock", "door", "push", "plinko", "wheel", "slot", "heap", "floor"]:
+		var p := find(id)
+		check("누를 수 있음: " + id, p.x >= 0, str(p))
+	await click(find("buy_cash"))
+	check("복권 사기", s.cash == D.START - 10 and not s.cur.is_empty())
+	await click(find("ticket"))
+	check("동전 없이는 못 긁음", s.cur.open.count(true) == 0 and not main.held)
+	await scratch_all()
+	check("동전 쥐고 여섯 게임 긁기", main.game.ticket_done(), str(s.cur.get("open")))
+	check("동전을 쥐고 있음", main.held)
+	await click(at(Vector3(-0.75, 0.755, -0.1)))
+	check("다시 누르면 내려놓음", not main.held)
+	var cash: float = s.cash
+	await drag(find("ticket"), find("seller"))
+	check("끌어서 팔기 (첫 장은 당첨)", s.cash == cash + 20 and s.sold == 1, str(s.cash))
+	await click(find("buy_cash"))
+	await click(find("buy_cash"))
+	check("기다리는 복권", s.q.size() == 1)
+	await scratch_all()
+	await click(at(Vector3(-0.75, 0.755, -0.1)))
+	await click(find("ticket"))
+	check("누르면 옆에 쌓임", s.pile.size() == 1 and not s.cur.is_empty(), "%d" % s.pile.size())
+	await drag(find("pile"), find("seller"))
+	check("더미에서 끌어 팔기", s.pile.is_empty() and s.sold == 2)
+	s.cash = 500.0
+	await click(find("push"))
+	check("잠긴 기계 창", main.ui.open == "unlock")
+	await wait(3)
+	await press_button("100원")
+	check("동전 밀기 열기", s.on.has("push") and s.cash == 400 and main.ui.open == "")
+	for i in 10:
+		await drag(find("heap"), find("push"), 12)
+		await wait(35)
+	check("돈을 끌어 기계에 넣기", s.n.push == 10, str(s.n.push))
+	await wait(260)
+	check("첫 10번은 이득", s.floor >= 100, "바닥 %d원, 조각 %d개" % [s.floor, main.money.bodies.size()])
+	var floor0: float = s.floor
+	cash = s.cash
+	var lost: Array = main.money.bodies.filter(func(b): return b.position.x < -0.6 and b.position.z > -2.15)
+	check("뽑기와 모니터 뒤에 돈이 안 남음", lost.size() <= 2, "%d개" % lost.size())
+	for r in 14:
+		var z: float = [-2.5, -2.3, -2.58, -2.4, -1.85][r % 5]
+		await drag(at(Vector3(-0.5 if z > -2.0 else -3.2, 0.03, z)), at(Vector3(2.7, 0.03, z)), 70)
+	await wait(60)
+	check("쓸어서 구석에 모으기", s.floor < floor0 * 0.35 and s.cash > cash, "바닥 %d원에서 %d원으로, 내 돈 +%d원" % [floor0, s.floor, s.cash - cash])
+	s.cash = 200000.0
+	for m in ["slot", "plinko", "wheel", "gacha", "stock"]:
+		await click(find(m))
+		await wait(3)
+		await press_button(D.won(D.M[m].c))
+		check("열기: " + m, s.on.has(m))
+		main.ui.close()
+	await click(find("slot"))
+	await wait(3)
+	var lv: int = s.mlv.slot
+	await press_button(D.won(main.game.up_cost("slot")))
+	check("기계 강화", s.mlv.slot == lv + 1)
+	await press_button("돈 넣기")
+	check("창에서 돈 넣기", s.n.slot == 1)
+	main.ui.close()
+	await click(find("gacha"))
+	await wait(120)
+	check("뽑기", not s.item.is_empty() and main.ui.open == "item")
+	await press_button("선반에 놓기")
+	check("선반에 진열", s.deco.size() == 1 and main.deco.items.get_child_count() == 1)
+	await click(find("stock"))
+	await press_button("절반")
+	check("주식 사기", s.sh > 0)
+	await press_button("모두 팔기")
+	check("주식 팔기", s.sh == 0)
+	main.ui.close()
+	await press_button("강화")
+	check("강화 창", main.ui.open == "up")
+	for u in D.UP:
+		main.game.upgrade(u)
+	main.ui.close()
+	for id in ["ratio", "shelf", "cmd", "menu", "reset", "door", "win"]:
+		main.ui.show_panel(id)
+		await wait(3)
+		var r: Rect2 = main.ui.panel.get_global_rect()
+		check("창 크기: " + id, r.position.y >= 0 and r.end.y <= root.get_visible_rect().size.y, str(r.size))
+	main.ui.close()
+	# 저장하고 다시 불러오기
+	var snap: Dictionary = bytes_to_var(var_to_bytes(main.game.snapshot()))
+	main.game.reset()
+	check("저장본 불러오기", main.game.restore(snap) and s.on.size() == 6 and s.deco.size() == 1)
+	main._begin()
+	s.cash = D.GOAL + 5
+	await click(find("door"))
+	await press_button(D.won(D.GOAL))
+	check("탈출", s.won and s.cash == 5)
+	await wait(200)
+	check("탈출 화면", main.ui.open == "win")
+
+
+## 자동화를 켜 두고 10분: 돈이 새지 않고 바닥이 막히지 않는지
+func soak() -> void:
+	for m in D.M:
+		s.on[m] = true
+	main.game.fill_push()
+	s.lv = {brush = 4, tier = 5, rat = 3, crane = 2, feed = 4, bot = 1}
+	s.tier = 5
+	s.mlv = {push = 8, plinko = 8, wheel = 8, slot = 8}
+	s.n = {push = 99, plinko = 99, wheel = 99, slot = 99}
+	s.pot.mach = 1e6
+	s.cash = 1e5
+	var worst := 0
+	var t0 := Time.get_ticks_msec()
+	for i in 36000 / 4:
+		await wait(1)
+		if i % 300 == 0:
+			main.game.buy("cash")
+			while not s.cur.is_empty() and s.cur.open.has(false):
+				main.game.open_game(s.cur.open.find(false))
+			main.game.stack_ticket()
+		worst = maxi(worst, main.money.bodies.size())
+		if i % 1500 == 0:
+			var sum := 0.0
+			for b in main.money.bodies:
+				sum += b.get_meta("v")
+			for f in main.money.flying:
+				sum += f[0].get_meta("v")
+			print("%3d초 바닥 %d원 (조각 %d개, 합 %d원) 내 돈 %d원 판 복권 %d장" % [i / 60, s.floor, main.money.bodies.size(), sum, s.cash, s.sold])
+			check("바닥 돈과 조각 값이 같음", absf(sum - s.floor) < 2.0)
+	check("크레인이 바닥을 치움", s.floor < 60000, "남은 돈 %d원, 조각은 가장 많을 때 %d개" % [s.floor, worst])
+	check("쥐가 복권을 팖", s.sold >= 25, str(s.sold))
+	print("한 프레임 평균 %.2fms" % ((Time.get_ticks_msec() - t0) / 9000.0))

@@ -1,0 +1,492 @@
+extends Control
+## 화면 위 글씨와 창
+
+const D := preload("res://scripts/data.gd")
+const Chart := preload("res://scripts/chart.gd")
+const INK := Color("17120f")
+const AMBER := Color("ffb84a")
+const CREAM := Color("f3e6c8")
+const DIM := Color("a8997c")
+
+var main: Node3D
+var game: RefCounted
+var f1: Font = preload("res://fonts/Galmuri11.ttf")
+var f2: Font = preload("res://fonts/Galmuri14.ttf")
+var cash := Label.new()
+var sub := Label.new()
+var toast := Label.new()
+var toast_t := 0.0
+var tip := Label.new()
+var pops := []
+var shade := ColorRect.new()
+var panel := PanelContainer.new()
+var body := VBoxContainer.new()
+var open := "" ## 지금 열린 창
+var open_arg := ""
+var mid := CenterContainer.new()
+var live: Array[Callable] = [] ## 창이 열려 있는 동안 계속 고쳐 쓰는 글씨
+var bar := HBoxContainer.new()
+
+## 창에 보여 주는 명령어: [번호, 이름, 켜고 끌 수 있는지, 하는 일]
+const CMD := [
+	["L1", "주인공 빛 하나", true, "천장 전등 하나로 복권을 가장 밝게"],
+	["L2", "밝고 어두운 차이", true, "밝은 곳과 어두운 곳을 크게 벌리기"],
+	["L3", "따뜻한 빛, 차가운 그림자", true, "빛은 노랗게, 그늘은 푸르게"],
+	["L4", "부드러운 그림자", true, "멀어질수록 흐려지는 그림자"],
+	["L5", "먼지 안개", true, "전등 아래 빛줄기가 보이게"],
+	["L6", "빛 번짐", true, "간판과 전구만 은은하게 번지기"],
+	["L7", "튕긴 빛", true, "테이블과 바닥에서 되비친 약한 빛"],
+	["L8", "필름 밝기", true, "밝은 곳이 하얗게 날아가지 않게"],
+	["G1", "그림 방향", false, "낡은 복권방, 정해 둔 색만 쓰기"],
+	["G2", "굵은 픽셀", true, "낮은 해상도로 그려 크게 보이기"],
+	["G3", "적은 색과 점무늬", true, "옛날 게임기처럼 색 줄이기"],
+	["G4", "각진 부품 세트", false, "면이 적은 모양을 돌려 쓰기"],
+	["G5", "낡은 표면", false, "벗겨진 칠, 녹물, 손때"],
+	["G6", "구석 어둡게", true, "틈과 물건 밑에 그늘"],
+	["G7", "손맛", true, "당첨되면 전등과 화면이 흔들리기"],
+	["G8", "찍어 보고 고치기", false, "화면을 찍어 비교하며 다듬기"],
+]
+
+
+func box(c: Color, edge: Color, w := 2, pad := 14) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = c
+	b.border_color = edge
+	b.set_border_width_all(w)
+	b.set_content_margin_all(pad)
+	b.anti_aliasing = false
+	return b
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var th := Theme.new()
+	th.default_font = f1
+	th.default_font_size = 20
+	th.set_color("font_color", "Label", CREAM)
+	th.set_color("font_color", "Button", CREAM)
+	th.set_color("font_hover_color", "Button", Color.WHITE)
+	th.set_color("font_pressed_color", "Button", AMBER)
+	th.set_color("font_disabled_color", "Button", Color("6f6452"))
+	th.set_stylebox("normal", "Button", box(Color("3a2a20"), Color("7a5a38"), 2, 9))
+	th.set_stylebox("hover", "Button", box(Color("543a26"), AMBER, 2, 9))
+	th.set_stylebox("pressed", "Button", box(Color("251a14"), AMBER, 2, 9))
+	th.set_stylebox("disabled", "Button", box(Color("241d19"), Color("3d342b"), 2, 9))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	th.set_constant("separation", "VBoxContainer", 10)
+	th.set_constant("separation", "HBoxContainer", 10)
+	theme = th
+
+	var top := VBoxContainer.new()
+	top.mouse_filter = MOUSE_FILTER_IGNORE
+	top.add_theme_constant_override("separation", 0)
+	var back := PanelContainer.new()
+	back.position = Vector2(14, 12)
+	back.mouse_filter = MOUSE_FILTER_IGNORE
+	back.add_theme_stylebox_override("panel", box(Color(0.05, 0.035, 0.03, 0.82), Color("7a5a38"), 2, 10))
+	add_child(back)
+	back.add_child(top)
+	for l in [cash, sub]:
+		l.add_theme_font_override("font", f2)
+		l.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
+		l.mouse_filter = MOUSE_FILTER_IGNORE
+		top.add_child(l)
+	cash.add_theme_font_size_override("font_size", 38)
+	cash.add_theme_constant_override("outline_size", 10)
+	cash.add_theme_color_override("font_color", Color("ffd35a"))
+	sub.add_theme_font_size_override("font_size", 17)
+	sub.add_theme_constant_override("outline_size", 8)
+
+	bar.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	bar.grow_horizontal = GROW_DIRECTION_BEGIN
+	bar.offset_right = -18
+	bar.offset_top = 16
+	add_child(bar)
+	for b in [["강화", "up"], ["돈 나누기", "ratio"], ["장신구", "shelf"], ["명령어", "cmd"], ["메뉴", "menu"]]:
+		var q := button(b[0], func(): show_panel(b[1]) if open != b[1] else close())
+		q.name = b[1]
+		bar.add_child(q)
+
+	for l in [toast, tip]:
+		l.add_theme_font_size_override("font_size", 22 if l == toast else 18)
+		l.add_theme_stylebox_override("normal", box(Color(0.07, 0.05, 0.04, 0.94), AMBER if l == toast else Color("7a5a38"), 2, 10))
+		l.mouse_filter = MOUSE_FILTER_IGNORE
+		l.visible = false
+		add_child(l)
+
+	shade.color = Color(0, 0, 0, 0.55)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.visible = false
+	shade.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and open != "item" and open != "win": close())
+	add_child(shade)
+	mid.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mid.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(mid)
+	panel.add_theme_stylebox_override("panel", box(Color(0.085, 0.065, 0.055, 0.97), AMBER, 3, 22))
+	panel.visible = false
+	mid.add_child(panel)
+	panel.add_child(body)
+
+
+func button(text: String, f: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(f)
+	b.focus_mode = FOCUS_NONE
+	return b
+
+
+func label(text: String, size_ := 20, c := CREAM, w := 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size_)
+	l.add_theme_color_override("font_color", c)
+	if size_ >= 24:
+		l.add_theme_font_override("font", f2)
+	if w > 0:
+		l.custom_minimum_size.x = w
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func say(t: String, sec := 3.5) -> void:
+	toast.text = t
+	toast_t = sec
+
+
+func pop(text: String, where: String, good: bool) -> void:
+	var l := label(text, 28, Color("ffe07a") if good else Color("ff8a70"))
+	l.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	l.add_theme_constant_override("outline_size", 10)
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(l)
+	move_child(l, 0)
+	var same := 0
+	for p in pops:
+		if p[1] == where and p[2] < 0.5:
+			same += 1
+	pops.append([l, where, 0.0, same * 30.0])
+	if pops.size() > 14:
+		pops[0][0].queue_free()
+		pops.pop_front()
+
+
+func _process(dt: float) -> void:
+	var s: Dictionary = game.s
+	cash.text = D.won(main.shown_cash)
+	var pot: float = s.pot.mach + s.pot.stock
+	sub.text = "판돈 %s" % D.won(game.price()) + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n투입기 %s" % D.won(s.pot.mach) if s.lv.feed else "")
+	bar.get_node("ratio").visible = s.lv.feed > 0 or s.lv.bot > 0
+	bar.get_node("shelf").visible = s.on.has("gacha")
+	toast_t -= dt
+	toast.visible = toast_t > 0
+	if toast.visible:
+		toast.reset_size()
+		toast.position = Vector2((size.x - toast.size.x) / 2, 14)
+	for i in range(pops.size() - 1, -1, -1):
+		var p: Array = pops[i]
+		p[2] += dt
+		if p[2] > 1.6:
+			p[0].queue_free()
+			pops.remove_at(i)
+			continue
+		var at: Vector2 = main.cam.unproject_position(main.anchor(p[1]))
+		p[0].position = at - Vector2(p[0].size.x / 2, 40 + p[3] + 46 * (1.0 - pow(1.0 - minf(1.0, p[2]), 3)))
+		p[0].modulate.a = clampf((1.6 - p[2]) * 3, 0, 1)
+	var h: String = main.hint() if open == "" else ""
+	tip.visible = h != ""
+	if h != "":
+		tip.text = h
+		tip.reset_size()
+		var m := get_local_mouse_position() + Vector2(20, 18)
+		tip.position = m.min(size - tip.size - Vector2(8, 8)).max(Vector2.ZERO)
+	for f in live:
+		f.call()
+
+
+# ───────── 창 ─────────
+func close() -> void:
+	open = ""
+	panel.visible = false
+	shade.visible = false
+	live.clear()
+
+
+func show_panel(id: String, arg := "") -> void:
+	open = id
+	open_arg = arg
+	live.clear()
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	panel.visible = true
+	shade.visible = true
+	shade.color.a = 0.0 if id == "cmd" else 0.55 # 명령어 창은 화면을 비교할 수 있게 왼쪽에 붙인다
+	mid.offset_right = -560.0 if id == "cmd" else 0.0
+	call("_p_" + id)
+	panel.reset_size()
+
+
+func again() -> void:
+	show_panel(open, open_arg)
+
+
+func head(t: String, note := "") -> void:
+	var r := HBoxContainer.new()
+	var a := label(t, 30, AMBER)
+	a.size_flags_horizontal = SIZE_EXPAND_FILL
+	r.add_child(a)
+	if open != "item" and open != "win":
+		r.add_child(button(" X ", close))
+	body.add_child(r)
+	if note != "":
+		body.add_child(label(note, 18, DIM, 500 if open == "cmd" else 620))
+
+
+func row(name_: String, desc: String, btn: String, f: Callable, ok: Callable, w := 400.0) -> void:
+	var r := HBoxContainer.new()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	v.custom_minimum_size.x = w
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.add_child(label(name_, 21))
+	if desc != "":
+		v.add_child(label(desc, 17, DIM))
+	r.add_child(v)
+	if btn != "":
+		var b := button(btn, f)
+		b.custom_minimum_size.x = 170
+		r.add_child(b)
+		live.append(func(): b.disabled = not ok.call())
+	body.add_child(r)
+
+
+func _p_up() -> void:
+	head("강화", "산 것은 방 안에 바로 나타나요.")
+	for u in D.UP:
+		var lv: int = game.s.lv[u.id]
+		var c: int = game.cost(u)
+		var n: String = u.n + ("  %d단계" % lv if lv else "")
+		var d: String = u.d
+		if u.id == "brush":
+			n = "긁개: " + D.BRUSH_NAME[lv]
+			if c > 0:
+				d = "다음은 %s, 더 넓게 긁어요" % D.BRUSH_NAME[lv + 1]
+		elif u.id == "tier":
+			n = "판돈 올리기: 지금 " + D.won(D.PRICE[lv])
+			if c > 0:
+				d = "다음 판돈은 %s. 상금도 함께 커져요" % D.won(D.PRICE[lv + 1])
+		if u.id == "bot" and not game.s.on.has("stock"):
+			d = "주식 모니터를 먼저 켜야 해요"
+			row(n, d, "잠김", func(): pass, func(): return false)
+			continue
+		row(n, d, D.won(c) if c > 0 else "끝", func():
+			if game.upgrade(u): again(), func(): return c > 0 and game.s.cash >= c)
+	if game.s.lv.tier > 0:
+		var r := HBoxContainer.new()
+		r.add_child(label("지금 쓰는 판돈", 20, CREAM))
+		r.add_child(button(" - ", func(): game.set_tier(-1); again()))
+		r.add_child(label(D.won(game.price()), 24, AMBER))
+		r.add_child(button(" + ", func(): game.set_tier(1); again()))
+		body.add_child(r)
+
+
+func _p_ratio() -> void:
+	head("돈 나누기", "바닥에서 모은 돈을 어디에 쓸지 정해요. 투입기는 이 돈으로 기계를 돌려요.")
+	for k in [["mach", "투입기로"], ["stock", "자동 매매기로"]]:
+		if (k[0] == "mach" and not game.s.lv.feed) or (k[0] == "stock" and not game.s.lv.bot):
+			continue
+		var r := HBoxContainer.new()
+		var a := label(k[1], 22, CREAM)
+		a.custom_minimum_size.x = 240
+		r.add_child(a)
+		r.add_child(button(" -10 ", func(): game.change_ratio(k[0], -10); again()))
+		var v := label("%d%%" % game.s.ratio[k[0]], 26, AMBER)
+		v.custom_minimum_size.x = 80
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		r.add_child(v)
+		r.add_child(button(" +10 ", func(): game.change_ratio(k[0], 10); again()))
+		body.add_child(r)
+	body.add_child(label("나머지 %d%%는 내 돈더미로 가요." % game.ratio_rest(), 20))
+	if game.s.lv.feed:
+		var r := HBoxContainer.new()
+		for m in game.open_machines():
+			r.add_child(button(D.M[m].n + (": 끔" if game.s.off.has(m) else ": 켬"), func():
+				if game.s.off.has(m): game.s.off.erase(m)
+				else: game.s.off[m] = true
+				again()))
+		body.add_child(r)
+	var p := label("", 20, DIM)
+	body.add_child(p)
+	live.append(func(): p.text = "투입기에 든 돈 %s, 매매기에 든 돈 %s" % [D.won(game.s.pot.mach), D.won(game.s.pot.stock)])
+	body.add_child(button("모두 꺼내기", func(): game.take_pot()))
+
+
+const ODDS := {
+	push = "동전이 앞으로 떨어지면 내 돈, 양옆 구멍에 빠지면 기계 몫이에요. 떨어지는 동전이 없으면 게이지가 차요.",
+	plinko = "못 8줄에서 반반씩 튕겨요. 가운데는 256번에 70번, 양끝 13배는 256번에 2번 나와요.",
+	wheel = "0부터 36까지 37칸이에요. 빨강과 검정은 18칸, 열두 숫자는 12칸, 숫자 하나는 1칸이에요.",
+	slot = "릴마다 128칸이고 네 번에 한 번쯤 당첨돼요. 잭팟 2,000배는 26만 번에 한 번이에요.",
+}
+
+
+func _p_machine() -> void:
+	var m := open_arg
+	head(D.M[m].n, ODDS[m])
+	var lv: int = game.s.mlv[m]
+	var c: int = game.up_cost(m)
+	var big := (lv + 1) % 5 == 0
+	row("%d단계  상금 x%.2f" % [lv, D.level_mult(lv)], "" if c < 0 else "다음 단계: 상금이 %s배 더 커져요" % ("1.25" if big else "1.1"), D.won(c) if c > 0 else "끝", func():
+		if game.upgrade_machine(m): again(), func(): return c > 0 and game.s.cash >= c, 420)
+	var g := label("", 20)
+	body.add_child(g)
+	live.append(func(): g.text = "꽝 게이지 %d%%  (가득 차면 다음 판은 큰 당첨)" % int(100.0 * game.s.gauge[m] / D.GAUGE[m]))
+	if m == "wheel":
+		body.add_child(label("어디에 걸까요?", 20, DIM))
+		var gr := GridContainer.new()
+		gr.columns = 3
+		for i in D.BET.size():
+			var b := button("%s  x%d" % [D.BET[i].n, int(D.BET[i].m)], func(): game.s.bet = i; again())
+			b.custom_minimum_size.x = 190
+			if game.s.bet == i:
+				b.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
+			gr.add_child(b)
+		body.add_child(gr)
+	if m == "slot":
+		body.add_child(label("7 세 개 150배   3바 80배   2바 40배   1바 30배\n체리 세 개 20배   바 섞어 세 개 12배   체리 둘 7배   체리 하나 1배", 18, CREAM))
+	var b := button("돈 넣기 (%s)" % D.won(game.price()), func(): main.insert(m))
+	body.add_child(b)
+	live.append(func(): b.disabled = game.s.cash < game.price() or not game.has_room(m))
+
+
+func _p_unlock() -> void:
+	var m := open_arg
+	head(D.M[m].n)
+	body.add_child(label({push = "동전을 넣으면 앞쪽 동전이 밀려 떨어져요. 조금씩 꾸준히 벌어요.", slot = "자주 잃지만 한 번에 크게 딸 수 있어요.", plinko = "구슬이 못에 튕기며 떨어져요. 끝으로 갈수록 크게 벌어요.", wheel = "어디에 걸지 내가 골라요.", gacha = "장신구를 뽑아요. 진열하면 수입이 늘고, 팔 수도 있어요.", stock = "주가가 쌀 때 사서 비쌀 때 팔아요."}[m], 20, CREAM, 480))
+	if m in D.PLAY:
+		body.add_child(label("처음 10번은 합쳐서 꼭 이득이에요!", 20, AMBER))
+	var b := button("%s 내고 열기" % D.won(D.M[m].c), func():
+		if game.unlock(m): close())
+	body.add_child(b)
+	live.append(func(): b.disabled = game.s.cash < D.M[m].c)
+
+
+func _p_stock() -> void:
+	head("방구석전자", "점선은 내가 산 값이에요. 주식 복권이 당첨되면 주가가 올라요.")
+	var c := Chart.new()
+	c.game = game
+	c.custom_minimum_size = Vector2(680, 330)
+	body.add_child(c)
+	var l := label("", 21)
+	body.add_child(l)
+	live.append(func():
+		var s: Dictionary = game.s
+		if s.sh > 0:
+			var v: float = s.sh * game.stock()
+			l.text = "가진 주식 %s   %s%s" % [D.won(v), "이익 +" if v >= s.inv else "손해 -", D.won(absf(v - s.inv))]
+			l.add_theme_color_override("font_color", Color("8fd66a") if v >= s.inv else Color("ff8a70"))
+		else:
+			l.text = "가진 주식이 없어요. 지금 판돈으로는 %s까지 살 수 있어요" % D.won(game.p_stock())
+			l.add_theme_color_override("font_color", CREAM))
+	var r := HBoxContainer.new()
+	for q in [["가진 돈의 25%", 0.25], ["절반", 0.5], ["살 수 있는 만큼", 1.0]]:
+		r.add_child(button(q[0] + " 사기", func(): game.buy_stock(q[1])))
+	var b := button("모두 팔기", func(): game.sell_stock())
+	r.add_child(b)
+	live.append(func(): b.disabled = game.s.sh <= 0)
+	body.add_child(r)
+
+
+func _p_item() -> void:
+	var it: Dictionary = game.s.item
+	if it.is_empty():
+		close()
+		return
+	var d: Dictionary = D.DECO[it.i]
+	head(d.n, ["흔한 장신구", "좋은 장신구", "희귀한 장신구!"][d.g])
+	body.add_child(label("진열하면 %s +%d%%" % [D.DECO_TARGET[d.m], int(d.b * 100)] if d.m != "" else "아무 효과도 없지만 귀여워요", 22, AMBER))
+	var r := HBoxContainer.new()
+	var keep := button("선반에 놓기 (%d/%d)" % [game.s.deco.size(), D.SHELF], func():
+		if game.keep_item(): close())
+	keep.disabled = game.s.deco.size() >= D.SHELF
+	r.add_child(keep)
+	r.add_child(button("%s에 팔기" % D.won(it.v), func(): game.sell_item(); close()))
+	body.add_child(r)
+	if keep.disabled:
+		body.add_child(label("선반이 가득 찼어요. 하나를 팔면 놓을 수 있어요.", 18, DIM))
+		_shelf_rows()
+
+
+func _shelf_rows() -> void:
+	for i in game.s.deco.size():
+		var it: Dictionary = game.s.deco[i]
+		var d: Dictionary = D.DECO[it.i]
+		row(d.n, "%s +%d%%" % [D.DECO_TARGET[d.m], int(d.b * 100)] if d.m != "" else "효과 없음", D.won(it.v) + "에 팔기", func(): game.sell_shelf(i); again(), func(): return true)
+
+
+func _p_shelf() -> void:
+	head("장신구 선반", "%d/%d칸을 쓰고 있어요. 왼쪽 벽 선반에 놓여요." % [game.s.deco.size(), D.SHELF])
+	_shelf_rows()
+
+
+func _p_cmd() -> void:
+	head("명령어 16개", "누르면 꺼지고 켜져요. 흐린 것은 늘 켜져 있어요.")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 14)
+	g.add_theme_constant_override("v_separation", 6)
+	for i in 8:
+		for k in [i, i + 8]:
+			var c: Array = CMD[k]
+			var on: bool = main.fx.get(c[0], true)
+			var b := button("%s %d. %s%s" % ["빛" if k < 8 else "그림", i + 1, c[1], "" if on else " (꺼짐)"], func(): main.set_fx(c[0], not main.fx.get(c[0], true)); again())
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size.x = 258
+			b.add_theme_font_size_override("font_size", 17)
+			b.tooltip_text = c[3]
+			b.disabled = not c[2]
+			if c[2] and on:
+				b.add_theme_stylebox_override("normal", box(Color("5a3c16"), AMBER, 2, 9))
+			g.add_child(b)
+	body.add_child(g)
+	body.add_child(button("모두 켜기", func():
+		for c in CMD:
+			main.set_fx(c[0], true)
+		again()))
+
+
+func _p_menu() -> void:
+	head("메뉴")
+	body.add_child(button("소리: " + ("켬" if main.sound.on else "끔"), func(): main.sound.on = not main.sound.on; again()))
+	body.add_child(button("전체 화면 (F11)", func(): main.toggle_fullscreen()))
+	body.add_child(button("화면 품질: " + ["가볍게", "보통", "높게"][main.quality], func(): main.set_quality((main.quality + 1) % 3); again()))
+	body.add_child(button("처음부터 다시 하기", func(): show_panel("reset")))
+	body.add_child(button("저장하고 끝내기", func(): main.quit()))
+	body.add_child(label("놀이 시간 %d시간 %d분, 판 복권 %s장, 기계 %s판" % [int(game.s.t / 3600), int(game.s.t / 60) % 60, D.comma(game.s.sold), D.comma(game.s.plays)], 18, DIM))
+
+
+func _p_reset() -> void:
+	head("처음부터 다시 할까요?", "지금까지 모은 것이 모두 사라져요.")
+	var r := HBoxContainer.new()
+	r.add_child(button("그만두기", close))
+	r.add_child(button("다시 시작", func(): main.restart(); close()))
+	body.add_child(r)
+
+
+func _p_door() -> void:
+	head("탈출문", "이 문을 열려면 돈이 많이 필요해요.")
+	var l := label("", 24)
+	body.add_child(l)
+	live.append(func(): l.text = "%s / %s" % [D.won(game.s.cash), D.won(D.GOAL)])
+	var b := button("%s 내고 탈출하기" % D.won(D.GOAL), func():
+		if game.escape(): close())
+	body.add_child(b)
+	live.append(func(): b.disabled = game.s.cash < D.GOAL)
+
+
+func _p_win() -> void:
+	head("탈출 성공!")
+	body.add_child(label("%d시간 %d분 만에 복권방을 나왔어요.\n복권 %s장을 팔고, 기계를 %s판 돌렸어요.\n한 번에 가장 크게 딴 돈은 %s이에요." % [int(game.s.t / 3600), int(game.s.t / 60) % 60, D.comma(game.s.sold), D.comma(game.s.plays), D.won(game.s.best)], 22))
+	body.add_child(button("처음부터 다시 하기", func(): main.restart(); close()))
+	body.add_child(button("끝내기", func(): main.quit()))

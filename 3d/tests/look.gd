@@ -1,0 +1,107 @@
+extends SceneTree
+## 정해 둔 장면을 찍는다: godot --path 3d -s res://tests/look.gd -- <저장할 폴더> <장면...>
+
+const D := preload("res://scripts/data.gd")
+var out := ""
+var want: Array = []
+var main: Node3D
+
+
+func _init() -> void:
+	var a := OS.get_cmdline_user_args()
+	out = a[0]
+	want = Array(a).slice(1)
+	run.call_deferred()
+
+
+func wait(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, n])
+	print("shot ", n)
+
+
+func rich() -> void:
+	var s: Dictionary = main.game.s
+	for m in ["push", "plinko", "wheel", "slot", "gacha", "stock"]:
+		s.on[m] = true
+	main.game.fill_push()
+	s.cash = 23457.0
+	s.tier = 3
+	s.lv.tier = 3
+	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
+	s.mlv = {push = 4, plinko = 3, wheel = 2, slot = 5}
+
+
+func run() -> void:
+	main = load("res://main.tscn").instantiate()
+	main.saving = false
+	root.add_child(main)
+	await wait(12)
+	for w in want:
+		main.game.reset()
+		main._begin()
+		main.ui.close()
+		match w:
+			"start":
+				main.game.buy("cash")
+				await wait(20)
+			"play":
+				rich()
+				main.game.buy("cash")
+				main.game.buy("cash")
+				main.game.buy("cash")
+				main.held = true
+				main.mouse = main.cam.unproject_position(Vector3(-0.05, 0.76, 0.27))
+				await wait(12)
+				for i in 5:
+					main._scratch(Vector3(-0.38, 0.755, 0.2 + i * 0.03), Vector3(-0.1, 0.755, 0.19 + i * 0.03))
+				for t in 4:
+					main.game.s.pile.append(main.game.s.q[0].duplicate(true))
+				main._draw_cards()
+				for m in D.PLAY:
+					main.game.feed(m)
+				main.game.pay("slot", 1537)
+				main.game.pay("push", 63)
+				await wait(30)
+			"auto":
+				rich()
+				var s: Dictionary = main.game.s
+				s.lv.rat = 2
+				s.lv.crane = 1
+				s.lv.feed = 2
+				s.lv.brush = 3
+				main._make_tool()
+				s.pot.mach = 9999.0
+				s.deco = [{i = 4, v = 9.0}, {i = 2, v = 9.0}, {i = 7, v = 9.0}, {i = 3, v = 1.0}, {i = 6, v = 1.0}, {i = 1, v = 1.0}]
+				main.deco.refresh()
+				main.game.buy("stock")
+				main.game.buy("mach")
+				for t in 6:
+					s.pile.append(s.q[0].duplicate(true))
+				main._draw_cards()
+				main.game.pay("wheel", 2300)
+				main.game.pay("plinko", 340)
+				main.game.crane.x = 0.25
+				await wait(40)
+			_:
+				rich()
+				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all
+					main.game.buy("cash")
+					for i in 4:
+						main.game.open_game(i)
+					for c in main.UI.CMD:
+						if c[2] and (w == "fx-all" or w == "fx-" + c[0]):
+							main.set_fx(c[0], false)
+					await wait(8)
+				elif ":" in w:
+					main.ui.show_panel(w.get_slice(":", 0), w.get_slice(":", 1))
+				await wait(12)
+		main.ui.toast_t = 0.0
+		await wait(2)
+		await shot(w.replace(":", "_"))
+	quit()

@@ -1,0 +1,612 @@
+extends Node3D
+## 장면을 모으고 마우스 조작을 맡는다. 규칙은 game.gd, 숫자는 data.gd에 있다.
+
+const K := preload("res://scripts/kit.gd")
+const D := preload("res://scripts/data.gd")
+const Game := preload("res://scripts/game.gd")
+const Room := preload("res://scripts/room.gd")
+const Machines := preload("res://scripts/machines.gd")
+const Ticket := preload("res://scripts/ticket.gd")
+const Money := preload("res://scripts/money.gd")
+const Helpers := preload("res://scripts/helpers.gd")
+const UI := preload("res://scripts/ui.gd")
+const Chart := preload("res://scripts/chart.gd")
+const Sound := preload("res://scripts/sound.gd")
+const Deco := preload("res://scripts/deco.gd")
+const SAVE := "user://save.dat"
+const REST := Vector3(0.6, 0.762, 0.36) ## 긁는 동전이 쉬는 자리
+const STACK := Vector3(0.7, 0.756, 0.03) ## 긁은 복권 더미
+const QUEUE := Vector3(-0.7, 0.756, 0.14) ## 아직 안 긁은 복권
+const CAM := Vector3(0, 1.86, 1.28)
+
+var game := Game.new()
+var room := Room.new()
+var machines := Machines.new()
+var ticket := Ticket.new()
+var money := Money.new()
+var helpers := Helpers.new()
+var deco := Deco.new()
+var ui := UI.new()
+var sound := Sound.new()
+var cam := Camera3D.new()
+var post := ColorRect.new()
+var fx := {}
+var quality := 1
+
+var shown_cash := 0.0
+var held := false ## 긁는 동전을 쥐고 있는지
+var tool_ := Node3D.new()
+var hand := Vector3.ZERO ## 마우스가 가리키는 테이블 위 점
+var drag := {}
+var last := Vector3.ZERO
+var speed := 0.0
+var card := Node3D.new()
+var bundle := Node3D.new()
+var stack_view: Array[Node3D] = []
+var queue_view: Array[Node3D] = []
+var over := "" ## 마우스 밑에 있는 것
+var flash := 0.0
+var shake := 0.0
+var save_t := 0.0
+var saving := true
+var mouse := Vector2.ZERO
+var hold_t := 0.0
+
+
+func _ready() -> void:
+	get_window().title = "복권방 탈출"
+	get_window().min_size = Vector2i(960, 540)
+	add_child(room)
+	machines.game = game
+	add_child(machines)
+	ticket.game = game
+	ticket.position = Vector3(0, 0.7525, 0.17)
+	add_child(ticket)
+	add_child(money)
+	helpers.game = game
+	helpers.money = money
+	add_child(helpers)
+	deco.game = game
+	add_child(deco)
+	add_child(sound)
+	_props()
+	cam.position = CAM
+	cam.rotation_degrees.x = -22.0
+	add_child(cam)
+	cam.make_current()
+
+	var c1 := CanvasLayer.new()
+	c1.layer = 0
+	add_child(c1)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/screen.gdshader")
+	post.material = sm
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c1.add_child(post)
+	var c2 := CanvasLayer.new()
+	c2.layer = 1
+	add_child(c2)
+	ui.main = self
+	ui.game = game
+	c2.add_child(ui)
+
+	game.sfx.connect(sound.play)
+	game.said.connect(ui.say)
+	game.popped.connect(func(t, w, g):
+		ui.pop(t, w, g)
+		machines.hit(w))
+	game.spilled.connect(func(m, v, big):
+		money.spill(machines.mouth(m), v, big)
+		machines.hit(m, 2.0 if big else 1.0)
+		if big:
+			bump(0.0, 0.25))
+	game.boomed.connect(bump)
+	game.ticket_changed.connect(func():
+		ticket.refresh()
+		_draw_cards())
+	game.pile_changed.connect(_draw_cards)
+	game.item_ready.connect(func(): ui.show_panel("item"))
+	game.shelf_changed.connect(deco.refresh)
+	game.bought.connect(func(id): if id == "brush": _make_tool())
+	game.escaped.connect(_win)
+	money.got.connect(func(v):
+		game.collect(v)
+		if randf() < 0.5: sound.play("clink"))
+	money.clinked.connect(func(k): sound.play("clink"))
+	for c in UI.CMD:
+		set_fx(c[0], true)
+	get_viewport().size_changed.connect(_fit)
+	_fit()
+	load_game()
+
+
+func _props() -> void:
+	# 주식 모니터: 테이블 뒤쪽 왼편에 작고 낮게
+	var m := Node3D.new()
+	m.position = Vector3(-0.56, 0.75, -0.26)
+	m.rotation_degrees.y = 22
+	add_child(m)
+	var shell := K.tex("gray", 2.0, 0.1, 0.8, Color(1.1, 1.05, 0.9))
+	K.box(m, Vector3(0.4, 0.27, 0.2), shell, Vector3(0, 0.155, -0.02), Vector3(-10, 0, 0))
+	K.box(m, Vector3(0.24, 0.03, 0.2), shell, Vector3(0, 0.012, 0))
+	var v := SubViewport.new()
+	v.size = Vector2i(288, 180)
+	v.disable_3d = true
+	v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(v)
+	var ch := Chart.new()
+	ch.game = game
+	ch.size = Vector2(288, 180)
+	v.add_child(ch)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.1, 0.1, 0.1)
+	sm.emission_enabled = true
+	sm.emission_texture = v.get_texture()
+	sm.emission_energy_multiplier = 1.15
+	sm.roughness = 0.2
+	K.plane(m, Vector2(0.34, 0.2125), sm, Vector3(0, 0.172, 0.084), Vector3(-10, 0, 0))
+	K.spot(m, "stock", Vector3(0.42, 0.3, 0.24), Vector3(0, 0.15, 0))
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.35, 0.7, 1.0)
+	l.light_energy = 0.25
+	l.light_specular = 0.0
+	l.omni_range = 0.5
+	l.position = Vector3(0, 0.15, 0.2)
+	m.add_child(l)
+
+	add_child(tool_)
+	tool_.position = REST
+	_make_tool()
+	K.spot(self, "tool", Vector3(0.2, 0.06, 0.2), REST)
+	K.spot(self, "pile", Vector3(0.34, 0.06, 0.26), STACK + Vector3(0, 0.02, 0))
+	for list in [[stack_view, STACK, 14], [queue_view, QUEUE, 9]]:
+		for i in list[2]:
+			var c := _card()
+			c.position = list[1] + Vector3(sin(i * 7.0) * 0.008, i * 0.0035, cos(i * 5.0) * 0.008)
+			c.rotation_degrees.y = sin(i * 3.7) * 7.0 + (-6 if list[0] == stack_view else 5)
+			c.visible = false
+			add_child(c)
+			list[0].append(c)
+	card = _card()
+	card.scale = Vector3.ONE * 1.25
+	card.visible = false
+	add_child(card)
+	add_child(bundle)
+	for i in 10:
+		var q := MeshInstance3D.new()
+		q.mesh = money.meshes[0] if not money.meshes.is_empty() else null
+		q.position = Vector3(sin(i * 4.0) * 0.004, i * 0.014, cos(i * 3.0) * 0.004)
+		bundle.add_child(q)
+	bundle.visible = false
+
+
+func _card() -> Node3D:
+	var n := Node3D.new()
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.85
+	m.albedo_color = Color(0.5, 0.5, 0.5)
+	K.plane(n, Vector2(0.32, 0.2), m, Vector3(0, 0.002, 0), Vector3(-90, 0, 0))
+	K.box(n, Vector3(0.32, 0.003, 0.2), K.flat(Color(0.5, 0.47, 0.4)), Vector3.ZERO)
+	return n
+
+
+func _paint_card(n: Node3D, t: Dictionary) -> void:
+	var m: StandardMaterial3D = n.get_child(0).material_override
+	m.albedo_texture = load("res://art/ticket_%s.png" % t.k)
+
+
+func _draw_cards() -> void:
+	var s := game.s
+	for i in stack_view.size():
+		stack_view[i].visible = i < s.pile.size()
+		if i < s.pile.size():
+			_paint_card(stack_view[i], s.pile[s.pile.size() - 1 - i] if s.pile.size() > 14 else s.pile[i])
+	for i in queue_view.size():
+		queue_view[i].visible = i < s.q.size()
+		if i < s.q.size():
+			_paint_card(queue_view[i], s.q[s.q.size() - 1 - i])
+
+
+## 긁개 모양: 동전에서 시작해 점점 넓은 주걱으로
+func _make_tool() -> void:
+	for c in tool_.get_children():
+		c.queue_free()
+	var lv: int = game.s.lv.brush
+	var w: float = D.BRUSH[lv] / 512.0 * Ticket.SIZE.x
+	var gold := K.flat(Color(1.0, 0.7, 0.2), 0.8, 0.3)
+	var steel := K.flat(Color(0.75, 0.77, 0.8), 0.9, 0.3)
+	if lv < 2:
+		var r := 0.045 if lv == 0 else 0.06
+		K.cyl(tool_, r, 0.009, gold, Vector3(0, r * 0.55, 0), Vector3(62, 0, 25), -1, 18)
+		K.cyl(tool_, r * 0.72, 0.012, K.flat(Color(0.85, 0.5, 0.12), 0.8, 0.4), Vector3(0, r * 0.55, 0), Vector3(62, 0, 25), -1, 18)
+	else:
+		K.box(tool_, Vector3(w * 2.0, 0.006, 0.09), steel, Vector3(0, 0.03, 0.03), Vector3(38, 0, 0))
+		K.box(tool_, Vector3(0.035, 0.03, 0.14), K.tex("red" if lv < 4 else "wood", 3.0), Vector3(0, 0.085, 0.12), Vector3(30, 0, 0))
+
+
+# ───────── 화면 맞추기 ─────────
+## 어떤 모니터 비율에서도 검은 여백 없이 채운다. 좁은 화면에서는 시야를 넓혀 양옆 기계가 잘리지 않게 한다
+func _fit() -> void:
+	var v := get_viewport().get_visible_rect().size
+	var real := Vector2(get_window().size)
+	var a := v.x / v.y
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	var base := deg_to_rad(65.0)
+	cam.fov = 65.0 if a >= 1.7 else rad_to_deg(2.0 * atan(tan(base / 2.0) * 1.7 / a))
+	var lines: float = [480.0, 720.0, 1080.0][quality]
+	var on: bool = fx.get("G2", true)
+	var k := clampf(lines / real.y, 0.25, 1.0) if on else (0.6 if quality == 0 else 1.0)
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST if on else Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = k
+	post.material.set_shader_parameter("grid", (real * k).round())
+
+
+func set_quality(q: int) -> void:
+	quality = q
+	room.env.volumetric_fog_enabled = q > 0 and fx.get("L5", true)
+	room.env.ssao_enabled = q > 0 and fx.get("G6", true)
+	_fit()
+
+
+func set_fx(id: String, yes: bool) -> void:
+	fx[id] = yes
+	room.apply(id, yes)
+	post.material.set_shader_parameter("dither", 1.0 if fx.get("G3", true) else 0.0)
+	post.material.set_shader_parameter("tone", 1.0 if fx.get("L3", true) else 0.0)
+	set_quality(quality)
+
+
+func bump(f: float, k: float) -> void:
+	if fx.get("G7", true):
+		flash = maxf(flash, f)
+		shake = maxf(shake, k)
+		room.bump(maxf(k, f * 0.5))
+
+
+func toggle_fullscreen() -> void:
+	var w := get_window()
+	w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+
+# ───────── 저장 ─────────
+func store() -> void:
+	if not saving:
+		return
+	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var({game = game.snapshot(), quality = quality, sound = sound.on})
+	var ok := f.get_error() == OK
+	f.close()
+	if ok:
+		DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
+
+
+func load_game() -> void:
+	if saving and FileAccess.file_exists(SAVE):
+		var f := FileAccess.open(SAVE, FileAccess.READ)
+		var d: Variant = f.get_var() if f else null
+		if f:
+			f.close()
+		if d is Dictionary and game.restore(d.get("game")):
+			sound.on = d.get("sound", true)
+			set_quality(clampi(int(d.get("quality", 1)), 0, 2))
+		else: # 못 읽는 저장본은 지우지 않고 옆에 남겨 둔다
+			DirAccess.copy_absolute(SAVE, SAVE + ".bad")
+	_begin()
+
+
+## 새 게임이나 저장본에 맞춰 화면을 다시 맞춘다
+func _begin() -> void:
+	shown_cash = game.s.cash
+	drag = {}
+	held = false
+	card.visible = false
+	bundle.visible = false
+	tool_.position = REST
+	money.clear()
+	if game.s.floor >= 1:
+		money.spill(Vector3(0, 0.6, -2.1), game.s.floor)
+	_make_tool()
+	ticket.refresh()
+	_draw_cards()
+	deco.refresh()
+	room.door_leaf.rotation.y = 0.0
+	if game.s.won:
+		_win()
+	elif not game.s.item.is_empty():
+		ui.show_panel("item")
+	elif game.s.made == 0:
+		ui.say("오른쪽 초록 기계에서 '행운' 단추를 눌러 복권을 사요", 14)
+
+
+func restart() -> void:
+	game.reset()
+	_begin()
+	store()
+
+
+func quit() -> void:
+	store()
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT) and is_node_ready():
+		store()
+
+
+func _win() -> void:
+	var tw := create_tween()
+	tw.tween_property(room.door_leaf, "rotation:y", -1.7, 2.2).set_trans(Tween.TRANS_QUAD)
+	tw.parallel().tween_property(cam, "position", CAM, 0.1)
+	tw.tween_interval(0.6)
+	tw.tween_callback(func(): ui.show_panel("win"))
+
+
+# ───────── 마우스 ─────────
+func _ray(p: Vector2) -> Array:
+	return [cam.project_ray_origin(p), cam.project_ray_normal(p)]
+
+
+func pick(p: Vector2) -> String:
+	var r := _ray(p)
+	var q := PhysicsRayQueryParameters3D.create(r[0], r[0] + r[1] * 9.0, 2)
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return h.collider.get_meta("id") if h else ""
+
+
+## 마우스가 가리키는 높이 y의 평면 위 점
+func on_plane(p: Vector2, y: float) -> Vector3:
+	var r := _ray(p)
+	var t: float = (y - r[0].y) / minf(-0.02, r[1].y)
+	return r[0] + r[1] * clampf(t, 0.1, 8.0)
+
+
+## 손에 든 것이 떠 있을 곳: 테이블 위에서 기계 앞까지 비스듬히 이어진 면
+func carry(p: Vector2) -> Vector3:
+	var r := _ray(p)
+	var n := Vector3(0, 1, 0.16).normalized()
+	var o := Vector3(0, 0.86, 0.2)
+	var d: float = r[1].dot(n)
+	var t: float = (o - r[0]).dot(n) / d if d < -0.05 else 3.7
+	return r[0] + r[1] * clampf(t, 0.5, 3.7)
+
+
+func anchor(w: String) -> Vector3:
+	match w:
+		"ticket": return ticket.position + Vector3(0, 0.08, -0.05)
+		"seller", "gacha": return Machines.SIDE[w] + Vector3(0, 1.12, 0)
+		"stock": return Vector3(-0.56, 1.05, -0.26)
+		"me": return Vector3(0.4, 0.8, 0.4)
+	return Machines.SEAT[w] + Vector3(0, 1.15, 0.4)
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		mouse = e.position
+		if e.pressed:
+			_press(e.position)
+		else:
+			_release(e.position)
+	elif e is InputEventMouseMotion:
+		mouse = e.position
+		_move(e.position)
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_F11:
+			toggle_fullscreen()
+		elif e.keycode == KEY_ESCAPE and not game.s.won and ui.open != "item":
+			if ui.open == "":
+				ui.show_panel("menu")
+			else:
+				ui.close()
+
+
+func _press(p: Vector2) -> void:
+	if ui.open != "" or game.s.won:
+		return
+	var id := pick(p)
+	var at := on_plane(p, 0.755)
+	last = at
+	if held:
+		if id == "ticket" and not game.s.cur.is_empty() and not game.ticket_done():
+			drag = {k = "scratch"}
+			_scratch(at, at)
+			return
+		held = false
+		sound.play("coin")
+		if id in ["table", "tool", "ticket", "pile", "", "floor"]:
+			return
+	match id:
+		"tool":
+			held = true
+			sound.play("coin")
+		"ticket":
+			if game.ticket_done():
+				drag = {k = "card", from = "cur", t = game.s.cur, start = p}
+				_paint_card(card, game.s.cur)
+			elif not game.s.cur.is_empty():
+				ui.say("오른쪽 앞의 동전을 먼저 집어요")
+		"pile":
+			if not game.s.pile.is_empty():
+				var t: Dictionary = game.s.pile.pop_back()
+				drag = {k = "card", from = "pile", t = t, start = p}
+				game.hold_pile = true
+				_paint_card(card, t)
+				_draw_cards()
+				sound.play("paper")
+		"buy_cash", "buy_stock", "buy_mach":
+			game.buy(id.trim_prefix("buy_"))
+		"seller":
+			ui.say("긁은 복권을 끌어다 놓으면 팔려요")
+		"gacha":
+			if game.s.on.has("gacha"):
+				game.draw_capsule()
+			else:
+				ui.show_panel("unlock", id)
+		"stock":
+			ui.show_panel("stock" if game.s.on.has("stock") else "unlock", id)
+		"door":
+			ui.show_panel("door")
+		"heap":
+			if game.s.cash >= game.price():
+				drag = {k = "money"}
+				hold_t = 0.5
+				sound.play("coin")
+			else:
+				ui.say("넣을 돈이 모자라요")
+		"floor":
+			drag = {k = "sweep"}
+			last = on_plane(p, 0.03)
+		_:
+			if id in D.PLAY:
+				ui.show_panel("machine" if game.s.on.has(id) else "unlock", id)
+
+
+func _move(p: Vector2) -> void:
+	hand = on_plane(p, 0.76)
+	if drag.is_empty():
+		return
+	if drag.k == "scratch":
+		var at := on_plane(p, 0.755)
+		_scratch(last, at)
+		last = at
+
+
+func _release(p: Vector2) -> void:
+	var d := drag
+	drag = {}
+	card.visible = false
+	bundle.visible = false
+	money.broom.visible = false
+	game.hold_pile = false
+	if d.is_empty():
+		return
+	var id := pick(p)
+	if d.k == "card":
+		var sold: bool = id == "seller" or id.begins_with("buy_")
+		if d.from == "cur":
+			if sold:
+				game.sell_current()
+			else: # 더미로 끌거나 그냥 누르면 옆에 쌓는다
+				game.stack_ticket()
+		elif sold:
+			game.sell(d.t)
+		else:
+			game.s.pile.append(d.t)
+		_draw_cards()
+	elif d.k == "money" and not d.has("fed") and id in D.PLAY:
+		insert(id)
+
+
+## 손으로 기계에 판돈을 넣는다
+func insert(m: String) -> void:
+	if not game.s.on.has(m):
+		ui.say(D.M[m].n + ": 아직 닫혀 있어요")
+	elif not game.feed(m):
+		ui.say("꽉 찼어요. 잠깐 기다려요" if game.s.cash >= game.price() else "돈이 모자라요")
+	elif m == "slot":
+		machines.play_lever()
+
+
+func _scratch(a: Vector3, b: Vector3) -> void:
+	var gone := ticket.scratch(a, b, D.BRUSH[game.s.lv.brush])
+	if gone:
+		speed = minf(1.0, speed * 0.5 + a.distance_to(b) * 14.0)
+
+
+func hint() -> String:
+	if not drag.is_empty() or held or game.s.won:
+		return ""
+	match over:
+		"tool": return "%s: 눌러서 쥐기" % D.BRUSH_NAME[game.s.lv.brush]
+		"ticket": return "다 긁었어요. 끌어서 팔거나 눌러서 쌓기" if game.ticket_done() else ""
+		"pile": return "긁은 복권 %d장, 한 장씩 끌어서 팔기" % game.s.pile.size() if not game.s.pile.is_empty() else ""
+		"heap": return "내 돈 %s, 끌어서 기계에 넣기" % D.won(game.s.cash)
+		"floor": return "누른 채 쓸어서 오른쪽 구석으로 모으기" if game.s.floor >= 1 else ""
+		"door": return "탈출문: %s" % D.won(D.GOAL)
+		"stock": return "주식: 눌러서 크게 보기" if game.s.on.has("stock") else "주식: %s에 켜기" % D.won(D.M.stock.c)
+		"gacha": return "뽑기: 한 번 %s" % D.won(game.gacha_cost()) if game.s.on.has("gacha") else "뽑기: %s에 열기" % D.won(D.M.gacha.c)
+		"buy_cash": return "행운 복권: 돈을 벌어요"
+		"buy_stock": return "주식 복권: 주가를 올려요"
+		"buy_mach": return "기계 복권: 기계 상금을 키워요"
+	if over in D.PLAY:
+		return "%s: 눌러서 강화" % D.M[over].n if game.s.on.has(over) else "%s: %s에 열기" % [D.M[over].n, D.won(D.M[over].c)]
+	return ""
+
+
+# ───────── 시간 흐름 ─────────
+func _physics_process(dt: float) -> void:
+	game.step(dt)
+	over = pick(mouse) if ui.open == "" else ""
+	if not drag.is_empty() and drag.k == "sweep":
+		var at := on_plane(mouse, 0.03)
+		at.z = clampf(at.z, -2.6, -1.32)
+		at.x = clampf(at.x, -3.4, 3.4)
+		var v := (at - last) / dt
+		if v.length() > 5.0:
+			v = v.normalized() * 5.0
+		var steps := maxi(1, ceili(at.distance_to(last) / 0.2))
+		for i in steps:
+			money.sweep(last.lerp(at, float(i + 1) / steps), v)
+		last = at
+		money.broom.visible = true
+		money.broom.position = at
+		money.broom.rotation.z = lerpf(money.broom.rotation.z, clampf(-v.x * 0.12, -0.4, 0.4), 0.3)
+	elif not drag.is_empty() and drag.k == "money" and over in D.PLAY:
+		hold_t -= dt # 기계 위에 대고 있으면 계속 넣는다
+		if hold_t <= 0:
+			hold_t = 0.45
+			drag.fed = true
+			if game.s.on.has(over) and game.has_room(over) and game.s.cash >= game.price():
+				insert(over)
+	# 물리 돈이 사라졌는데 바닥 돈이 남았으면 (반올림 등) 그대로 준다
+	if money.bodies.is_empty() and money.flying.is_empty() and game.s.floor > 0:
+		game.collect(game.s.floor)
+	save_t += dt
+	if save_t > 5:
+		save_t = 0.0
+		store()
+
+
+func _process(dt: float) -> void:
+	var s := game.s
+	var d: float = s.cash - shown_cash
+	shown_cash = s.cash if absf(d) < 1 else shown_cash + d * minf(1.0, dt * 6)
+	money.show_cash(shown_cash)
+	room.set_goal(s.cash / D.GOAL, D.won(D.GOAL))
+	speed *= pow(0.0005, dt)
+	sound.scratch(speed)
+	flash = maxf(0.0, flash - dt * 1.6)
+	shake = maxf(0.0, shake - dt * 1.2)
+	post.material.set_shader_parameter("flash", minf(flash, 1.0) * (0.6 + 0.4 * sin(room.t * 30.0)))
+	cam.h_offset = randf_range(-1, 1) * shake * 0.02
+	cam.v_offset = randf_range(-1, 1) * shake * 0.02
+	# 손에 쥔 긁개
+	var to := REST
+	if held:
+		to = on_plane(mouse, 0.76)
+		to.x = clampf(to.x, -0.9, 0.9)
+		to.z = clampf(to.z, -0.4, 0.52)
+		if drag.is_empty():
+			to.y += 0.045
+	tool_.position = tool_.position.lerp(to, 1.0 - pow(0.0000001, dt))
+	tool_.rotation.z = lerpf(tool_.rotation.z, -0.35 if held else 0.0, 0.2)
+	if not drag.is_empty():
+		if drag.k == "card" and mouse.distance_to(drag.start) > 8:
+			card.visible = true
+			card.position = carry(mouse) + Vector3(0, 0.05, 0)
+			card.rotation_degrees.x = 28
+		elif drag.k == "money":
+			bundle.visible = true
+			bundle.position = carry(mouse)
+			var c := Money.split(game.price(), 10)
+			var kind := 0
+			for k in 7:
+				if c[k]:
+					kind = k
+			for q in bundle.get_children():
+				q.mesh = money.meshes[kind if kind == 0 or game.price() >= 100 else 0]
+	var can := held or not drag.is_empty() or (over != "" and hint() != "") or over in D.PLAY
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if can else Input.CURSOR_ARROW)
