@@ -1,8 +1,8 @@
 """빚쟁이 도트 그림: 32x44 칸 10장을 art/guest.png 로 찍는다. 실행: python3 tools/guest.py  (Pillow 필요)
 
 굵은 칸, 적은 색, 외곽선 없는 큼직한 색 덩어리. 낮고 넓은 갓을 눌러써서 얼굴은 그늘뿐이고,
-목까지 여민 망토가 몸을 통째로 덮는다. 가슴의 옥색 고름과 엽전만 색이 있다.
-차례: 기다림 2, 두드림 2(들기, 치기), 투덜 2(돌아섬), 화남 2(망토를 펼침), 기쁨 2(엽전 꾸러미)
+어깨가 각진 어두운 양복에 검은 넥타이를 맸다. 셔츠, 갓의 띠, 엽전만 눈에 띈다.
+차례: 기다림 2, 두드림 2(들기, 치기), 투덜 2(돌아섬), 화남 2(덮쳐 옴), 기쁨 2(엽전 꾸러미)
 """
 import os
 from PIL import Image
@@ -10,8 +10,9 @@ from PIL import Image
 W, H = 32, 44
 rgb = lambda c: tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
 K = "#08080c"  # 얼굴 그늘
-D, M, L, T = "#1d1e28", "#30323f", "#454856", "#5a5e6b"  # 망토: 어두운 쪽부터 밝은 쪽
-JADE, JADE2 = "#8fb09c", "#557566"  # 고름
+D, M, L, T = "#1d1e28", "#30323f", "#454856", "#5a5e6b"  # 양복: 어두운 쪽부터 밝은 쪽
+JADE, JADE2 = "#8fb09c", "#557566"  # 갓의 띠와 끈
+W1, W2 = "#a9a89c", "#6f706c"  # 셔츠
 SK, SK2 = "#75574c", "#4a3634"
 G1, G2, G3 = "#f2cf6a", "#b98530", "#6d4a1e"
 RED, RED2 = "#6e2024", "#421519"
@@ -43,13 +44,12 @@ def hat(s, y=0, x=0, back=False, dip=0, face=True):
     """갓: 낮은 모자집과 아주 넓은 챙. 왼쪽 챙은 들리고 오른쪽 챙은 처진다"""
     R = lambda j, *sp: s.row(y + j, *[(a + x, b + x, c) for a, b, c in sp])
     # 챙 아래 어둠. 얼굴은 여기서 끝난다
-    for j in range(10, 16 if face else 0):
-        R(j, (10, 22, K)) if not back else R(j, (10, 22, D), (12, 16, M))
-    if face and not back:
-        for j in range(10, 16):
-            R(j, (8, 10, L), (8, 8, T), (20, 23, M), (22, 23, D))  # 얼굴 양옆을 감싼 두건
-        R(12, (11, 11, L), (19, 19, M))
-        R(13, (11, 12, L), (13, 17, "#2b1f20"), (18, 19, M))  # 턱 끝만 아주 희미하게
+    for j in range(10, 17 if face else 0):
+        if back:
+            R(j, (11, 21, D), (12, 15, M))
+        else:
+            e = max(0, j - 13)
+            R(j, (10 + e, 21 - e, K), (10 + e, 10 + e, L), (20 - e, 21 - e, D))
     R(1, (14, 17, L), (17, 18, M))
     R(2, (12, 17, L), (13, 14, T), (18, 20, M))
     R(3, (11, 17, L), (12, 14, T), (17, 21, M))
@@ -64,46 +64,55 @@ def hat(s, y=0, x=0, back=False, dip=0, face=True):
         R(10 + j, (8 + j, 25 - j, D))
 
 
-def cloak(s, y=0, k=0):
-    """목까지 여민 망토. 왼쪽 앞은 밝고 오른쪽 뒤는 어둡다"""
-    y -= 2
-    s.row(14 + y, (9, 13, T), (18, 23, D))  # 세운 깃
-    s.row(15 + y, (8, 23, M), (8, 14, T))
-    s.row(16 + y, (8, 23, M), (8, 15, L))
-    s.row(17 + y, (8, 24, D), (9, 12, M))
-    e = [(6, 25), (5, 26), (4, 27), (3, 28), (3, 28)]
-    for i in range(18 + y, H):
-        j = i - 18 - y
-        a, b = e[j] if j < 5 else (2, 29 + (k if j > 13 else 0))
-        s.row(i, (a, b, M), (a, 15 - j // 7, L), (b - 5 - j // 8, b, D))
-        if j < 11:  # 어깨에 떨어진 빛: 비스듬한 덩어리
-            s.row(i, (a, max(a, 11 - j), T))
-        if j > 3:  # 여밈 선과 주름
-            s.dot(16 - j // 7, i, D)
-        if j > 8:
-            s.dot(8 - j // 9, i, M)
-            s.dot(20, i, D)
-        if j > 12:
-            s.dot(5, i, M)
+def suit(s, y=0, x=0, lean=0):
+    """어깨가 각진 양복 윗옷. 왼쪽 앞은 밝고 오른쪽은 어둡다"""
+    e = [(9, 22), (6, 25), (4, 27), (3, 28)]
+    for i in range(17 + y, H):
+        j = i - 17 - y
+        a, b = e[j] if j < 4 else (2, 29)
+        a, b = max(0, a - lean), min(W - 1, b + lean)
+        s.row(i, (a, b, M), (a, 11, L), (21, b, D))
+        if j < 5:  # 어깨에 떨어진 빛
+            s.row(i, (a, 11 - j, T))
+        elif j < 12:
+            s.dot(a, i, T)
+        if j > 6:  # 몸통과 팔 사이
+            q = 1 if j > 13 else 0
+            s.row(i, (7 + q, 7 + q, K), (24 - q, 24 - q, K), (8 + q, 11, M))
+            s.row(i, (5, 6 + q, M))
+    chest(s, y, x)
 
 
-def ribbon(s, y=0, k=0):
-    y -= 1
-    s.row(19 + y, (14, 18, JADE), (17, 18, JADE2))
-    s.row(20 + y, (15, 17, JADE2))
-    for j in range(6):
-        s.dot(14 - (k if j > 2 else 0), 21 + y + j, JADE if j < 5 else JADE2)
-        if j < 4:
-            s.dot(17 + (k if j > 1 else 0), 21 + y + j, JADE2)
+def chest(s, y=0, x=0, n=12):
+    """셔츠, 검은 넥타이, 깃"""
+    for j in range(n):
+        i = 16 + y + j
+        w = 4 - j * 4 // n  # 셔츠가 보이는 반폭
+        a, b = 15 - w + x, 16 + w + x
+        s.row(i, (a - 3, a - 1, L if j % 11 else M), (b + 1, b + 3, M))
+        s.row(i, (a, b, W1), (17 + x, b, W2))
+        s.dot(a - 1, i, D)  # 깃과 셔츠 사이의 그늘
+        s.dot(b + 1, i, D)
+        if j == 5:  # 깃의 파임
+            s.row(i, (a - 4, a - 2, D), (b + 2, b + 4, D))
+        if j < 5:
+            s.dot(a - 3, i, T)
+    s.row(16 + y, (12 + x, 19 + x, K), (12 + x, 13 + x, W1), (18 + x, 19 + x, W2))
+    s.row(17 + y, (14 + x, 17 + x, K), (14 + x, 14 + x, D))  # 넥타이 매듭
+    for j in range(2, n + 1):
+        s.row(16 + y + j, (15 + x, 16 + x, K), (15 + x, 15 + x, D))
+    for i in range(17 + y + n, H):  # 여밈과 단추
+        s.dot(16 + x, i, D)
+    s.dot(17 + x, 20 + y + n, T)
+    s.dot(17 + x, 26 + y + n, T)
 
 
-def arm(s, top, a=0, b=8):
-    """망토를 젖히고 나온 소매"""
-    for i in range(top, H):
-        j = i - top
-        r = min(b + 1, b - 2 + j // 2)
-        s.row(i, (a, r, D), (a, r - 3, M), (a, a + 1, L))
-        s.dot(r + 1, i, K)
+def arm(s, top, a=0, b=7):
+    """들어 올린 팔: 셔츠 소맷부리와 양복 소매"""
+    s.row(top, (a + 1, b - 1, W1), (b - 2, b - 1, W2))
+    for i in range(top + 1, H):
+        s.row(i, (a, b, D), (a, b - 2, M), (a, a + 2, L))
+        s.dot(b + 1, i, K)
 
 
 FIST = ["shshs.", "sssss,", "s,,ss,", "ssss,,", ".s,,, "]
@@ -113,22 +122,20 @@ SKEY = {"s": SK, "h": SK2, ",": SK2, ".": SK2}
 
 def wait(k):
     s = Pic()
+    suit(s, k)
     hat(s, k)
-    cloak(s, k)
-    ribbon(s, k, k)
     return s
 
 
 def knock(k):
     s = Pic()
+    suit(s, k, 0)
     hat(s, k, k + 1)
-    cloak(s, k)
-    ribbon(s, k, k)
     if k == 0:
-        arm(s, 20, 1, 7)
-        s.art(1, 15, FIST, SKEY)
+        arm(s, 21, 1, 7)
+        s.art(1, 16, FIST, SKEY)
     else:
-        arm(s, 20, 0, 9)
+        arm(s, 20, 0, 8)
         s.art(1, 13, BIG, SKEY)
         for x, y in [(0, 11), (3, 11), (4, 10), (8, 11), (9, 10), (0, 12)]:
             s.dot(x, y, "#ddd8bd")
@@ -138,62 +145,74 @@ def knock(k):
 def grumpy(k):
     """등을 돌리고 갓만 기울인다"""
     s = Pic()
+    e = [(9, 22), (6, 25), (4, 27), (3, 28)]
+    for i in range(17, H):
+        j = i - 17
+        a, b = e[j] if j < 4 else (2, 29)
+        s.row(i, (a, b, M), (a, 10, L), (20, b, D))
+        if j < 5:
+            s.row(i, (a, 10 - j, T))
+        if j > 6:
+            s.dot(7, i, K)
+            s.dot(24, i, K)
+        if j > 1:  # 등솔기
+            s.dot(15, i, D)
+        if j > 20:
+            s.dot(16, i, K)
     hat(s, 1, -1 - k, True)
-    s.row(16, (8, 22, M), (8, 12, L))
-    s.row(17, (7, 23, D), (8, 11, M))
-    for i in range(18, H):
-        j = i - 18
-        a, b = max(2, 6 - j), min(29, 25 + j)
-        s.row(i, (a, b, M), (a, 9 - j // 5, L), (18 + j // 6, b, D))
-        if j < 8:
-            s.row(i, (a, max(a, 9 - j), T))
-        s.dot(14, i, D)
-        if j > 4:
-            s.dot(11 - j // 8, i, D)
-            s.dot(22 + j // 7, i, M)
-    # 뒤로 늘어진 갓끈
-    for j in range(8):
+    s.row(17, (10, 20, W2), (10, 14, W1))  # 뒤로 보이는 셔츠 깃
+    s.row(18, (9, 21, D), (9, 13, L))
+    for j in range(8):  # 뒤로 늘어진 갓끈
         s.dot(19 + (k if j > 3 else 0), 11 + j, JADE if j % 2 else JADE2)
     return s
 
 
 def angry(k):
-    """망토를 활짝 펼치고 몸을 숙여 덮쳐 온다"""
+    """윗옷 자락을 벌리고 두 팔로 유리를 짚으며 덮쳐 온다"""
     s = Pic()
-    for i in range(12 - k, H):
-        j = i - 12 + k
-        a, b = max(0, 5 - j * 2), min(31, 26 + j * 2)
-        s.row(i, (a, b, M), (a, a + 4, L), (b - 4, b, D))
-        if j > 4:  # 붉은 안감
-            s.row(i, (5, 26, RED2), (7, 11, RED), (12, 21, D), (15, 18, K))
-        if j < 3:
-            s.row(i, (a, a + 2, T))
+    for i in range(16 + k, H):
+        j = i - 16 - k
+        a, b = max(0, 6 - j * 2), min(31, 25 + j * 2)
+        s.row(i, (a, b, M), (a, 8, L), (23, b, D))
+        if j < 4:
+            s.row(i, (a, 8 - j, T))
+        if j > 6:  # 벌어진 자락 안쪽의 붉은 안감과 셔츠
+            w = min(3, (j - 6) // 3)
+            s.row(i, (11 - w, 20 + w, RED2), (11 - w, 12, RED), (13, 18, W2), (13, 14, W1))
+            s.dot(10 - w, i, K)
+            s.dot(21 + w, i, K)
+    chest(s, 4 + k, 0, 7)
+    for i in range(28 + k, H):  # 앞으로 흔들리는 넥타이
+        q = (i - 28) // 5 * (1 if k else -1)
+        s.row(i, (13, 18, W2), (13, 14, W1))
+        if i < 40:
+            s.row(i, (15 + q, 16 + q, K))
     hat(s, 4 + k, 0, dip=1)
-    for i, (a, b) in enumerate([(8, 23), (7, 24), (8, 24), (11, 21)]):
-        s.row(18 + k + i, (a, b, M), (a, a + 6, T if i < 1 else L), (b - 5, b, D))
-    # 유리를 내리친 손
-    palm = ["s s s   ", "s s s s ", "s,s,s,s ", "ssssssss", "ssssss,s", "sssss,, ", " sss,,  "]
-    for i in range(27 - k, H):
-        s.row(i, (0, 8, D), (0, 5, M), (0, 2, L))
-    s.art(1, 20 - k, palm, SKEY)
+    palm = ["s s s  ", "s s s s", "s,s,s,s", "sssssss", "sssss,s", "ssss,, ", " ss,,  "]
+    for x, m in ((0, 1), (24, -1)):
+        s.row(27 - k, (x + 1, x + 6, W1 if m > 0 else W2))
+        for i in range(28 - k, H):
+            s.row(i, (x, x + 7, M if m > 0 else D), (x, x + 2, L if m > 0 else M))
+        s.art(x + (0 if m > 0 else 1), 20 - k, [q[::m] for q in palm], SKEY)
     return s
 
 
 def happy(k):
     """갓이 얼굴을 다 덮도록 숙여 인사하고 엽전 꾸러미를 받아 든다"""
     s = Pic()
-    cloak(s, 1)
-    ribbon(s, 2, 0)
-    hat(s, 3 + k, 0, dip=2, face=False)
-    arm(s, 23, 1, 7)
-    s.art(2, 18, FIST, SKEY)
+    suit(s, 1)
+    s.row(15, (12, 20, D))
+    s.row(16, (12, 19, K))
+    hat(s, 4 + k, 0, dip=2, face=False)
+    arm(s, 24, 1, 7)
+    s.art(2, 19, FIST, SKEY)
     for i in range(5):
-        x, y = 3 + (k if i > 2 else 0), 23 + i * 3
+        x, y = 3 + (k if i > 2 else 0), 25 + i * 3
         s.row(y, (x, x + 3, G1), (x + 3, x + 3, G2))
         s.row(y + 1, (x, x + 3, G2), (x + 1, x + 1, K))
         s.row(y + 2, (x, x + 3, G3))
     if k:
-        for x, y in [(8, 24), (7, 25), (8, 25), (9, 25), (8, 26)]:
+        for x, y in [(8, 26), (7, 27), (8, 27), (9, 27), (8, 28)]:
             s.dot(x, y, "#fff3c4")
     return s
 
