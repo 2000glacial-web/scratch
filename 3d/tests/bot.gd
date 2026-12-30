@@ -20,7 +20,17 @@ func _init() -> void:
 				v += z[0] * z[1]
 			print("ticket %.3f  hit %.3f" % [v, D.PRIZE.reduce(func(q, z): return q + z[1], 0.0)])
 			for m in only:
-				print(m, " %.3f" % rtp(m, n))
+				match m:
+					"push":
+						print("push %.3f  가운데만 %.3f" % [rtp(m, n), rtp(m, n, 80.0)])
+					"plinko":
+						for k in 3:
+							print("plinko %s %.3f" % [D.RISK[k].n, rtp(m, n * [1, 1, 3][k], k)])
+					"wheel":
+						for w in [Array(D.RED), range(1, 13), range(1, 7), [1, 2, 4, 5], [1, 2, 3], [7, 10], [7]]:
+							print("wheel %s %.3f" % [D.bet_name(w), rtp(m, n * 18 / w.size(), w)])
+					_:
+						print(m, " %.3f" % rtp(m, n))
 		"first":
 			for m in only:
 				var low := 999.0
@@ -33,17 +43,20 @@ func _init() -> void:
 	quit()
 
 
-func rtp(m: String, n: int) -> float:
+## way: 구슬은 위험도, 룰렛은 건 숫자, 동전 밀기는 넣는 자리
+func rtp(m: String, n: int, way: Variant = null) -> float:
 	var g := Game.new()
 	g.s.cash = 1e12
 	g.unlock(m)
 	g.s.n[m] = 100
+	if m == "plinko": g.s.risk = way
+	if m == "wheel": g.s.wager = way
 	var fed := 0
 	var warm := 300 if m == "push" else 0
 	var base := 0.0
 	var gap := 0
 	while fed < n + warm:
-		if gap <= 0 and g.feed(m):
+		if gap <= 0 and g.feed(m, false, way if m == "push" and way != null else -1.0):
 			fed += 1
 			gap = 30 if m == "push" else 0
 			if fed == warm:

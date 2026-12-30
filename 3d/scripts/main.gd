@@ -109,6 +109,7 @@ func _ready() -> void:
 	game.spilled.connect(func(m, v, big):
 		var ratio: float = v / game.price()
 		var from := machines.mouth(m)
+		machines.show_win(m, v)
 		money.spill(from[0], v, ratio, from[1])
 		machines.hit(m, 2.0 if big else 1.0)
 		sound.play("pour%d" % (2 if ratio >= 12 else 1 if ratio >= 3 else 0), clampf(-7.0 + 3.0 * log(1.0 + ratio), -6.0, 6.0))
@@ -405,7 +406,8 @@ func carry(p: Vector2) -> Vector3:
 func _news(text: String, where: String, _good: bool) -> void:
 	if where in D.PLAY:
 		machines.hit(where)
-		machines.show_board(where, text.trim_prefix("+"))
+		if not text.begins_with("+"):
+			machines.show_board(where, text)
 	elif where == "stock":
 		Chart.note = text
 		Chart.note_end = Time.get_ticks_msec() + 2600
@@ -620,10 +622,22 @@ func _step_feeding(dt: float) -> void:
 func insert(m: String) -> void:
 	if not game.s.on.has(m):
 		ui.say(D.M[m].n + ": 아직 닫혀 있어요")
-	elif not game.feed(m):
+	elif not game.feed(m, false, 80.0 + machines.spout_x / Machines.DECK.x if m == "push" else -1.0):
 		ui.say("꽉 찼어요. 잠깐 기다려요" if game.s.cash >= game.price() else "돈이 모자라요")
 	elif m == "slot":
 		machines.play_lever()
+
+
+## 동전 밀기: 마우스가 가리키는 자리로 주둥이를 옮긴다
+func _aim() -> void:
+	if over != "push" or ui.open != "":
+		return
+	var n: Node3D = machines.node.push
+	var r := _ray(mouse)
+	var o: Vector3 = n.to_local(r[0])
+	var d: Vector3 = n.global_basis.inverse() * r[1]
+	if absf(d.z) > 0.01:
+		machines.spout_x = clampf(o.x + d.x * (0.3 - o.z) / d.z, -0.56, 0.56)
 
 
 func _scratch(a: Vector3, b: Vector3) -> void:
@@ -659,6 +673,7 @@ func hint() -> String:
 func _physics_process(dt: float) -> void:
 	game.step(dt)
 	over = pick(mouse) if ui.open == "" else ""
+	_aim()
 	if not drag.is_empty() and drag.k == "sweep":
 		var at := on_plane(mouse, 0.03)
 		at.z = clampf(at.z, -2.6, -1.32)

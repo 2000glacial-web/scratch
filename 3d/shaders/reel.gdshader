@@ -9,10 +9,10 @@ void fragment() {
 	// 둥근 릴처럼 위아래가 눌려 보이게
 	float a = (UV.y - 0.5) * 2.0;
 	float y = asin(clamp(a * 0.92, -1.0, 1.0)) / 1.17;
-	float v = (pos + 0.5 + y * span) / 12.0;
+	float v = (pos + 0.5 + y * span) / 22.0;
 	vec3 c = texture(strip, vec2(UV.x, v)).rgb;
 	if (blur > 0.0) {
-		for (int i = 1; i < 5; i++) c += texture(strip, vec2(UV.x, v + float(i) * blur * 0.01)).rgb;
+		for (int i = 1; i < 5; i++) c += texture(strip, vec2(UV.x, v + float(i) * blur * 0.0055)).rgb;
 		c /= 5.0;
 	}
 	float sh = 1.0 - a * a * 0.75;

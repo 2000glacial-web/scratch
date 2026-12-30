@@ -4,6 +4,7 @@ extends Control
 const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Chart := preload("res://scripts/chart.gd")
+const Table := preload("res://scripts/table.gd")
 const INK := Color("17120f")
 const AMBER := Color("ffb84a")
 const CREAM := Color("f3e6c8")
@@ -324,10 +325,10 @@ func _p_ratio() -> void:
 
 
 const ODDS := {
-	push = "동전이 앞으로 떨어지면 내 돈, 양옆 구멍에 빠지면 기계 몫이에요. 떨어지는 동전이 없으면 게이지가 차요.",
-	plinko = "못 6줄에서 반반씩 튕겨요. 가운데는 64번에 20번, 양끝 8배는 64번에 2번 나와요.",
-	wheel = "0부터 36까지 37칸이에요. 빨강과 검정은 18칸, 열두 숫자는 12칸, 숫자 하나는 1칸이에요.",
-	slot = "릴마다 128칸이고 네 번에 한 번쯤 당첨돼요. 잭팟 2,000배는 26만 번에 한 번이에요.",
+	push = "넣은 동전은 움직이는 위층에 떨어져요. 앞으로 떨어진 동전은 내 돈, 양옆 구멍에 빠진 동전은 기계 몫이에요.",
+	plinko = "못 8줄에서 반반씩 튕겨요. 가운데 칸은 256번에 70번, 양 끝 칸은 256번에 2번 나와요.",
+	wheel = "0부터 36까지 37칸이에요. 숫자 사이의 선을 누르면 여러 숫자에 함께 걸려요. 0이 나오면 1대 1 내기는 절반을 돌려줘요.",
+	slot = "가운데 줄에 나온 그림만 쳐요. 네 번에 한 번쯤 당첨돼요. 잭팟은 26만 번에 한 번이에요.",
 }
 
 
@@ -342,17 +343,27 @@ func _p_machine() -> void:
 	var g := label("", 20)
 	body.add_child(g)
 	live.append(func(): g.text = "꽝 게이지 %d%%  (가득 차면 다음 판은 큰 당첨)" % int(100.0 * game.s.gauge[m] / D.GAUGE[m]))
-	if m == "wheel":
-		body.add_child(label("어디에 걸까요?", 20, DIM))
-		var gr := GridContainer.new()
-		gr.columns = 3
-		for i in D.BET.size():
-			var b := button("%s  x%d" % [D.BET[i].n, int(D.BET[i].m)], func(): game.s.bet = i; again())
-			b.custom_minimum_size.x = 190
-			if game.s.bet == i:
+	if m == "push":
+		body.add_child(label("돈을 끌어다 놓는 자리에 동전이 떨어져요. 가운데로 넣으면 옆 구멍에 덜 빠져요.", 18, DIM, 480))
+	if m == "plinko":
+		body.add_child(label("위험도: 평균은 같고, 높을수록 드물지만 크게 따요", 18, DIM))
+		var gr := HBoxContainer.new()
+		for i in D.RISK.size():
+			var b := button("%s  끝 칸 x%s" % [D.RISK[i].n, str(D.RISK[i].b[0]).trim_suffix(".0")], func(): game.s.risk = i; again())
+			b.custom_minimum_size.x = 170
+			if game.s.risk == i:
 				b.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
 			gr.add_child(b)
 		body.add_child(gr)
+	if m == "wheel":
+		var tb := Table.new()
+		tb.game = game
+		body.add_child(tb)
+		var bl := label("", 20, AMBER)
+		body.add_child(bl)
+		live.append(func():
+			var w: Array = tb.over if not tb.over.is_empty() else game.s.wager
+			bl.text = "%s: 맞으면 %d배를 돌려받아요 (37번에 %d번)" % [D.bet_name(w), int(D.bet_mult(w)), w.size()])
 	if m == "slot":
 		body.add_child(label("7 세 개 150배   3바 80배   2바 40배   1바 30배\n체리 세 개 20배   바 섞어 세 개 12배   체리 둘 7배   체리 하나 1배", 18, CREAM))
 	var b := button("돈 넣기 (%s)" % D.won(game.price()), func(): main.insert(m))

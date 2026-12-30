@@ -232,7 +232,7 @@ func basic() -> void:
 		g.spilled.connect(func(_m, v, _b): won[0] = v)
 		g.feed("plinko")
 		for k in 200: g.step(0.02)
-		if won[0] != g.price() * D.BINS[0]:
+		if won[0] != g.price() * 13.0:
 			check("구슬 게이지가 차면 끝 칸", false, str(won[0]))
 	await click(find("push"))
 	check("잠긴 기계 창", main.ui.open == "unlock")
@@ -243,6 +243,11 @@ func basic() -> void:
 		await drag(find("heap"), find("push"), 12)
 		await wait(35)
 	check("돈을 끌어 기계에 넣기", s.n.push == 10, str(s.n.push))
+	for x in [-0.5, 0.5]: # 놓은 자리에 동전이 떨어지는지
+		var spot: Vector2 = at(main.machines.node.push.to_global(Vector3(x, 1.4, 0.3)))
+		await drag(find("heap"), spot, 12)
+		check("놓은 자리에 떨어짐", not main.game.drops.is_empty() and absf((main.game.drops[-1].x - 80.0) * main.Machines.DECK.x - x) < 0.06)
+		await wait(35)
 	await wait(260)
 	check("첫 10번은 이득", s.floor >= 100, "바닥 %d원, 조각 %d개" % [s.floor, main.money.bodies.size()])
 	var floor0: float = s.floor
@@ -268,6 +273,52 @@ func basic() -> void:
 	var lv: int = s.mlv.slot
 	await press_button(D.won(main.game.up_cost("slot")))
 	check("기계 강화", s.mlv.slot == lv + 1)
+	main.ui.close()
+	# 룰렛 베팅판: 숫자, 선, 네 칸이 만나는 곳, 바깥 칸
+	await click(find("wheel"))
+	await wait(3)
+	var tb: Control = main.ui.body.get_children().filter(func(c): return c.has_method("bet_at"))[0]
+	for q in [[tb.num_rect(17).get_center(), [17]], [tb.num_rect(8).position + Vector2(0, 23), [5, 8]], [tb.num_rect(8).position, [5, 6, 8, 9]],
+			[tb.num_rect(4).position + Vector2(25, 44), [4, 5, 6]], [tb.num_rect(4).position + Vector2(1, 44), [1, 2, 3, 4, 5, 6]], [tb.num_rect(1).position + Vector2(1, 44), [0, 1, 2, 3]],
+			[tb.num_rect(0).get_center(), [0]], [tb.spots[0][0].get_center(), range(3, 37, 3)], [tb.spots[4][0].get_center(), range(13, 25)], [tb.spots[8][0].get_center(), Array(D.RED)]]:
+		await click(tb.get_global_rect().position + q[0])
+		check("룰렛에 걸기: " + D.bet_name(q[1]), s.wager == q[1], str(s.wager))
+	main.ui.close()
+	# 구슬 위험도
+	await click(find("plinko"))
+	await press_button("높음")
+	check("구슬 위험도 바꾸기", s.risk == 2)
+	main.ui.close()
+	# 규칙이 기준표와 맞는지
+	var g = main.Game.new()
+	g.s.on.wheel = true
+	g.s.n.wheel = 99
+	g.s.cash = 1e9
+	var got := [0.0]
+	g.spilled.connect(func(_m, v, _b): got[0] += v)
+	var ok := {half = 0, red = 0, lose = 0, wrong = 0, turn = 0}
+	for k in 700:
+		g.s.gauge.wheel = 0.0
+		got[0] = 0.0
+		g.feed("wheel")
+		g.step(0.02)
+		g.step(0.02)
+		var was: float = g.ball_a
+		g.step(0.02)
+		if g.ball_a >= was: ok.turn += 1
+		while not g.wheel.is_empty(): g.step(0.1)
+		var need: int = 5 if g.last_num == 0 else 20 if g.last_num in D.RED else 0
+		ok[["half", "red", "lose"][[5, 20, 0].find(need)]] += 1
+		if got[0] != need: ok.wrong += 1
+	check("빨강은 두 배, 0은 절반, 공은 반대로", ok.wrong == 0 and ok.turn == 0 and ok.half > 0, str(ok))
+	var same := true
+	for k in 300:
+		var pic := [g._stop(), g._stop(), g._stop()]
+		var at_: Array = g.reel_at(pic)
+		same = same and range(3).all(func(i): return D.STRIP[at_[i]] == pic[i])
+	check("릴에 보이는 그림이 결과와 같음", same)
+	await click(find("slot"))
+	await wait(3)
 	await press_button("돈 넣기")
 	check("창에서 돈 넣기", s.n.slot == 1)
 	main.ui.close()

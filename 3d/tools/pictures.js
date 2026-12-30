@@ -40,15 +40,18 @@ const SY = {
   J: '<path d="M64 8l16 34 38 5-28 27 7 38-33-19-33 19 7-38L10 47l38-5z" fill="#ffc62e" stroke="#1a1416" stroke-width="5"/><circle cx="64" cy="64" r="16" fill="#d8262c" stroke="#1a1416" stroke-width="4"/>',
   7: '<path d="M22 20h84v20Q74 66 70 110H40Q44 70 76 44H40v10H22z" fill="#d8262c" stroke="#1a1416" stroke-width="6" stroke-linejoin="round"/>',
   3: bar(3, '#7b2f8f'), 2: bar(2, '#1f6e9c'), 1: bar(1, '#b3521f'), C: cherry, _: '' };
-const STRIP = ['J', '_', '1', '_', '7', '_', '2', '_', 'C', '_', '3', '_'];
-const strip = () => `<svg ${FULL} width="128" height="${128 * 12}"><rect width="128" height="100%" fill="#efe6cf"/>` + STRIP.map((k, i) => `<g transform="translate(0 ${i * 128})">${SY[k]}<path d="M0 0H128" stroke="#cbbf9f" stroke-width="1"/></g>`).join('') + '</svg>';
+const STRIP = ['J', '_', '1', '_', '7', '_', '2', '_', 'C', '_', '1', '_', '3', '_', '2', '_', '1', '_', '7', '_', '3', '_']; // data.gd의 STRIP과 같은 차례
+const strip = () => `<svg ${FULL} width="128" height="${128 * 22}"><rect width="128" height="100%" fill="#efe6cf"/>` + STRIP.map((k, i) => `<g transform="translate(0 ${i * 128})">${SY[k]}</g>`).join('') + '</svg>';
+// 릴 위아래 유리에 붙는 배당 그림판
+const pays = l => `<svg ${FULL} width="1024" height="128"><rect width="1024" height="128" fill="#2a0b0b"/><rect x="4" y="4" width="1016" height="120" fill="none" stroke="#e0a63a" stroke-width="5"/>` + l.map(([k, v], i) => `<g transform="translate(${14 + i * 336} 0)">${[0, 1, 2].map(n => `<g transform="translate(${n * 56} 34) scale(.46)"><rect x="4" y="0" width="118" height="128" rx="8" fill="#efe6cf"/>${SY[k]}</g>`).join('')}<text x="246" y="80" font-family="Arial" font-weight="900" font-size="48" text-anchor="middle" fill="#ffd75a">${v}</text></g>`).join('') + '</svg>';
 
 const RING = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
-const wheel = () => { let s = `<svg ${FULL} width="512" height="512"><circle cx="256" cy="256" r="256" fill="#5a3218"/><circle cx="256" cy="256" r="236" fill="#2b170c"/>`;
-  RING.forEach((n, i) => { const a = (i - .5) / 37 * 2 * Math.PI - Math.PI / 2, b = (i + .5) / 37 * 2 * Math.PI - Math.PI / 2, P = (r, t) => `${256 + r * Math.cos(t)} ${256 + r * Math.sin(t)}`;
-    s += `<path d="M${P(228, a)}A228 228 0 0 1 ${P(228, b)}L${P(140, b)}A140 140 0 0 0 ${P(140, a)}Z" fill="${n == 0 ? '#1f8a4a' : RED.includes(n) ? '#c3262b' : '#19161a'}" stroke="#d9b765" stroke-width="2.5"/><g transform="rotate(${i / 37 * 360} 256 256)"><text x="256" y="58" font-family="Arial" font-weight="900" font-size="25" text-anchor="middle" fill="#fff4d6">${n}</text></g>`; });
-  return s + '<circle cx="256" cy="256" r="140" fill="#7a4622"/><circle cx="256" cy="256" r="126" fill="#8f5529"/>' + [0, 45, 90, 135].map(d => `<path d="M256 140V372" stroke="#5f3517" stroke-width="5" transform="rotate(${d} 256 256)"/>`).join('') + '<circle cx="256" cy="256" r="46" fill="#d9a93c" stroke="#7d5614" stroke-width="6"/><circle cx="256" cy="256" r="18" fill="#fff0b8"/></svg>'; };
+// 도는 판: 바깥 숫자 고리, 안쪽 공 칸, 가운데 나무 원뿔
+const wheel = () => { let s = `<svg ${FULL} width="1024" height="1024"><circle cx="512" cy="512" r="510" fill="#d9b765"/>`;
+  RING.forEach((n, i) => { const a = (i - .5) / 37 * 2 * Math.PI - Math.PI / 2, b = (i + .5) / 37 * 2 * Math.PI - Math.PI / 2, P = (r, t) => `${512 + r * Math.cos(t)} ${512 + r * Math.sin(t)}`, c = n == 0 ? ['#1f8a4a', '#176a38'] : RED.includes(n) ? ['#c3262b', '#961b20'] : ['#19161a', '#0d0b0e'];
+    s += `<path d="M${P(500, a)}A500 500 0 0 1 ${P(500, b)}L${P(370, b)}A370 370 0 0 0 ${P(370, a)}Z" fill="${c[0]}" stroke="#d9b765" stroke-width="4"/><path d="M${P(362, a)}A362 362 0 0 1 ${P(362, b)}L${P(236, b)}A236 236 0 0 0 ${P(236, a)}Z" fill="${c[1]}"/><g transform="rotate(${i / 37 * 360} 512 512)"><text x="512" y="100" font-family="Arial" font-weight="900" font-size="66" textLength="${n > 9 ? 66 : 36}" lengthAdjust="spacingAndGlyphs" text-anchor="middle" fill="#fff4d6">${n}</text></g>`; });
+  return s + '<circle cx="512" cy="512" r="236" fill="#d9b765"/><circle cx="512" cy="512" r="228" fill="#7a4622"/><circle cx="512" cy="512" r="170" fill="#8f5529"/>' + [0, 45, 90, 135].map(d => `<path d="M512 286V738" stroke="#5f3517" stroke-width="6" transform="rotate(${d} 512 512)"/>`).join('') + '</svg>'; };
 
 // 복권 바탕 512x320. 글자는 게임 안에서 넣는다
 const bgs = {
@@ -63,8 +66,10 @@ const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" 
   const b = await chromium.launch(), pg = await b.newPage();
   const shot = async (svg, w, h, f) => { await pg.setViewportSize({ width: w, height: h }); await pg.setContent(`<style>*{margin:0}svg{display:block}</style>${svg}`); await pg.screenshot({ path: out(f), omitBackground: true }); };
   await shot(icons(), 512, 192, 'icons.png');
-  await shot(strip(), 128, 1536, 'strip.png');
-  await shot(wheel(), 512, 512, 'wheel.png');
+  await shot(strip(), 128, 2816, 'strip.png');
+  await shot(pays([['J', '2000'], ['7', '150'], ['3', '80']]), 1024, 128, 'pays_top.png');
+  await shot(pays([['2', '40'], ['1', '30'], ['C', '20']]), 1024, 128, 'pays_low.png');
+  await shot(wheel(), 1024, 1024, 'wheel.png');
   for (const k in bgs) await shot(bg(k), 512, 320, `ticket_${k}.png`);
   await shot(foil(), 380, 180, 'foil.png');
   await shot(bill('#5f9c6a', '#24563a', 10), 96, 48, 'bill10.png');
