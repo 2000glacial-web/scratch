@@ -1,15 +1,13 @@
 extends Node3D
 ## 오른쪽 면의 상점: 점원 없는 가게 카운터. 물건을 누르면 돈이 유리의 구멍으로 들어가고 물건이 나온다.
-## 유리 너머 가운데(x -0.5~0.5)는 나중에 사람이 설 자리라 비워 둔다
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
-const Calendar := preload("res://scripts/calendar.gd")
 ## 놓는 자리: 계산대 아래 유리 진열장 5개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
-const FRONT: Array[String] = ["brush", "band", "kind", "tier", "reel"]
-const REAR: Array[String] = ["mach", "pins", "rat", "crane", "feed", "bot"]
+const FRONT: Array[String] = ["", "brush", "size", "auto", ""] ## 빈 칸은 과자로 채운다
+const REAR: Array[String] = [] ## 다음 단계에서 쥐, 크레인, 분배 장치를 놓을 자리
 
 const SIZE := 1.02
 const SPOT: Array[Vector2] = [Vector2(-1.6, 1.68), Vector2(-0.95, 1.68), Vector2(-1.6, 1.14), Vector2(-0.95, 1.14), Vector2(0.92, 1.68), Vector2(0.92, 1.14)]
@@ -25,17 +23,7 @@ var goods := {}
 var lamp := SpotLight3D.new()
 var t := 0.0
 var shown_brush := -1
-const MAN := Vector3(0.0, 2.11, -0.75) ## 그림 맨 위 한가운데
-const MAN_PX := Vector2(32, 44) ## 도트 그림 한 장의 칸 수
-const MAN_FRAMES := 10
-const TOP: Array[String] = ["bread", "water", "pawn"] ## 유리 앞 상판: 빵, 생수, 장신구 매입
-var man: MeshInstance3D ## 유리 너머의 빚쟁이: 3D 방에 세운 2D 도트 그림
-var man_mat := StandardMaterial3D.new()
-var glow: MeshInstance3D
-var glow_mat := StandardMaterial3D.new()
-var knock_t := 9.0
-var black := 0.0 ## 불이 꺼진 남은 시간. 그 사이에 나타나고 사라진다
-var here := false
+const TOP: Array[String] = [] ## 유리 앞 상판: 빵, 생수, 장신구 매입
 
 
 func _ready() -> void:
@@ -104,41 +92,12 @@ func _ready() -> void:
 		tubes.append(m)
 		K.cyl(self, 0.014, q[1], m, q[0], Vector3(0, 0, 90), -1, 8)
 	for i in FRONT.size():
-		_place(FRONT[i], Vector3((i - 2) * 0.78, 0.31, -0.2))
+		if FRONT[i] != "":
+			_place(FRONT[i], Vector3((i - 2) * 0.78, 0.31, -0.2))
 	for i in REAR.size():
 		_place(REAR[i], Vector3(SPOT[i].x, SPOT[i].y, -1.03))
-	for i in 3:
+	for i in TOP.size():
 		_place(TOP[i], Vector3([0.62, 0.95, 1.4][i], 0.92, -0.1))
-	K.spot(self, "hole", Vector3(0.95, 1.2, 0.3), Vector3(0, 1.52, -0.2))
-	man_mat.albedo_texture = load("res://art/guest.png")
-	man_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	man_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	man_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # 그림 색 그대로. 어둠만 조금 묻힌다
-	man_mat.albedo_color = Color(0.72, 0.7, 0.68)
-	man_mat.uv1_scale = Vector3(1.0 / MAN_FRAMES, 1, 1)
-	man = K.plane(self, MAN_PX, man_mat, MAN) # 크기는 pixel_fit에서 정한다
-	man.visible = false
-	glow_mat.albedo_texture = load("res://art/guest_light.png")
-	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow = K.plane(self, Vector2(1.14, 1.4), glow_mat, Vector3(0, 1.5, -0.84)) # 뒷문에서 비치는 불빛
-	glow.visible = false
-	var cal := SubViewport.new() # 벽에 건 빚 달력
-	cal.size = Vector2i(320, 440)
-	cal.disable_3d = true
-	cal.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(cal)
-	var c := Calendar.new()
-	c.game = game
-	c.size = Vector2(320, 440)
-	cal.add_child(c)
-	var cm := StandardMaterial3D.new()
-	cm.albedo_texture = cal.get_texture()
-	cm.albedo_color = Color(0.85, 0.85, 0.85)
-	cm.roughness = 0.95
-	K.plane(self, Vector2(0.6, 0.825), cm, Vector3(-2.4, 1.62, -0.9), Vector3(0, 14, 0))
-	K.box(self, Vector3(0.62, 0.845, 0.02), K.tex("wood", 1.5), Vector3(-2.403, 1.62, -0.912), Vector3(0, 14, 0))
-	K.spot(self, "debt", Vector3(0.65, 0.88, 0.08), Vector3(-2.4, 1.62, -0.9), Vector3(0, 14, 0))
 	lamp.position = Vector3(0, 2.62, 1.5)
 	lamp.rotation_degrees = Vector3(-42, 0, 0)
 	lamp.light_color = Color(1.0, 0.93, 0.76)
@@ -233,7 +192,7 @@ func _stock(p: Node3D) -> void:
 						break
 					var at := Vector3(x + w / 2, y, -1.15 if row else -1.1)
 					x += w
-					if rng.randf() < 0.1 or (row == 2 and at.x > -1.84 and at.x < -1.36): # 생쥐 뒤는 비워서 잘 보이게
+					if rng.randf() < 0.1:
 						continue
 					match way:
 						0:
@@ -246,6 +205,17 @@ func _stock(p: Node3D) -> void:
 							_cup(p, kind, at)
 							if row:
 								_cup(p, kind, at + Vector3(0, 0.11, 0))
+	for x in [-1.56, 1.56]: # 진열장 양 끝 칸
+		for i in 4:
+			for z in 2:
+				var at := Vector3(x + (i - 1.5) * 0.16, 0.31 + (1 - z) * 0.03, -0.32 + z * 0.17)
+				if x < 0:
+					_bag(p, (i + z * 3) % 8, at, 3.0 * (i % 3 - 1))
+				elif z:
+					_can(p, i, at)
+				else:
+					_cup(p, i, at)
+					_cup(p, i, at + Vector3(0, 0.11, 0))
 	# 음료 냉장고
 	var fx := 1.62
 	var ice := K.flat(Color(0.66, 0.72, 0.72), 0.1, 0.45)
@@ -290,7 +260,7 @@ func _stock(p: Node3D) -> void:
 func sold(id: String) -> void:
 	if id.begins_with("s_"):
 		id = "reel"
-	if (not goods.has(id) and id != "debt") or not visible:
+	if not goods.has(id) or not visible:
 		return
 	for i in 3:
 		var b := Node3D.new()
@@ -305,8 +275,6 @@ func sold(id: String) -> void:
 		w.parallel().tween_property(b, "rotation_degrees", Vector3.ZERO, 0.24)
 		w.tween_property(b, "position", HOLE + Vector3(0, 0, -0.16), 0.12)
 		w.tween_callback(b.queue_free)
-	if id == "debt":
-		return
 	var g := Node3D.new()
 	add_child(g)
 	_model(id, g)
@@ -380,24 +348,28 @@ func _model(id: String, n: Node3D) -> void:
 				K.box(n, Vector3(0.3, 0.012, 0.19), K.flat([Color(0.9, 0.82, 0.66), Color(0.85, 0.5, 0.42)][i % 2]), Vector3(sin(i * 4.0) * 0.006, 0.008 + i * 0.013, 0), Vector3(0, sin(i * 3.0) * 3, 0))
 			K.box(n, Vector3(0.025, 0.104, 0.202), K.flat(Color(0.85, 0.12, 0.1), 0.0, 0.5), Vector3(-0.05, 0.05, 0))
 			K.box(n, Vector3(0.312, 0.104, 0.022), K.flat(Color(0.85, 0.12, 0.1), 0.0, 0.5), Vector3(0, 0.05, 0.01))
-		"kind":
-			for i in 3:
+		"size": # 보통 복권 앞에 세운 큰 복권
+			for i in 2:
 				var m := StandardMaterial3D.new()
-				m.albedo_texture = load("res://art/ticket_%s.png" % ["cash", "stock", "mach"][i])
+				m.albedo_texture = load("res://art/ticket_%s.png" % ["slot", "cash"][i])
 				m.albedo_color = Color(0.75, 0.75, 0.75)
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
-				K.plane(n, Vector2(0.3, 0.19), m, Vector3((i - 1) * 0.11, 0.13 + absf(i - 1) * -0.015, -0.02 + i * 0.012), Vector3(-14, 0, (1 - i) * 14))
-			K.box(n, Vector3(0.4, 0.05, 0.12), K.tex("wood", 2.0), Vector3(0, 0.025, 0))
-		"tier":
-			for i in 3:
-				_coins(n, 4 + i * 5, Vector3((i - 1) * 0.105, 0, 0))
-		"mach":
-			K.box(n, Vector3(0.32, 0.15, 0.17), K.tex("red", 1.5, 0.4), Vector3(0, 0.075, 0)) # 공구함과 렌치
-			K.box(n, Vector3(0.33, 0.03, 0.18), dark, Vector3(0, 0.15, 0))
-			K.box(n, Vector3(0.16, 0.02, 0.02), steel, Vector3(0, 0.215, 0))
-			for x in [-0.075, 0.075]:
-				K.box(n, Vector3(0.018, 0.06, 0.018), steel, Vector3(x, 0.19, 0))
-			K.cyl(n, 0.035, 0.02, steel, Vector3(0, 0.08, 0.09), Vector3(90, 0, 0), -1, 6)
+				var big: float = [0.62, 1.0][i]
+				K.plane(n, Vector2(0.38, 0.24) * big, m, Vector3([0.16, -0.03][i], 0.045 + 0.12 * big, [-0.03, 0.02][i]), Vector3(-14, 0, [-9, 3][i]))
+			K.box(n, Vector3(0.5, 0.05, 0.12), K.tex("wood", 2.0), Vector3(0, 0.025, 0))
+		"auto": # 복권을 나르는 벨트
+			var y := K.tex("amber", 2.0, 0.4, 0.6)
+			K.box(n, Vector3(0.44, 0.014, 0.17), K.flat(Color(0.035, 0.035, 0.04), 0.0, 0.8), Vector3(0, 0.14, 0), Vector3(0, 0, 8))
+			for z in [-1, 1]:
+				K.box(n, Vector3(0.46, 0.04, 0.016), y, Vector3(0, 0.14, z * 0.094), Vector3(0, 0, 8))
+				for x in [-0.17, 0.17]:
+					K.box(n, Vector3(0.024, 0.12 + x * 0.14, 0.024), dark, Vector3(x, 0.06 + x * 0.07, z * 0.08))
+			for i in 5:
+				K.box(n, Vector3(0.01, 0.006, 0.165), K.flat(Color(0.3, 0.3, 0.32), 0.2, 0.6), Vector3((i - 2) * 0.095, 0.15 + (i - 2) * 0.0133, 0), Vector3(0, 0, 8))
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = load("res://art/ticket_cash.png")
+			m.albedo_color = Color(0.75, 0.75, 0.75)
+			K.plane(n, Vector2(0.24, 0.15), m, Vector3(-0.02, 0.205, 0.0), Vector3(-52, 6, 8))
 		"pins": # 못과 구슬이 달린 작은 판
 			K.box(n, Vector3(0.3, 0.3, 0.03), K.tex("green", 2.0, 0.3), Vector3(0, 0.16, 0), Vector3(-10, 0, 0))
 			for r in 4:
@@ -481,8 +453,6 @@ func info(id: String) -> Array:
 	if id in TOP:
 		var f := D.food(id)
 		return [f.n, D.won(game.food_price(id)), s.cash >= game.food_price(id), "배를 %d 채워요. 음식 칸 %d/%d" % [f.full, s.bag.size(), D.BAG]]
-	if id == "mach":
-		return ["기계 강화", "눌러서 보기", true, "기계 상금을 1.1배, 1.25배로 키워요"]
 	if id == "reel":
 		return ["슬롯 부품", "눌러서 보기", true, "그림, 만능 그림, 붙잡기, 겹줄, 도깨비 게이지"]
 	var u: Dictionary = D.UP.filter(func(q): return q.id == id)[0]
@@ -494,25 +464,16 @@ func info(id: String) -> Array:
 		"brush":
 			name_ = D.BRUSH_NAME[mini(lv + 1, D.BRUSH.size() - 1)]
 			note = D.BRUSH_NOTE[mini(lv + 1, D.BRUSH.size() - 1)]
-		"kind":
-			name_ = ["기계 복권", "주식 복권"][mini(lv, 1)]
-			note = ["당첨되면 기계 상금이 커지는 복권", "당첨되면 주가가 오르는 복권"][mini(lv, 1)]
 		"pins":
 			var i := step(id, lv)
 			name_ = i[0]
 			note = i[1]
-		"tier":
-			if c > 0:
-				name_ = "판돈 " + D.won(D.PRICE[lv + 1])
 		"rat", "crane", "feed":
 			if lv and c > 0:
 				name_ += " %d단계" % (lv + 1)
 				note = "더 빨라져요"
 	if c < 0:
 		return [u.n, "다 샀어요", false, "더 살 것이 없어요"]
-	var why: String = game.locked(id)
-	if why != "":
-		return [name_, "기다려요", false, why]
 	return [name_, D.won(c), s.cash >= c, note]
 
 
@@ -536,25 +497,17 @@ static func step(id: String, lv: int) -> Array:
 
 func _process(dt: float) -> void:
 	t += dt
-	_step_man(dt)
 	if not visible:
 		return
 	if shown_brush != game.s.lv.brush: # 큰 스크래퍼가 다음 물건이면 크게 보인다
 		shown_brush = game.s.lv.brush
 	var dip := 0.55 if fmod(t, 7.3) < 0.06 or absf(fmod(t, 7.3) - 0.17) < 0.03 else 1.0 # 형광등이 가끔 깜박인다
-	inner.light_energy = 1.5 * (0.6 + 0.4 * dip) * (0.42 if here else 1.0)
-	lamp.light_energy = 3.2 * (0.55 if here else 1.0)
+	inner.light_energy = 1.5 * (0.6 + 0.4 * dip)
+	lamp.light_energy = 3.2
 	for m in tubes:
-		m.emission_energy_multiplier = 2.0 * (0.35 if here else 1.0) * (dip if m == tubes[1] else 1.0)
-	if black > 0.0 and fmod(black, 0.16) < 0.12: # 형광등이 나갔다 들어온다
-		inner.light_energy = 0.0
-		lamp.light_energy = 0.1
-		for m in tubes:
-			m.emission_energy_multiplier = 0.0
+		m.emission_energy_multiplier = 2.0 * (dip if m == tubes[1] else 1.0)
 	for id in tags:
 		var i := info(id)
-		if not game.guest.is_empty(): # 빚쟁이가 있는 동안은 팔지 않는다
-			i = [i[0], "기다려요", false, ""]
 		tags[id][0].text = i[0]
 		tags[id][0].scale = Vector3.ONE * minf(1.0, 6.6 / maxf(1.0, i[0].length()))
 		tags[id][1].text = i[1]
@@ -566,51 +519,5 @@ func _process(dt: float) -> void:
 		if get_parent().over == "shop_" + id:
 			size *= 1.14
 		goods[id].scale = goods[id].scale.lerp(Vector3.ONE * size, minf(1.0, dt * 12))
-
-
-## 빚쟁이: 불이 꺼졌다 켜지면 유리 너머에 서 있다. 기다리는 동안 유리를 두드린다
-func _step_man(dt: float) -> void:
-	var want: bool = not game.guest.is_empty()
-	black = maxf(0.0, black - dt)
-	if want != here and black <= 0.0 and not has_meta("turning"):
-		black = 0.7
-		set_meta("turning", true)
-	if has_meta("turning") and black < 0.35:
-		here = want
-		remove_meta("turning")
-	man.visible = here
-	glow.visible = here
-	if not here:
-		return
-	knock_t += dt
-	var mood: String = game.guest.get("mood", "")
-	# 자세마다 그림이 두 장이고, 번갈아 보여 준다
-	var f := 0
-	match mood:
-		"wait": f = (3 if fmod(knock_t, 0.25) < 0.12 else 2) if knock_t < 0.75 else 2 if knock_t < 1.3 else int(t * 1.6) % 2
-		"me": f = int(t * 0.8) % 2
-		"grumpy": f = 4 + int(t * 2.5) % 2
-		"angry": f = 6 + int(t * 7.0) % 2
-		"happy": f = 8 + int(t * 2.5) % 2
-	man_mat.uv1_offset.x = f / float(MAN_FRAMES)
-	glow_mat.albedo_color = (Color(1.0, 0.42, 0.34) if mood == "angry" else Color(0.85, 0.85, 0.85)) * (0.94 + 0.06 * roundf(sin(t * 5.0)))
-	pixel_fit(man, to_global(MAN), 0.030)
-
-
-## 도트 한 칸이 화면 점의 정수배가 되고 늘 정면을 보게 맞춘다. 그래야 칸 크기가 들쭉날쭉하거나 뭉개지지 않는다
-func pixel_fit(n_: MeshInstance3D, top: Vector3, cell: float) -> void:
-	var cam := get_viewport().get_camera_3d()
-	var b := cam.global_basis
-	var lines := roundf(get_viewport().get_visible_rect().size.y * get_viewport().get_screen_transform().get_scale().y * get_viewport().scaling_3d_scale)
-	var o := top - cam.global_position
-	var z := -o.dot(b.z)
-	var per := lines / (2.0 * z * tan(deg_to_rad(cam.fov) / 2.0)) # 1미터에 화면 점이 몇 개인지
-	var n := maxf(1.0, roundf(per * cell))
-	var wide := roundf(lines * get_viewport().get_visible_rect().size.aspect())
-	var half := Vector2(wide, lines) / 2.0
-	var at := Vector2(o.dot(b.x), o.dot(b.y)) * per
-	var low := (at - MAN_PX * n * Vector2(0.5, 1.0) + half).round() - half # 왼쪽 아래 모서리를 화면 점에 딱 맞춘다
-	at = (low + MAN_PX * n / 2.0) / per
-	n_.global_transform = Transform3D(b.scaled_local(Vector3(n / per, n / per, 1)), cam.global_position + b.x * at.x + b.y * at.y - b.z * z)
 
 

@@ -2,6 +2,7 @@ extends Node3D
 ## 테이블 위 복권 한 장: 인쇄면, 은박, 긁기
 
 const K := preload("res://scripts/kit.gd")
+const ART := {cash = preload("res://art/ticket_cash.png"), slot = preload("res://art/ticket_slot.png"), push = preload("res://art/ticket_push.png")}
 const D := preload("res://scripts/data.gd")
 const SIZE := Vector2(0.84, 0.525)
 const PX := Vector2(512, 320) ## 복권 그림의 점 수
@@ -82,7 +83,7 @@ func refresh() -> void:
 			for y in r.size.y:
 				for x in r.size.x:
 					cover[(r.position.y + y) * 190 + r.position.x + x] = i + 1
-		mat.set_shader_parameter("gold", 1.0 if t.gold else 0.0)
+		mat.set_shader_parameter("gold", 1.0 if t.free else 0.0)
 	mask_tex.update(mask)
 	repaint()
 
@@ -108,31 +109,33 @@ func _paint() -> void:
 	var t: Dictionary = game.s.cur
 	if t.is_empty():
 		return
-	face.draw_texture(load("res://art/ticket_%s.png" % t.k), Vector2.ZERO)
+	face.draw_texture(ART[t.k], Vector2.ZERO)
 	var ink := Color("231519")
-	_text(big, Vector2(18, 34), D.TICKET_NAME[t.k] + ("  황금" if t.gold else ""), 30, ink)
-	var top := short(t.p * 1000.0) if t.k == "cash" else "주가를 올려라" if t.k == "stock" else "기계를 키워라"
-	_text(big, Vector2(16, 90), top, 56 if t.k == "cash" else 48, Color("ffe04a") if t.k == "cash" else Color("fff6dc"), -1, HORIZONTAL_ALIGNMENT_LEFT, 14)
-	_text(small, Vector2(18, 116), "게임마다 그림 2개가 같으면 당첨", 20, ink)
+	var m: String = D.TICKET[t.k].m
+	_text(big, Vector2(18, 31), ("공짜 " if t.free else "") + D.TICKET[t.k].n, 24, ink)
+	_text(big, Vector2(16, 89), "최고 %s" % short(t.p * D.TICKET[t.k].prize[-1][0]) if m == "" else "상금 +10%", 48, Color("ffe04a") if m == "" else Color("fff6dc"), -1, HORIZONTAL_ALIGNMENT_LEFT, 10)
+	_text(small, Vector2(18, 116), "그림 2개가 같으면 당첨" if m == "" else "%d장마다 %s 상금이 커져요" % [D.STAMP, D.M[m].n], 20, ink)
 	_text(small, Vector2(406, 154), "한 장", 20, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(big, Vector2(406, 184), short(t.p), 22, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(small, Vector2(406, 226), "%06d" % (game.s.made * 37 % 1000000), 18, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
+	if m == "":
+		_text(small, Vector2(406, 226), "%06d" % (int(t.no) * 37 % 1000000), 18, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
+	else: # 도장 세 칸
+		for i in D.STAMP:
+			var c := Vector2(427 + i * 27, 222)
+			face.draw_circle(c, 11, Color("e9ddc4"))
+			face.draw_arc(c, 11, 0, TAU, 20, ink, 2.0)
+			if i < game.s.stamp[m]:
+				face.draw_circle(c, 8, Color("c3261c"))
 	for i in 6:
 		var o := FOIL.position + Vector2((i / 3) * 190, (i % 3) * 60)
 		var g: Dictionary = t.games[i]
 		var won: bool = g.a == g.b
 		if won and t.open[i]:
-			face.draw_rect(Rect2(o + Vector2(3, 3), Vector2(184, 54)), Color("ffd84a") if g.t != "down" else Color("ff9c8a"))
+			face.draw_rect(Rect2(o + Vector2(3, 3), Vector2(184, 54)), Color("ffd84a"))
 		for k in 2:
 			var pic: int = g.a if k == 0 else g.b
 			face.draw_texture_rect_region(icons, Rect2(o + Vector2(4 + k * 46, 8), Vector2(44, 44)), Rect2((pic % 8) * 64, (pic / 8) * 64, 64, 64))
-		var look: String = g.t if g.t != "x" else g.look
-		var line := ""
-		match look:
-			"won": line = short(g.v if g.t == "won" else g.lv)
-			"up": line = "주가 ▲"
-			"down": line = "폭락 ▼"
-			"buff": line = {push = "밀기", plinko = "구슬", wheel = "룰렛", slot = "슬롯"}[g.m] + " +30%"
+		var line := short(g.v if g.t == "won" else g.lv)
 		_text(big, o + Vector2(96, 39), line, 25 if line.length() < 7 else 20, ink, 92, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -173,14 +176,21 @@ func scratch(a: Vector3, b: Vector3, r_px: float) -> int:
 		dusty = 0.12
 	for i in 6:
 		if not t.open[i] and left[i] < 95 * 30 * (1.0 - NEED):
-			mask.fill_rect(Rect2i((i / 3) * 95, (i % 3) * 30, 95, 30), Color.BLACK)
-			for y in 30:
-				for x in 95:
-					cover[((i % 3) * 30 + y) * 190 + (i / 3) * 95 + x] = 0
-			mask_tex.update(mask)
-			game.open_game(i)
-			repaint()
+			reveal(i)
 	return gone
+
+
+## 한 칸의 은박을 마저 벗기고 결과를 보여 준다
+func reveal(i: int) -> void:
+	var r := Rect2i((i / 3) * 95, (i % 3) * 30, 95, 30)
+	mask.fill_rect(r, Color.BLACK)
+	for y in r.size.y:
+		for x in r.size.x:
+			cover[(r.position.y + y) * 190 + r.position.x + x] = 0
+	left[i] = 0
+	mask_tex.update(mask)
+	game.open_game(i)
+	repaint()
 
 
 func _process(dt: float) -> void:

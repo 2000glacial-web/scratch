@@ -2,49 +2,24 @@ extends RefCounted
 ## 게임의 숫자와 이름을 모아 둔 곳. 돈의 단위는 원이고, 동전 하나가 1원이다.
 ## 숫자를 바꾸면 tests/bot.gd로 클리어 시간을 다시 재 보세요.
 
-const GOAL := 5000000.0 ## 갚아야 할 도박 빚
-## 빚: 하루 10분, 4일마다 모두 여섯 번. DEBT를 합치면 GOAL이다
-const DAY := 600.0
-const TERM := 4
-const DEBT: Array[int] = [500, 4500, 35000, 260000, 1200000, 3500000]
-const EARLY := 0.02 ## 하루 일찍 갚을 때마다 깎아 주는 비율
-const LATE := 0.1 ## 하루 미룰 때 붙는 이자
-const VISIT := 90.0 ## 빚쟁이가 기다려 주는 시간(초)
-const STRIKES := 3 ## 이만큼 못 갚으면 게임 오버
-const NEST := 40 ## 게임 오버 뒤 다음 판에 남는 비상금: 버틴 날마다
+## 탈출문의 자물쇠 5개. 기한도 벌칙도 없다. 뒤의 가격은 방향만 잡아 둔 값이다
+const LOCKS: Array[int] = [3000, 30000, 200000, 1000000, 4000000]
+const STAGE := 1 ## 지금 풀 수 있는 자물쇠 수. 나머지는 아직 만드는 중
+const OPEN_AT := {slot = 0, push = 1, stock = 2, wheel = 3, plinko = 4} ## 자물쇠를 몇 개 풀면 열리는지
+const EXTRA := false ## 음식, 배고픔, 뽑기, 장신구. 첫 단계에서는 숨겨 둔다
 
-## 땅굴: 생쥐가 왼쪽 벽 앞에서 흔들리는 타일을 찾는다. DEPTH까지 파면 도망갈 수 있다
-const DEPTH := 100.0
-const SNIFF := 12 ## 쥐가 복권을 이만큼 나르고
-const SNIFF_T := 4 * DAY ## 이만큼 지나면 타일을 찾는다
-const SOIL := 6.0 ## 하루에 몰래 버릴 수 있는 흙 (깊이로 잰다)
-const SOIL_MAX := 12.0 ## 흙 자루가 가득 차면 버릴 때까지 못 판다
-## 도구: rate는 1초에 파는 깊이, dur는 망가지기 전까지 파는 깊이(0이면 망가지지 않는다). 좋은 것부터 쓴다
-const TOOL := {
-	pick = {n = "곡괭이", g = 2, rate = 0.7, dur = 16.0, d = "순식간에 파지만 언젠가 부러져요"},
-	hoe = {n = "호미", g = 1, rate = 0.3, dur = 8.0, d = "제법 잘 파지만 언젠가 무뎌져요"},
-	spoon = {n = "숟가락", g = 0, rate = 0.1, dur = 0.0, d = "아주 느리지만 절대 망가지지 않아요"},
-}
-const TOOL_RATE := 0.3 ## 장신구 뽑기에서 도구가 나올 확률
-const TOOL_PITY := 4 ## 이만큼 잇달아 안 나오면 다음은 반드시 도구
-const PEEK := 15.0 ## 빚쟁이가 온 뒤 이 시간(초) 안에 장판으로 덮지 않으면 들킨다
-const CAUGHT_FILL := 20.0 ## 들키면 메워지는 깊이
-const CAUGHT_FINE := 0.1 ## 들키면 이번에 갚을 돈에 붙는 벌금
-## 빚쟁이가 되는 결말: 빚을 다 갚고도 이만큼 더 도박하면 (초)
-const GREED := 1200.0
-## 숨겨진 결말: 장신구 여덟 가지를 모두 선반에 놓으면 도깨비가 내기를 건다. 홀짝, 세 판 중 두 판
-const BET_MIN := 2000000.0 ## 이만큼은 가져야 내기를 받아 준다
-const BET_REST := 600.0 ## 지고 나서 다시 나타날 때까지 (초)
-const ENDS := {pay = "당당한 퇴장", tunnel = "한밤의 땅굴", boss = "새 빚쟁이", bet = "도깨비의 친구"}
-const START := 60.0 ## 처음 가진 돈
-const PRICE: Array[int] = [10, 25, 60, 150, 400, 1000, 2500, 6000] ## 판돈 단계: 복권 한 장 값이자 기계에 한 번 넣는 돈
+const START := 100.0 ## 처음 가진 돈
+const SIZE: Array[int] = [10, 30] ## 복권 한 장 값: 보통, 큰 복권
+const BET: Array[int] = [10, 20, 50, 100] ## 기계에 한 번 거는 돈
+const BET_CAP := 0.05 ## 가진 돈의 이만큼까지만 걸 수 있다. 가장 싼 것은 언제나 된다
 
 ## 강화. cost는 단계별 가격
 const UP := [
-	{id = "brush", n = "긁개", d = "더 넓게 긁어요", cost = [120, 9000]},
-	{id = "tier", n = "판돈 올리기", d = "복권과 기계의 판돈이 커져요", cost = [300, 2400, 14000, 90000, 600000, 2000000, 5000000]},
+	{id = "brush", n = "긁개", d = "더 넓게 긁어요", cost = [80]},
+	{id = "size", n = "큰 복권", d = "한 장에 30원짜리 복권을 살 수 있어요", cost = [200]},
+	{id = "auto", n = "복권 자동 판매", d = "다 긁은 복권이 저절로 팔려요", cost = [350]},
+	# 여기부터는 다음 단계에서 상점에 놓는다
 	{id = "band", n = "고무줄", d = "쌓아 둔 복권을 한 묶음으로 팔아요", cost = [250]},
-	{id = "kind", n = "새 복권", d = "살 수 있는 복권 종류가 늘어요", cost = [250, 5000]},
 	{id = "rat", n = "생쥐", d = "긁은 복권을 물어 가서 팔아요", cost = [700, 6000, 50000]},
 	{id = "crane", n = "꼬마 크레인", d = "바닥에 떨어진 돈을 쓸어 와요", cost = [1800, 12000, 90000]},
 	{id = "feed", n = "동전 투입기", d = "기계에 저절로 돈을 넣어요", cost = [4500, 40000, 450000, 2500000]},
@@ -59,31 +34,26 @@ const UP := [
 const BRUSH_NAME: Array[String] = ["동전", "껌 스크래퍼", "대왕 스크래퍼"]
 const BRUSH_NOTE: Array[String] = ["", "두 번 밀면 한 장이 다 긁혀요", "한 번만 밀면 한 장이 다 긁혀요"]
 const BRUSH: Array[float] = [9.0, 50.0, 100.0] ## 긁개 단계별 반지름 (복권 그림의 점 단위)
+const AUTO_TIME := 0.7 ## 자동 판매기가 한 장 넣는 데 걸리는 시간
 const RAT_TIME: Array[float] = [0.0, 7.0, 4.0, 2.2] ## 쥐가 한 장 파는 데 걸리는 시간
 const CRANE_TIME: Array[float] = [0.0, 9.0, 6.0, 3.6] ## 크레인이 복도를 한 번 지나는 시간
 const FEED_TIME: Array[float] = [0.0, 1.6, 1.0, 0.6, 0.38] ## 투입기가 한 번 넣는 간격
 
-## 기계: 이름, 강화 첫 가격. 모든 기계는 처음부터 쓸 수 있다
+## 기계 이름
 const M := {
-	push = {n = "동전 밀기", up = 80},
-	slot = {n = "슬롯머신", up = 250},
-	plinko = {n = "구슬 배수", up = 1200},
-	wheel = {n = "룰렛", up = 3500},
-	gacha = {n = "뽑기", up = 0},
-	stock = {n = "주식", up = 0},
+	push = {n = "동전 밀기"},
+	slot = {n = "슬롯머신"},
+	plinko = {n = "구슬 배수"},
+	wheel = {n = "룰렛"},
+	gacha = {n = "뽑기"},
+	stock = {n = "주식"},
 }
 const PLAY: Array[String] = ["push", "plinko", "wheel", "slot"] ## 돈을 넣는 기계 (왼쪽부터)
 
-## 기계 강화: 한 단계마다 상금 1.1배, 5단계마다 1.25배
-const MAX_LV := 15
-const STEP_UP := 1.1
-const STEP_BIG := 1.25
-const LV_COST := 1.85 ## 다음 단계 가격이 커지는 비율
-
-
-static func level_mult(lv: int) -> float:
-	var big := lv / 5
-	return pow(STEP_UP, lv - big) * pow(STEP_BIG, big)
+## 기계 강화: 그 기계의 복권을 STAMP장 긁을 때마다 상금이 BOOST만큼, BOOST_MAX번까지 커진다
+const STAMP := 3
+const BOOST := 0.1
+const BOOST_MAX := 10
 
 
 ## 칸에 적을 짧은 배수: 0.45, 1.5, 13
@@ -180,14 +150,18 @@ static func strips(swap: int, wild: int) -> Array:
 
 
 
-## 복권 상금: [판돈의 몇 배, 확률]. 나머지는 꽝
-const PRIZE := [[1, 0.24], [2, 0.14], [5, 0.045], [20, 0.011], [100, 0.0016], [1000, 0.0001]]
-const TICKET_NAME := {cash = "행운 복권", stock = "주식 복권", mach = "기계 복권"}
+## 복권: m은 키워 주는 기계, prize는 [산 값의 몇 배, 확률]이고 나머지는 꽝
+const TICKET := {
+	cash = {n = "행운 복권", m = "", prize = [[1, 0.32], [2, 0.22], [5, 0.09], [10, 0.018], [50, 0.002]]},
+	slot = {n = "슬롯 복권", m = "slot", prize = [[1, 0.35], [2, 0.22], [5, 0.07], [10, 0.01]]},
+	push = {n = "푸셔 복권", m = "push", prize = [[1, 0.35], [2, 0.22], [5, 0.07], [10, 0.01]]},
+}
+const FREE_LEAST := 2 ## 공짜 복권은 적어도 산 값의 두 배(20원)가 나온다
 ## 복권 종류마다 다른 그림 (art/icons.png의 칸 번호)
 const PICS := {
 	cash = [0, 1, 2, 3, 4, 5, 6, 7],
-	stock = [8, 9, 10, 11, 12, 13, 14, 15],
-	mach = [16, 17, 18, 19, 20, 21, 22, 23],
+	slot = [8, 9, 10, 11, 12, 13, 14, 15],
+	push = [16, 17, 18, 19, 20, 21, 22, 23],
 }
 
 ## 음식: k는 나오는 곳(food 음식 뽑기, drink 음료 뽑기, shop 상점), full은 배를 채우는 양, fx는 효과

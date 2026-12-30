@@ -29,6 +29,7 @@ var sold_t := 0.0
 var lights := {}
 var info := {}
 var lock := {}
+var roll := {} ## 셔터가 내려온 정도: 1 닫힘, 0 다 올라감
 var pusher := Pusher.new() ## 동전 밀기의 속. 따로 찍어서 유리창에 비춘다
 var pane := SubViewport.new()
 var pane_mat := StandardMaterial3D.new()
@@ -39,8 +40,6 @@ var eyes: StandardMaterial3D ## 도깨비의 눈: 꽝 게이지가 찰수록 붉
 var candle: OmniLight3D
 var flame: MeshInstance3D
 var mask: Node3D ## 슬롯 위의 도깨비 가면
-var goblin_spot: StaticBody3D
-var wisps: Array[MeshInstance3D] = [] ## 도깨비가 깨면 떠다니는 푸른 불
 var lines: Array[MeshInstance3D] = []
 var holds: Array[StandardMaterial3D] = []
 var shown_strips := []
@@ -61,6 +60,7 @@ var last_draw := 0
 var buys := {}
 var tubes: Array[Node3D] = []
 var flash := {}
+signal jingle(k: String)
 var t := 0.0
 var seen := true ## 정면을 보고 있는지
 
@@ -70,7 +70,10 @@ func _ready() -> void:
 	_plinko()
 	_wheel()
 	_slot()
-	_gacha()
+	if D.EXTRA:
+		_gacha()
+	else:
+		info.lcd = []
 	_seller()
 
 
@@ -135,20 +138,22 @@ func _cab(m: String, paint: String) -> Node3D:
 	flood[m] = 0.0
 	run[m] = 0.0
 	flash[m] = 0.0
-	# 압류 딱지: 두 번 못 갚으면 유리에 붙는다
+	# 셔터: 탈출문의 자물쇠를 풀기 전에는 유리창을 덮고 있다
 	var sh := Node3D.new()
+	sh.position = Vector3(0, MID + WIN / 2, 0.4)
 	n.add_child(sh)
-	for tag in [[Vector2(0, 0), -6.0, 1.0], [Vector2(-0.42, 0.42), 9.0, 0.5], [Vector2(0.44, -0.4), 4.0, 0.5], [Vector2(0.4, 0.48), -12.0, 0.42]]:
-		var pp := Node3D.new()
-		pp.position = Vector3(tag[0].x, MID + tag[0].y, 0.4 + tag[2] * 0.02)
-		pp.rotation_degrees.z = tag[1]
-		pp.scale = Vector3.ONE * tag[2]
-		sh.add_child(pp)
-		K.box(pp, Vector3(0.62, 0.86, 0.004), K.flat(Color(0.72, 0.03, 0.03), 0.0, 0.8), Vector3.ZERO)
-		K.box(pp, Vector3(0.54, 0.78, 0.005), K.flat(Color(0.85, 0.08, 0.05), 0.0, 0.8), Vector3.ZERO)
-		K.label(pp, "압류", 0.24, Color(1.0, 0.9, 0.7), Vector3(0, 0.12, 0.006))
-		K.label(pp, "손대지 마시오", 0.08, Color(1.0, 0.9, 0.7), Vector3(0, -0.18, 0.006))
+	if D.OPEN_AT[m] > 0:
+		var slat := K.tex("gray", 0.9, 0.15, 0.6, Color(1.05, 1.08, 1.05))
+		var part := Node3D.new()
+		sh.add_child(part)
+		K.box(part, Vector3(W - 0.12, WIN, 0.01), dk, Vector3(0, -WIN / 2, -0.012))
+		for i in 15:
+			K.box(part, Vector3(W - 0.12, WIN / 15 * 0.93, 0.02), slat, Vector3(0, -(i + 0.5) * WIN / 15, 0), Vector3(-9, 0, 0))
+		K.box(part, Vector3(W - 0.08, 0.07, 0.05), dk, Vector3(0, -WIN + 0.02, 0.01))
+		K.bake(part)
+		padlock(sh, D.OPEN_AT[m], 0.62, Vector3(0, -0.72, 0.06))
 	lock[m] = sh
+	roll[m] = 1.0
 	# 투입기 관 (사면 나타난다)
 	var tb := Node3D.new()
 	n.add_child(tb)
@@ -158,6 +163,33 @@ func _cab(m: String, paint: String) -> Node3D:
 	tubes.append(tb)
 	K.spot(n, m, Vector3(W, 2.35, 0.74), Vector3(0, 1.17, 0.02))
 	return n
+
+
+## 번호가 적힌 자물쇠. 기계의 셔터와 탈출문이 함께 쓴다. 고리까지 높이가 size
+static func padlock(p: Node3D, no: int, size: float, at: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	n.scale = Vector3.ONE * size
+	p.add_child(n)
+	var steel := K.flat(Color(0.72, 0.74, 0.76), 0.8, 0.3)
+	var brass := K.tex("amber", 2.0, 0.5, 0.45)
+	for x in [-1, 1]:
+		K.cyl(n, 0.05, 0.3, steel, Vector3(x * 0.19, 0.2, 0), Vector3.ZERO, -1, 8)
+	for i in 6: # 둥근 고리
+		var a := PI * (i + 0.5) / 6.0
+		K.cyl(n, 0.05, 0.13, steel, Vector3(cos(a) * 0.19, 0.34 + sin(a) * 0.19, 0), Vector3(0, 0, rad_to_deg(a)), -1, 8)
+	K.box(n, Vector3(0.66, 0.52, 0.2), brass, Vector3(0, -0.12, 0))
+	K.box(n, Vector3(0.7, 0.06, 0.22), K.tex("dark", 2.0, 0.5), Vector3(0, 0.12, 0))
+	K.box(n, Vector3(0.4, 0.4, 0.01), K.flat(Color(0.05, 0.03, 0.02)), Vector3(0, -0.14, 0.102))
+	K.label(n, str(no), 0.42, Color(1.0, 0.86, 0.5), Vector3(0, -0.13, 0.112), Vector3.ZERO, 1.3)
+	return n
+
+
+## 자물쇠를 푼 기계의 셔터를 올린다. now면 움직임 없이 바로
+func set_open(now := false) -> void:
+	if now:
+		for m in D.PLAY:
+			roll[m] = 0.0 if game.opened(m) else 1.0
 
 
 func _glass(n: Node3D) -> void:
@@ -370,10 +402,6 @@ func _goblin(n: Node3D) -> void:
 	candle.light_energy = 0.4
 	candle.position = at + Vector3(0.3, 0.27, 0.36)
 	n.add_child(candle)
-	goblin_spot = K.spot(n, "goblin", Vector3(0.46, 0.5, 0.3), at + Vector3(0, 0.2, 0.05))
-	var blue := K.glow(Color(0.1, 0.45, 1.0), 1.1)
-	for i in 6:
-		wisps.append(K.ball(n, 0.026, blue, at, Vector3(1, 1.6, 1), 8))
 
 
 ## 모서리가 둥근 기둥 (캡슐 통, 뚜껑)
@@ -547,12 +575,13 @@ func _seller() -> void:
 	K.box(f, Vector3(0.6, 0.52, 0.14), p, Vector3(0, 0, -0.05))
 	K.box(f, Vector3(0.54, 0.13, 0.02), K.flat(Color(0.02, 0.05, 0.03)), Vector3(0, 0.17, 0.025))
 	info.seller = K.label(f, "복권 판매", 0.085, Color(0.45, 1.0, 0.6), Vector3(0, 0.17, 0.038), Vector3.ZERO, 1.6)
-	var kinds := [["cash", Color(1.0, 0.5, 0.3), "행운"], ["stock", Color(0.35, 0.7, 1.0), "주식"], ["mach", Color(0.75, 0.5, 1.0), "기계"]]
+	var kinds := [["cash", Color(1.0, 0.5, 0.3), "행운"], ["slot", Color(1.0, 0.25, 0.2), "슬롯"], ["push", Color(0.35, 0.6, 1.0), "푸셔"]]
 	for i in 3:
 		var x := (i - 1) * 0.18
 		buys[kinds[i][0]] = K.box(f, Vector3(0.16, 0.13, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, 0.02, 0.03)).material_override
 		K.label(f, kinds[i][2], 0.075, Color(0.05, 0.03, 0.03), Vector3(x, 0.02, 0.048))
 		K.spot(f, "buy_" + kinds[i][0], Vector3(0.17, 0.14, 0.3), Vector3(x, 0.02, 0.15))
+	K.spot(f, "size", Vector3(0.54, 0.13, 0.2), Vector3(0, 0.17, 0.1))
 	K.box(f, Vector3(0.46, 0.09, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.14, 0.02))
 	K.box(f, Vector3(0.4, 0.025, 0.02), K.glow(Color(0.3, 1.0, 0.5), 1.6), Vector3(0, -0.125, 0.035))
 	inlet.position = Vector3(0, -0.125, 0.05)
@@ -647,8 +676,16 @@ func _process(dt: float) -> void:
 	t += dt
 	var s: Dictionary = game.s
 	for m in D.PLAY:
-		var open: bool = s.tag != m
-		lock[m].visible = not open
+		var open: bool = game.opened(m)
+		if open and roll[m] > 0.0 and seen: # 정면을 볼 때 드르륵 올라간다
+			if roll[m] == 1.0:
+				jingle.emit("shutter")
+			roll[m] = maxf(0.0, roll[m] - dt * 0.55)
+			lock[m].scale.y = maxf(0.03, roll[m])
+			hit(m, 1.0)
+		elif not open:
+			lock[m].scale.y = 1.0
+		lock[m].visible = roll[m] > 0.0
 		flash[m] = maxf(0.0, flash[m] - dt * 0.8)
 		flood[m] = maxf(0.0, flood[m] - dt * 0.45)
 		var on: bool = open and (_busy(m) or flash[m] > 0.0)
@@ -667,18 +704,18 @@ func _process(dt: float) -> void:
 			board[m].text = D.won(count[m][0] * minf(1.0, 0.1 + count[m][1] / 0.9))
 		var g: float = clampf(s.gauge[m] / D.GAUGE[m], 0.004, 1.0)
 		gauge[m].scale.y = g
+		gauge[m].visible = open
 		gauge[m].position.y = MID + (WIN - 0.08) * 0.5 * (g - 1.0)
-		info[m].text = "" if not open else ("%d단계" % s.mlv[m] if m == "plinko" else "상금 x%.2f" % game.bonus(m))
+		info[m].text = "" if not open else "+%d%%" % (s.boost[m] * 10)
 	for tb in tubes:
 		tb.visible = s.lv.feed > 0
 	for i in info.lcd.size():
 		info.lcd[i].text = D.won(game.gacha_cost(i))
-	buys.mach.emission_energy_multiplier = 0.55 if s.lv.kind > 0 else 0.06
-	buys.stock.emission_energy_multiplier = 0.55 if s.lv.kind > 1 else 0.06
+	buys.push.emission_energy_multiplier = 0.55 if game.opened("push") else 0.05
 	jolt = maxf(0.0, jolt - dt * 2.5)
 	node.seller.rotation.z = sin(t * 60.0) * 0.012 * jolt
 	sold_t -= dt
-	info.seller.text = sold_text if sold_t > 0 else "한 장 " + D.won(game.price())
+	info.seller.text = sold_text if sold_t > 0 else "한 장 " + D.won(game.size())
 	face.emission_energy_multiplier = lerpf(0.1, 0.45, run.wheel)
 	for m in reels:
 		m.set_shader_parameter("power", lerpf(0.3, 1.1, run.slot))
@@ -686,16 +723,6 @@ func _process(dt: float) -> void:
 	var mad: bool = s.devil > 0
 	eyes.emission = Color(1.0, 0.55, 0.15).lerp(Color(1.0, 0.06, 0.03), 1.0 if mad else full)
 	eyes.emission_energy_multiplier = (0.4 + full * 2.4) if not mad else 3.4 + 1.6 * sin(t * 9.0)
-	var up: bool = game.goblin()
-	goblin_spot.process_mode = PROCESS_MODE_INHERIT if up else PROCESS_MODE_DISABLED
-	for i in wisps.size():
-		wisps[i].visible = up
-		if up:
-			var a := t * 0.9 + i * TAU / wisps.size()
-			wisps[i].position = Vector3(cos(a) * 0.36, 1.95 + 0.1 * sin(t * 1.7 + i * 2.0), 0.42 + sin(a) * 0.16)
-	if up: # 깨어난 눈은 파랗다
-		eyes.emission = Color(0.25, 0.75, 1.0)
-		eyes.emission_energy_multiplier = 4.0 + 1.5 * sin(t * 3.0)
 	flame.scale = Vector3(1, 1.9 + 0.25 * sin(t * 11.0) + 0.15 * sin(t * 23.0), 1)
 	candle.light_energy = 0.22 + 0.04 * sin(t * 13.0) + flood.slot * 0.4
 	var show: bool = seen

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d00dkraq4r48w"
-path="res://.godot/imported/ticket_stock.png-d499fbcb78e2201a2179763020cd12a4.ctex"
+uid="uid://bbncp8bol3kkp"
+path="res://.godot/imported/ticket_slot.png-861b3e761645a4c284a2baebaa56f218.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ticket_stock.png"
-dest_files=["res://.godot/imported/ticket_stock.png-d499fbcb78e2201a2179763020cd12a4.ctex"]
+source_file="res://art/ticket_slot.png"
+dest_files=["res://.godot/imported/ticket_slot.png-861b3e761645a4c284a2baebaa56f218.ctex"]
 
 [params]
 

@@ -28,19 +28,21 @@ func shot(n: String) -> void:
 	print("shot ", n)
 
 
-func rich() -> void:
+func rich(locks := 1) -> void:
 	var s: Dictionary = main.game.s
-	s.cash = 23457.0
-	s.tier = 3
-	s.lv.tier = 3
-	s.lv.kind = 2
-	s.lv.merge({pins = 4, s_swap = 2, s_wild = 2, s_hold = 1, s_combo = 1, s_devil = 1}, true)
+	s.cash = 1845.0 if locks == 0 else 2347.0
+	s.locks = locks
+	s.made = 60
+	s.lv.merge({brush = 1, size = 1, auto = 1}, true)
+	s.big = true
+	s.bet = 2
+	s.bet_seen = 3
+	s.boost.slot = 4
+	s.stamp.slot = 1
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
-	s.bag = ["ramen", "coffee"]
-	s.fx = {coffee = {t = 84.0, n = 1}}
-	s.full = 62.0
-	s.clock = 1530.0 if s.clock < 1530.0 else s.clock
-	s.mlv = {push = 4, plinko = 3, wheel = 2, slot = 5}
+	main.room.set_locks(locks, true)
+	main.machines.set_open(true)
+	main._make_tool()
 
 
 func run() -> void:
@@ -59,124 +61,79 @@ func run() -> void:
 			"start":
 				main.game.buy("cash")
 				await wait(20)
-			"play":
-				rich()
-				main.game.buy("cash")
-				main.game.buy("cash")
-				main.game.buy("cash")
+			"play", "play0": # 0은 자물쇠를 풀기 전
+				rich(1 if w == "play" else 0)
+				for k in ["slot", "slot", "cash"]:
+					main.game.buy(k)
 				main.held = true
 				main.mouse = main.cam.unproject_position(Vector3(-0.05, 0.76, 0.27))
 				await wait(12)
-				for i in 5:
-					main._scratch(Vector3(-0.38, 0.755, 0.2 + i * 0.03), Vector3(-0.1, 0.755, 0.19 + i * 0.03))
-				for t in 4:
-					main.game.s.pile.append(main.game.s.q[0].duplicate(true))
-				main._draw_cards()
-				for m in D.PLAY:
-					main.game.feed(m)
-				main.game.pay("slot", 1537)
-				main.game.pay("push", 63)
-				await wait(30)
-			"auto":
-				rich()
-				var s: Dictionary = main.game.s
-				s.lv.rat = 2
-				s.lv.crane = 1
-				s.lv.feed = 2
-				s.lv.brush = 1
-				main._make_tool()
-				s.pot.mach = 9999.0
-				s.deco = range(8).map(func(i): return {i = i, v = 9.0})
-				main.deco.refresh()
-				main.game.buy("stock")
-				main.game.buy("mach")
-				for t in 6:
-					s.pile.append(s.q[0].duplicate(true))
-				main._draw_cards()
-				main.game.pay("wheel", 2300)
-				main.game.pay("plinko", 340)
-				main.game.crane.x = 0.25
+				for i in 2:
+					main._scratch(Vector3(-0.38, 0.755, 0.2 + i * 0.06), Vector3(-0.1, 0.755, 0.19 + i * 0.06))
+				main.game.feed("slot")
+				if w == "play": main.game.feed("push")
+				main.game.pay("slot", 537, 50)
 				await wait(40)
-			"big": # 슬롯이 크게 터진 순간
+			"unlock": # 자물쇠를 풀고 셔터가 올라가는 차례
+				rich(0)
+				main.game.s.cash = 3100.0
+				main.view = 1
+				main.yaw = -90.0
+				await wait(20)
+				await shot("unlock_0")
+				main.game.unlock()
+				await wait(24)
+				await shot("unlock_1")
+				main.look(0)
+				for k in 3:
+					await wait([45, 30, 60][k])
+					await shot("unlock_%d" % (k + 2))
+			"sell": # 저절로 팔리는 차례
 				rich()
 				main.game.buy("cash")
-				main.game.s.lv.pins = 0
-				main.game.feed("plinko")
-				var st: Array = main.game.strips()
-				main.game.reel = main.Game.slot_line(st, D.SEVEN)
-				main.game.won_lines = main.Game.slot_eval(st, main.game.reel).hit
-				main.game.pay("slot", 15000)
-				await wait(45)
-			"idle", "idle1", "idle2":
-				rich()
-				main.game.s.lv.pins = int("0" + w.trim_prefix("idle")) if w != "idle" else 0
-				main.game.buy("cash")
-				await wait(20)
-			"goblin", "duel", "duel2":
-				rich()
-				main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
-				main.deco.refresh()
-				main.game.s.cash = 2.6e6 if w != "duel" else 5e4
-				await wait(60)
-				if w == "duel2":
-					main.game.duel_start()
-					main.game.s.duel.merge({me = 1, it = 1, n = 7, hit = true}, true)
-				if w != "goblin": main.ui.show_panel("duel")
-				await wait(20)
-			"tile", "mat", "hole0", "hole", "holedone", "me", "end_pay", "end_tunnel", "end_boss", "end_bet", "item_spoon", "item_hoe", "item_pick", "ledger":
-				rich()
-				var g: RefCounted = main.game
-				g.s.tun = {found = true, seen = w != "tile", open = w.begins_with("hole"), d = {hole0 = 4.0, hole = 45.0, holedone = 100.0}.get(w, 0.0), room = 5.0, full = false}
-				g.s.tools = {spoon = 1.0, hoe = 0.0, pick = 9.0 if w == "hole" else 0.0}
-				if w == "me":
-					g.s.paid = [1, 1, 1, 1, 1, 1]
-					g.guest = {mood = "me", t = 1.0}
-				main.view = 1 if w == "me" else -1
-				main.yaw = main.view * -90.0
-				if w == "hole": main.tunnel.digging = 9.0
-				await wait(150 if w != "me" else 100)
-				if w.begins_with("end_"):
-					g.s.end = w.trim_prefix("end_")
-					g.s.ends = [g.s.end]
-					g.s.won = true
-					main._win()
-					await wait(OS.get_environment("AT").to_int() if OS.get_environment("AT") else 600)
-				elif w.begins_with("item_"):
-					g.s.item = {tool = w.trim_prefix("item_"), v = 120.0}
-					main.ui.show_panel("item")
-				elif w == "ledger":
-					g.s.paid = [1, 0, 1]
-					g.s.round = 3
-					g.s.clock = D.DAY * 13.4
-					g.s.due = D.DAY * 16
-					main.ui.show_panel("debt")
-				await wait(20)
-			"left", "right", "right0", "sell", "shopbuy":
-				if w != "right0": rich()
-				if w == "left":
-					main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
-					main.deco.refresh()
-				main.game.s.on.erase("x")
-				if w == "sell":
-					main.game.s.lv.band = 1
-					main.game.s.lv.kind = 2
-					for i in 6:
-						main.game.s.pile.append({k = "cash", p = 150, gold = false, open = [true, true, true, true, true, true], games = main.game._make_games("cash", 150, true)})
-					main.game.buy("cash")
-					main._draw_cards()
-					main.game.sell_top()
-					for k in 5:
-						await wait([14, 24, 40, 25, 45][k])
-						await shot("sell_%d" % k)
+				await wait(10)
+				for i in 6: main.ticket.reveal(i)
+				for k in 4:
+					await wait([20, 34, 24, 40][k])
+					await shot("sell_%d" % k)
+			"right", "shopbuy":
+				if w == "shopbuy":
+					main.game.s.cash = 5000.0
 				else:
-					main.view = -1 if w == "left" else 1
-					main.yaw = main.view * -90.0
-					await wait(20)
+					rich(0)
+					main.game.s.lv.auto = 0
+				main.view = 1
+				main.yaw = -90.0
+				await wait(20)
 				if w == "shopbuy": # 돈이 들어가고 물건이 나오는 움직임
-					main._shop_buy("rat")
+					main._shop_buy("size")
 					for k in 3:
 						await wait([16, 26, 24][k])
 						await shot("shopbuy_%d" % k)
+			"tickets": # 복권 세 종류
+				rich()
+				for k in ["cash", "slot", "push"]:
+					main.game.s.cur = {}
+					main.game.s.q = []
+					main.game.buy(k)
+					for i in [0, 3]: main.ticket.reveal(i)
+					await wait(10)
+					await shot("ticket_" + k)
+				main.game.s.cur = {}
+				main.game._give("cash", 10, true)
+				await wait(10)
+			"testing":
+				rich(0)
+				main.testing = true
+				main.set_speed(4)
+				main.game.buy("cash")
+				await wait(20)
+				await shot("testing_a")
+				main.ui.show_panel("test")
+				await wait(8)
+				await shot("testing_b")
+				main.testing = false
+				main.set_speed(1)
 			_:
 				rich()
 				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all
@@ -196,7 +153,7 @@ func run() -> void:
 						main.game.reel = main.Game.slot_line(main.game.strips(), D.SEVEN)
 						main.game.won_lines = main.Game.slot_eval(main.game.strips(), main.game.reel).hit
 					await wait(10)
-					main.game.pay(m, main.game.price() * main.Party.STEP[m][k - 1])
+					main.game.pay(m, main.game.price() * main.Party.STEP[m][k - 1], main.game.price())
 					await wait(20)
 					await shot(w + "a")
 					await wait(45)
@@ -208,19 +165,6 @@ func run() -> void:
 					main.game.s.item = {f = w.substr(4)}
 					main.ui.show_panel("item")
 					await wait(20)
-				elif w.begins_with("mood"):
-					main.view = 1
-					main.yaw = 90.0
-					main.game.guest = {mood = w.substr(4), t = 99.0}
-					await wait(45)
-				elif w in ["guest", "guest0", "debt1"]:
-					main.game.s.clock = 3000.0
-					main.game.s.cash = 5000.0
-					if w != "guest0":
-						main.look(1)
-					await wait(75 if w != "guest" else 50)
-					if w == "debt1":
-						main.ui.show_panel("debt")
 				elif w == "drunk":
 					main.game.s.fx = {soju = {t = 90.0, n = 2}}
 					main.tipsy = 1.0
@@ -229,14 +173,6 @@ func run() -> void:
 					main.game.s.fx = {ramen = {t = 90.0, n = 2}}
 					main.sleepy = 1.0
 					await wait(10)
-				elif w == "tag":
-					main.game.s.strikes = 1
-					main.game.s.paid = [0]
-					main.game.s.late = 4000.0
-					main.game.s.round = 1
-					main.game.s.due = 0.0
-					main.game.guest = {mood = "wait", t = 0.05}
-					await wait(20)
 				elif w == "faint":
 					main.game.faint("너무 많이 먹어서")
 					await wait(60)

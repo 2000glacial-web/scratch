@@ -11,24 +11,24 @@ const I = [
  '<path d="M18 12h28l12 14-26 30L6 26z"/><path d="M6 26h52M24 26l8 28 8-28-8-14z"/>',
  '<path d="M8 48V18l14 12L32 10l10 20 14-12v30z"/><path d="M8 40h48"/>',
  '<circle cx="19" cy="44" r="10"/><circle cx="44" cy="47" r="10"/><path d="M20 34Q28 16 46 10Q46 26 45 37M46 10q-14-4-20 4"/>',
- // 주식
- '<path d="M8 10q0 14 12 14h24q12 0 12-14M18 24q-2 32 14 32t14-32M26 46h12"/><circle cx="25" cy="34" r="2"/><circle cx="39" cy="34" r="2"/>',
- '<circle cx="15" cy="17" r="7"/><circle cx="49" cy="17" r="7"/><circle cx="32" cy="34" r="21"/><ellipse cx="32" cy="42" rx="9" ry="7"/><circle cx="24" cy="30" r="2"/><circle cx="40" cy="30" r="2"/>',
- '<path d="M8 8v48h48M14 46l12-14 10 8 18-24M44 14h11v11"/>',
- '<circle cx="32" cy="32" r="23"/><path d="M20 22l5 20 7-16 7 16 5-20M18 32h28"/>',
- '<path d="M8 20h48v32H8zM22 20v-8h20v8M8 34h48M32 30v8"/>',
- '<path d="M12 56V20h18v36M30 56V8h22v48M6 56h52M18 28h6M18 38h6M37 18h8M37 28h8M37 38h8"/>',
- '<path d="M14 12h36v42H14zM10 12h44M10 54h44M14 26h36M14 40h36"/>',
- '<path d="M32 5q14 14 12 34H20Q18 19 32 5zM20 30l-9 14 9-3M44 30l9 14-9-3M27 45l5 13 5-13"/><circle cx="32" cy="24" r="5"/>',
- // 기계
- '<circle cx="32" cy="32" r="9"/><path d="M27 6h10l2 8 7 4 8-3 5 9-6 6v5l6 6-5 9-8-3-7 4-2 8H27l-2-8-7-4-8 3-5-9 6-6v-5l-6-6 5-9 8 3 7-4z"/>',
- '<path d="M44 7a14 14 0 0 0-14 18L8 47l9 9 22-22A14 14 0 0 0 57 20l-9 7-10-10z"/>',
- '<path d="M36 5L14 36h15l-4 23 25-34H34z"/>',
- '<path d="M12 8h14v26a6 6 0 0 0 12 0V8h14v26a20 20 0 0 1-40 0zM12 20h14M38 20h14"/>',
- '<path d="M14 8h36M14 56h36M18 8l28 10-28 9 28 10-28 9 28 10"/>',
- '<path d="M22 42Q12 34 12 24a20 20 0 0 1 40 0q0 10-10 18zM24 48h16M27 55h10M26 26l6 6 6-6M32 32v10"/>',
- '<path d="M10 10h32q10 2 12 12H36v6H10zM22 28h10v30H22z"/>',
- '<path d="M8 18h42v30H8zM50 27h7v12h-7M16 33h10M21 28v10M34 33h10"/>',
+ // 슬롯
+ '<path d="M8 14h40v38H8zM8 24h40M8 42h40M21 24v18M35 24v18M48 34h8V16"/><circle cx="56" cy="13" r="5"/>',
+ '<path d="M14 10h38v10Q36 36 34 56H18Q20 38 36 22H14z"/>',
+ '<path d="M20 40Q28 16 48 8Q46 26 44 38"/><circle cx="19" cy="46" r="11"/><circle cx="44" cy="46" r="11"/>',
+ '<path d="M10 46q8-6 8-20a14 14 0 0 1 28 0q0 14 8 20z"/><circle cx="32" cy="52" r="5"/><path d="M32 12V6"/>',
+ '<path d="M6 16h16v32H6zM24 16h16v32H24zM42 16h16v32H42zM2 32h60"/>',
+ '<path d="M22 54V26M42 54V26M14 54h36M22 26L32 8l10 18z"/><circle cx="32" cy="36" r="6"/>',
+ '<path d="M16 22Q8 12 14 4q4 10 12 12M48 22Q56 12 50 4q-4 10-12 12M14 26q18-14 36 0q2 18-18 32Q12 44 14 26zM22 30l7 4M42 30l-7 4M24 44h16"/>',
+ '<path d="M32 4l7 17 19-3-12 15 12 15-19-3-7 17-7-17-19 3 12-15L6 18l19 3z"/>',
+ // 푸셔
+ '<path d="M12 44v8q20 10 40 0v-8M12 34v10q20 10 40 0V34M12 24v10q20 10 40 0V24"/><ellipse cx="32" cy="22" rx="20" ry="8"/>',
+ '<path d="M6 40h52v16H6zM12 40V26h40v14M20 26V12M44 26V12M14 12h36"/>',
+ '<path d="M20 8h24l12 14-24 34L8 22zM8 22h48M22 22l10 34 10-34"/>',
+ '<circle cx="32" cy="32" r="24"/><path d="M8 32h48M26 32a6 6 0 0 0 12 0"/>',
+ '<circle cx="32" cy="16" r="11"/><path d="M32 32v18M24 43l8 9 8-9M10 58h44"/>',
+ '<path d="M10 8v26l10 12v12h24V46l10-12V8M10 22h44"/>',
+ '<ellipse cx="18" cy="48" rx="12" ry="7"/><ellipse cx="46" cy="48" rx="12" ry="7"/><ellipse cx="32" cy="32" rx="12" ry="7"/><ellipse cx="32" cy="14" rx="12" ry="7"/>',
+ '<path d="M24 14h16l-4 8q18 10 16 26-2 10-20 10t-20-10Q10 32 28 22zM32 32v16M26 36h10M26 44h12"/>',
 ];
 const FULL = 'xmlns="http://www.w3.org/2000/svg"';
 const icons = () => `<svg ${FULL} width="512" height="192" shape-rendering="geometricPrecision">` + I.map((p, i) =>
@@ -63,8 +63,8 @@ const wheel = () => { let s = `<svg ${FULL} width="1024" height="1024"><circle c
 // 복권 바탕 512x320. 글자는 게임 안에서 넣는다
 const bgs = {
   cash: ['#f5c7a4', '#e58f63', '#7c2f2a', `<path d="M0 40L512 0V26L0 72Z" fill="#fff" opacity=".18"/><g transform="translate(372 4) scale(1.75)" stroke="#3a1a1c" stroke-width="2.6" stroke-linejoin="round"><ellipse cx="36" cy="38" rx="27" ry="21" fill="#f79aa6"/><path d="M18 22l-4-14 15 8z" fill="#f27f90"/><path d="M52 21l5-13-14 7z" fill="#f27f90"/><ellipse cx="35" cy="42" rx="10" ry="7" fill="#ffc3c9"/><circle cx="31" cy="42" r="1.4"/><circle cx="39" cy="42" r="1.4"/><circle cx="24" cy="32" r="2"/><circle cx="46" cy="32" r="2"/><circle cx="58" cy="52" r="10" fill="#ffd23f"/><path d="M53 48l3 8 2-6 2 6 3-8" fill="none"/></g>`],
-  stock: ['#bfe0ea', '#6fb0cf', '#143a56', `<path d="M0 104L70 82 120 94 190 54 250 70 330 22 400 38 512 0V320H0Z" fill="#fff" opacity=".2"/><g transform="translate(378 6) scale(1.7)" stroke="#14202e" stroke-width="2.6" stroke-linejoin="round"><path d="M4 8q0 16 14 16h28q14 0 14-16-4 9-14 9H18Q8 17 4 8z" fill="#f4ecd6"/><path d="M14 22q-2 36 18 36t18-36z" fill="#9b5a34"/><ellipse cx="32" cy="48" rx="12" ry="9" fill="#e7b68c"/><circle cx="28" cy="48" r="1.6"/><circle cx="36" cy="48" r="1.6"/><circle cx="24" cy="33" r="2.4"/><circle cx="40" cy="33" r="2.4"/></g>`],
-  mach: ['#d9cdbb', '#a89a86', '#3c2b4a', `<g fill="#fff" opacity=".2"><circle cx="60" cy="40" r="50"/><circle cx="300" cy="100" r="70"/></g><g transform="translate(380 4) scale(1.7)" stroke="#1c1624" stroke-width="2.6" stroke-linejoin="round"><path d="M32 4v8" /><circle cx="32" cy="4" r="4" fill="#ff5a4a"/><rect x="10" y="12" width="44" height="30" rx="6" fill="#8d7bb3"/><rect x="17" y="19" width="30" height="15" rx="3" fill="#1d2a35"/><circle cx="26" cy="26" r="3.4" fill="#7dffb0"/><circle cx="39" cy="26" r="3.4" fill="#7dffb0"/><path d="M16 46h32v12H16z" fill="#6f5f94"/><path d="M4 20v14M60 20v14"/></g>`] };
+  slot: ['#f0b05a', '#c03a2c', '#5a1420', `<g fill="#fff" opacity=".13">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => `<path d="M430 70L1200 0V110z" transform="rotate(${i * 30} 430 70)"/>`).join('')}</g><g transform="translate(376 6) scale(1.72)" stroke="#2a0c12" stroke-width="2.6" stroke-linejoin="round"><path d="M52 40h7V18" fill="none"/><circle cx="59" cy="14" r="5" fill="#ffd23f"/><path d="M6 10q22-14 44 0v50H6z" fill="#b8202a"/><rect x="11" y="20" width="34" height="22" fill="#fff6dc"/><path d="M22 20v22M34 20v22" /><g fill="#d8262c" stroke-width="1.6"><path d="M13.500 26h6v3l-3 8h-2l2-8h-3zM25 26h6v3l-3 8h-2l2-8h-3zM36.500 26h6v3l-3 8h-2l2-8h-3z"/></g><rect x="14" y="48" width="28" height="7" fill="#5a1420"/><circle cx="28" cy="51" r="2.500" fill="#ffd23f"/></g>`],
+  push: ['#a9cfd8', '#4a7fa0', '#12344a', `<g fill="#fff" opacity=".16"><path d="M0 60H512V74H0zM0 92H512V100H0z"/></g><g transform="translate(372 6) scale(1.72)" stroke="#0e2430" stroke-width="2.6" stroke-linejoin="round"><path d="M8 34h54v10H8z" fill="#8a949c"/><path d="M4 44h62v16H4z" fill="#2c4a5c"/><g fill="#ffc23a"><ellipse cx="20" cy="31" rx="9" ry="4.500"/><ellipse cx="38" cy="31" rx="9" ry="4.500"/><ellipse cx="29" cy="25" rx="9" ry="4.500"/><ellipse cx="54" cy="31" rx="7" ry="4"/><circle cx="46" cy="10" r="7.500"/><ellipse cx="14" cy="53" rx="8" ry="4"/><ellipse cx="50" cy="54" rx="9" ry="4"/></g><path d="M46 6v8" stroke-width="2"/></g>`] };
 const bg = k => { const [a, b, c, art] = bgs[k]; return `<svg ${FULL} width="512" height="320"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="512" height="320" fill="url(#g)"/>${art}<rect x="3" y="3" width="506" height="314" fill="none" stroke="${c}" stroke-width="6"/><rect x="10" y="124" width="388" height="188" rx="8" fill="#fffaf0" stroke="${c}" stroke-width="3"/><path d="M204 130V306M14 187H394M14 249H394" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 4" opacity=".55"/><rect x="406" y="124" width="96" height="188" rx="8" fill="#fffaf0" stroke="${c}" stroke-width="3"/>` + Array.from({ length: 22 }, (_, i) => `<rect x="${416 + i * 3.5}" y="256" width="${[1, 2.4, 1.6, 1, 2.8][i * 7 % 5]}" height="44" fill="#1a1416"/>`).join('') + '</svg>'; };
 const foil = () => { let p = ''; for (let i = -6; i < 30; i++) p += `<path d="M-10 ${i * 11}` + Array.from({ length: 9 }, (_, k) => `q25 ${(k % 2 ? 1 : -1) * (9 + (i * 5 + k * 3) % 8)} 50 ${(i + k) % 3 - 1}`).join('') + '"/>'; return `<svg ${FULL} width="380" height="180"><rect width="380" height="180" fill="#a9b0b8"/><g fill="none" stroke="#7f8a96" stroke-width="3">${p}</g></svg>`; };
 const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" height="48" fill="${c}"/><rect x="3" y="3" width="90" height="42" fill="none" stroke="${d}" stroke-width="2"/><circle cx="48" cy="24" r="13" fill="${d}" opacity=".45"/><text x="48" y="31" font-family="Arial" font-weight="900" font-size="19" text-anchor="middle" fill="#fffbe8" stroke="${d}" stroke-width=".8">${n}</text></svg>`;

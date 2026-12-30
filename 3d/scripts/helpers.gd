@@ -21,6 +21,10 @@ var flowers := Node3D.new() ## 식물 세트
 ## 쥐가 지나는 길: 테이블 모서리 → 복권 더미 → 널빤지 다리 → 판매기. 끝점은 main이 판매기 자리에 맞춘다
 var path: Array[Vector3] = [Vector3(0.9, 0.76, -0.42), Vector3(0.62, 0.765, -0.2), Vector3(0.66, 0.765, 0.02), Vector3(0.9, 0.765, -0.36), Vector3(1.14, 0.78, -0.12)]
 var plank := Node3D.new()
+var belt := Node3D.new() ## 복권 자동 판매: 테이블에서 판매기로 가는 작은 벨트
+var ribs: Array[MeshInstance3D] = []
+var slide := 0.0
+var moving := 0.0 ## 벨트가 더 도는 시간
 
 
 func _ready() -> void:
@@ -45,6 +49,20 @@ func _ready() -> void:
 	plank.position = (path[3] + path[4]) / 2.0 + Vector3(0, -0.012, 0)
 	plank.look_at_from_position(plank.position, path[4] + Vector3(0, -0.012, 0))
 	K.box(plank, Vector3(0.1, 0.015, path[3].distance_to(path[4]) + 0.12), K.tex("wood", 2.0, 0.0, 0.8), Vector3.ZERO)
+
+	add_child(belt)
+	var from := path[3] + Vector3(-0.06, 0, 0)
+	belt.look_at_from_position((from + path[4]) / 2.0, path[4])
+	var len_ := from.distance_to(path[4])
+	var rubber := K.flat(Color(0.035, 0.035, 0.04), 0.0, 0.8)
+	K.box(belt, Vector3(0.2, 0.012, len_), rubber, Vector3.ZERO)
+	for x in [-1, 1]:
+		K.box(belt, Vector3(0.018, 0.04, len_ + 0.03), K.tex("amber", 2.0, 0.4, 0.6), Vector3(x * 0.108, 0.0, 0))
+	for z in [-1, 1]:
+		K.cyl(belt, 0.018, 0.2, K.flat(Color(0.7, 0.72, 0.75), 0.7, 0.3), Vector3(0, -0.006, z * len_ / 2), Vector3(0, 0, 90), -1, 8)
+	for i in 6:
+		ribs.append(K.box(belt, Vector3(0.19, 0.005, 0.012), K.flat(Color(0.3, 0.3, 0.32), 0.2, 0.6), Vector3(0, 0.008, 0)))
+	belt.set_meta("len", len_)
 
 	add_child(crane)
 	crane.rotation_degrees.y = 180 # 왼쪽 구석으로 민다
@@ -76,6 +94,13 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
+	belt.visible = game.s.lv.auto > 0
+	if belt.visible:
+		moving = maxf(0.0, moving - dt)
+		slide = fmod(slide + dt * (0.5 if moving > 0 else 0.0), 1.0)
+		var l: float = belt.get_meta("len")
+		for i in ribs.size():
+			ribs[i].position.z = l * (0.5 - fmod(slide + i / 6.0, 1.0))
 	hat.visible = game.has_set("animal")
 	flowers.visible = game.has_set("plant")
 	_draw_rat()

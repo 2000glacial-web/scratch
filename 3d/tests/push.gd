@@ -18,6 +18,7 @@ func run() -> void:
 	p.sound = false
 	p.coin_won.connect(g.coins_fell)
 	g.s.cash = 1e12
+	g.s.locks = 1
 	root.add_child(p)
 	var n := int(a[0])
 	var fed := 0

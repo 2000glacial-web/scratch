@@ -16,6 +16,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("0b2030"))
 	var s: Dictionary = game.s
 	var f := int(size.y / 7.5)
+	if not game.opened("stock"): # 자물쇠를 풀기 전에는 꺼져 있다
+		draw_string(font, Vector2(0, size.y * 0.55), "%d번 자물쇠" % D.OPEN_AT.stock, HORIZONTAL_ALIGNMENT_CENTER, size.x, f * 2, Color("4a86ac"))
+		return
 	for i in range(1, 5):
 		draw_line(Vector2(0, size.y * i / 5), Vector2(size.x, size.y * i / 5), Color("17405c"))
 	var lo := 1e9

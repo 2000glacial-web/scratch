@@ -4,6 +4,8 @@ extends Node3D
 const K := preload("res://scripts/kit.gd")
 const BACK := -3.0 ## 뒷벽 앞쪽 (기계가 서는 줄)
 const HALF := 3.75 ## 방 절반 너비
+const Machines := preload("res://scripts/machines.gd")
+const D := preload("res://scripts/data.gd")
 const TOP := 2.75 ## 천장 높이
 
 var env := Environment.new()
@@ -16,6 +18,7 @@ var fills: Array[Light3D] = []
 var door_bar: MeshInstance3D
 var door_text: Label3D
 var door_leaf: Node3D
+var locks: Array[Node3D] = [] ## 자물쇠 5개. 풀면 떨어진다
 var exit_light := OmniLight3D.new()
 var swing := 0.0
 var kick := 0.0
@@ -104,13 +107,20 @@ func _door() -> void:
 		K.box(door_leaf, Vector3(1.1, 0.09, 0.03), frame, Vector3(0.55, y, 0.045))
 		for x in [0.06, 0.3, 0.55, 0.8, 1.04]:
 			K.cyl(door_leaf, 0.016, 0.02, steel, Vector3(x, y, 0.065), Vector3(90, 0, 0), -1, 6)
-	K.cyl(door_leaf, 0.13, 0.05, K.tex("red", 2, 0.6, 0.5), Vector3(0.55, 1.36, 0.09), Vector3(90, 0, 0), -1, 12)
-	for a in 3:
-		K.box(door_leaf, Vector3(0.36, 0.035, 0.03), K.tex("red", 2, 0.6, 0.5), Vector3(0.55, 1.36, 0.12), Vector3(0, 0, a * 60))
 	# 남은 돈을 보여 주는 막대
-	K.box(door_leaf, Vector3(0.8, 0.26, 0.05), K.flat(Color(0.04, 0.05, 0.05)), Vector3(0.55, 0.68, 0.06))
-	door_bar = K.box(door_leaf, Vector3(0.74, 0.05, 0.02), K.glow(Color(0.25, 1.0, 0.5), 2.0), Vector3(0.55, 0.6, 0.09))
-	door_text = K.label(door_leaf, "", 0.13, Color(0.4, 1.0, 0.6), Vector3(0.55, 0.725, 0.092), Vector3.ZERO, 1.3)
+	K.box(door_leaf, Vector3(0.8, 0.26, 0.05), K.flat(Color(0.04, 0.05, 0.05)), Vector3(0.55, 0.88, 0.06))
+	door_bar = K.box(door_leaf, Vector3(0.74, 0.05, 0.02), K.glow(Color(0.25, 1.0, 0.5), 2.0), Vector3(0.55, 0.8, 0.09))
+	door_text = K.label(door_leaf, "", 0.13, Color(0.4, 1.0, 0.6), Vector3(0.55, 0.925, 0.092), Vector3.ZERO, 1.3)
+	# 자물쇠 5개: 문을 가로지르는 쇠막대마다 하나씩 달려 있다
+	for i in D.LOCKS.size():
+		var n := Node3D.new()
+		n.position = Vector3(0, bar_y(i), 0.16)
+		d.add_child(n)
+		K.box(n, Vector3(1.3, 0.05, 0.025), steel, Vector3.ZERO)
+		for x in [-0.56, 0.56]:
+			K.box(n, Vector3(0.07, 0.09, 0.04), frame, Vector3(x, 0, 0.003))
+		Machines.padlock(n, i + 1, 0.24, Vector3(0, -0.03, 0.035))
+		locks.append(n)
 	K.box(d, Vector3(0.62, 0.2, 0.08), K.flat(Color(0.03, 0.08, 0.05)), Vector3(0, 2.36, 0.12))
 	K.label(d, "비상구", 0.15, Color(0.3, 1.0, 0.55), Vector3(0, 2.355, 0.165), Vector3.ZERO, 2.2)
 	K.spot(d, "door", Vector3(1.3, 2.4, 0.2), Vector3(0, 1.2, 0.1))
@@ -234,6 +244,30 @@ func _process(dt: float) -> void:
 	# 전등이 가끔 아주 살짝 깜박인다
 	var f := 1.0 if fmod(t, 23.0) > 0.25 else 0.55 + 0.45 * absf(sin(t * 40.0))
 	lamp_light.light_energy = (3.2 if on.get("L2", true) else 2.2) * f * (1.0 + kick * 0.5) * (1.0 - dim)
+
+
+func bar_y(i: int) -> float:
+	return 2.0 - i * 0.205
+
+
+## 앞에서 n개를 풀었다. now면 떨어지는 움직임 없이
+func set_locks(n: int, now := false) -> void:
+	for i in locks.size():
+		var k := locks[i]
+		if i >= n:
+			k.visible = true
+			k.position = Vector3(0, bar_y(i), 0.16)
+			k.rotation = Vector3.ZERO
+		elif now:
+			k.visible = false
+		elif k.visible:
+			var w := create_tween()
+			w.tween_property(k, "rotation:z", -0.5, 0.18).set_trans(Tween.TRANS_BACK)
+			w.tween_property(k, "position:y", 0.05, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			w.parallel().tween_property(k, "position:z", 0.34, 0.42)
+			w.parallel().tween_property(k, "rotation:x", -1.45, 0.42)
+			w.tween_interval(2.5)
+			w.tween_callback(func(): k.visible = false)
 
 
 func set_goal(ratio: float, text: String) -> void:

@@ -313,6 +313,13 @@ func _physics_process(dt: float) -> void:
 			got.emit(v)
 
 
+## 바닥의 돈을 모두 구석으로 보낸다 (시험 모드의 손 대신 하기)
+func sweep_all() -> void:
+	for b in bodies.duplicate():
+		if b.visible and b.position.y < 0.6:
+			_take(b)
+
+
 ## 바닥 돈이 v만큼 없어진다 (기절)
 func lose(v: float) -> void:
 	for i in range(bodies.size() - 1, -1, -1):

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dcuaxmv11bpcj"
-path="res://.godot/imported/ticket_mach.png-22bfce1f34de265c96603499be2c06a0.ctex"
+uid="uid://c0agyr2bdwtsv"
+path="res://.godot/imported/ticket_push.png-da15d64335237669b0a4c55d99cf2039.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ticket_mach.png"
-dest_files=["res://.godot/imported/ticket_mach.png-22bfce1f34de265c96603499be2c06a0.ctex"]
+source_file="res://art/ticket_push.png"
+dest_files=["res://.godot/imported/ticket_push.png-da15d64335237669b0a4c55d99cf2039.ctex"]
 
 [params]
 
