@@ -17,7 +17,7 @@ const Deco := preload("res://scripts/deco.gd")
 const SAVE := "user://save.dat"
 const REST := Vector3(0.6, 0.762, 0.36) ## 긁는 동전이 쉬는 자리
 const STACK := Vector3(0.7, 0.756, 0.03) ## 긁은 복권 더미
-const QUEUE := Vector3(-0.7, 0.756, 0.14) ## 아직 안 긁은 복권
+const QUEUE := Vector3(-0.44, 0.756, -0.3) ## 아직 안 긁은 복권
 const CAM := Vector3(0, 1.86, 1.28)
 
 var game := Game.new()
@@ -105,13 +105,15 @@ func _ready() -> void:
 
 	game.sfx.connect(sound.play)
 	game.said.connect(ui.say)
-	game.popped.connect(func(t, w, g):
-		ui.pop(t, w, g)
-		machines.hit(w))
+	game.popped.connect(_news)
 	game.spilled.connect(func(m, v, big):
-		money.spill(machines.mouth(m), v, big)
+		var ratio: float = v / game.price()
+		var from := machines.mouth(m)
+		money.spill(from[0], v, ratio, from[1])
 		machines.hit(m, 2.0 if big else 1.0)
+		sound.play("pour%d" % (2 if ratio >= 12 else 1 if ratio >= 3 else 0), clampf(-7.0 + 3.0 * log(1.0 + ratio), -6.0, 6.0))
 		if big:
+			machines.blaze(m, clampf(0.6 + ratio / 40.0, 0.7, 2.0))
 			bump(0.0, 0.25))
 	game.boomed.connect(bump)
 	game.ticket_changed.connect(func():
@@ -137,8 +139,8 @@ func _ready() -> void:
 func _props() -> void:
 	# 주식 모니터: 테이블 뒤쪽 왼편에 작고 낮게
 	var m := Node3D.new()
-	m.position = Vector3(-0.56, 0.75, -0.26)
-	m.rotation_degrees.y = 22
+	m.position = Vector3(-0.77, 0.75, 0.04)
+	m.rotation_degrees.y = 27
 	add_child(m)
 	var shell := K.tex("gray", 2.0, 0.1, 0.8, Color(1.1, 1.05, 0.9))
 	K.box(m, Vector3(0.4, 0.27, 0.2), shell, Vector3(0, 0.155, -0.02), Vector3(-10, 0, 0))
@@ -323,13 +325,14 @@ func _begin() -> void:
 	bundle.visible = false
 	tool_.position = REST
 	money.clear()
+	machines.calm()
 	for f in feeding:
 		f.n.queue_free()
 	feeding = []
 	view = 0
 	yaw = 0.0
 	if game.s.floor >= 1:
-		money.spill(Vector3(0, 0.6, -2.1), game.s.floor)
+		money.spill(Vector3(0, 0.6, -2.0), game.s.floor, 12.0)
 	_make_tool()
 	ticket.refresh()
 	_draw_cards()
@@ -362,7 +365,7 @@ func _notification(what: int) -> void:
 
 
 func _win() -> void:
-	view = 0
+	view = 1
 	var tw := create_tween()
 	tw.tween_property(room.door_leaf, "rotation:y", -1.7, 2.2).set_trans(Tween.TRANS_QUAD)
 	tw.tween_interval(0.6)
@@ -398,13 +401,16 @@ func carry(p: Vector2) -> Vector3:
 	return r[0] + r[1] * clampf(t, 0.5, 3.7)
 
 
-func anchor(w: String) -> Vector3:
-	match w:
-		"ticket": return ticket.position + Vector3(0, 0.08, -0.05)
-		"seller": return Machines.SIDE.seller + Vector3(0, 1.3, 0)
-		"stock": return Vector3(-0.56, 1.05, -0.26)
-		"me": return Vector3(0.4, 0.8, 0.4)
-	return Machines.SEAT[w] + Vector3(0, 1.15, 0.4)
+## 떠오르는 글씨 대신 그 기계의 화면에 보여 준다. 복권 상금은 복권에 적혀 있다
+func _news(text: String, where: String, _good: bool) -> void:
+	if where in D.PLAY:
+		machines.hit(where)
+		machines.show_board(where, text.trim_prefix("+"))
+	elif where == "stock":
+		Chart.note = text
+		Chart.note_end = Time.get_ticks_msec() + 2600
+	elif where == "ticket" and not text.begins_with("+"):
+		ui.say(text)
 
 
 ## 고개 돌리기. 손에 든 것은 내려놓고 돌린다
@@ -604,10 +610,10 @@ func _step_feeding(dt: float) -> void:
 				money.burst(c[0], c[1], f.v)
 				machines.jolt = 1.0
 				sound.play("cash")
-				ui.pop("+" + D.won(f.v), "seller", true)
+				machines.show_sold(D.won(f.v))
 			elif f.v == 0:
 				sound.play("blank")
-				ui.pop("꽝", "seller", false)
+				machines.show_sold("꽝")
 
 
 ## 손으로 기계에 판돈을 넣는다
@@ -634,7 +640,7 @@ func hint() -> String:
 		"ticket": return "다 긁었어요. 끌어서 팔거나 눌러서 쌓기" if game.ticket_done() else ""
 		"pile": return ("긁은 복권 %d장, 한 묶음으로 끌어서 팔기" if game.s.lv.band else "긁은 복권 %d장, 한 장씩 끌어서 팔기") % game.s.pile.size() if not game.s.pile.is_empty() else ""
 		"heap": return "내 돈 %s, 끌어서 기계에 넣기" % D.won(game.s.cash)
-		"floor": return "누른 채 쓸어서 오른쪽 구석으로 모으기" if game.s.floor >= 1 else ""
+		"floor": return "누른 채 쓸어서 왼쪽 구석으로 모으기" if game.s.floor >= 1 else ""
 		"door": return "탈출문: %s" % D.won(D.GOAL)
 		"stock": return "주식: 눌러서 크게 보기" if game.s.on.has("stock") else "주식: %s에 켜기" % D.won(D.M.stock.c)
 		"buy_cash": return "행운 복권: 돈을 벌어요"
@@ -656,7 +662,7 @@ func _physics_process(dt: float) -> void:
 	if not drag.is_empty() and drag.k == "sweep":
 		var at := on_plane(mouse, 0.03)
 		at.z = clampf(at.z, -2.6, -1.32)
-		at.x = clampf(at.x, -3.4, 3.4)
+		at.x = clampf(at.x, -3.3, 3.3)
 		var v := (at - last) / dt
 		if v.length() > 5.0:
 			v = v.normalized() * 5.0

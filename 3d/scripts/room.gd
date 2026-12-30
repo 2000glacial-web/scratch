@@ -54,6 +54,12 @@ func _shell() -> void:
 	K.wall(self, Vector3(9, 1, 4), Vector3(0, -0.5, -2))
 	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, -0.75))
 	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, BACK - 0.12))
+	for x in [-1, 1]: # 비스듬히 선 양 끝 기계의 앞면
+		var c := Node3D.new()
+		c.position = Vector3(x * 2.55, 1.5, -2.745)
+		c.rotation_degrees.y = x * -22
+		add_child(c)
+		K.wall(c, Vector3(1.8, 3, 0.8), Vector3.ZERO)
 	K.wall(self, Vector3(1, 3, 4), Vector3(-HALF - 0.35, 1.5, -2))
 	K.wall(self, Vector3(1, 3, 4), Vector3(HALF + 0.35, 1.5, -2))
 	# 판매기에서 쏟아지는 돈만 부딪히는 벽: 바닥, 판매기, 테이블 옆, 상점 앞
@@ -80,7 +86,8 @@ func _table() -> void:
 
 func _door() -> void:
 	var d := Node3D.new()
-	d.position = Vector3(0, 0, BACK - 0.72)
+	d.position = Vector3(HALF - 0.04, 0, 4.3) # 오른쪽 벽, 상점 옆
+	d.rotation_degrees.y = -90
 	add_child(d)
 	var steel := K.tex("gray", 0.9, 0.5, 0.75, Color(1.3, 1.35, 1.3))
 	var frame := K.tex("rust", 1.0, 0.5, 0.8)
@@ -112,10 +119,10 @@ func _lights() -> void:
 	# 빛 1. 주인공 빛: 테이블 위 전등. 빛 4. 부드러운 그림자
 	lamp.position = Vector3(0, TOP, -0.05)
 	add_child(lamp)
-	K.cyl(lamp, 0.012, 0.62, K.flat(Color(0.05, 0.05, 0.05)), Vector3(0, -0.31, 0), Vector3.ZERO, -1, 5)
-	K.cyl(lamp, 0.27, 0.17, K.tex("green", 2.0, 0.4, 0.6), Vector3(0, -0.66, 0), Vector3.ZERO, 0.06, 14)
-	bulb = K.ball(lamp, 0.06, K.glow(Color(1.0, 0.82, 0.5), 9.0), Vector3(0, -0.74, 0))
-	lamp_light.position = Vector3(0, -0.72, 0)
+	K.cyl(lamp, 0.012, 0.42, K.flat(Color(0.05, 0.05, 0.05)), Vector3(0, -0.21, 0), Vector3.ZERO, -1, 5)
+	K.cyl(lamp, 0.27, 0.17, K.tex("green", 2.0, 0.4, 0.6), Vector3(0, -0.44, 0), Vector3.ZERO, 0.06, 14)
+	bulb = K.ball(lamp, 0.06, K.glow(Color(1.0, 0.82, 0.5), 9.0), Vector3(0, -0.52, 0))
+	lamp_light.position = Vector3(0, -0.5, 0)
 	lamp_light.rotation_degrees = Vector3(-90, 0, 0)
 	lamp_light.spot_range = 5.0
 	lamp_light.spot_angle = 58
@@ -131,10 +138,10 @@ func _lights() -> void:
 	lamp.add_child(lamp_glow)
 
 	# 빛 1. 다른 빛은 모두 화면 안의 물건에서 나온다: 비상구 등, 벽의 갓등
-	exit_light.position = Vector3(0, 2.2, BACK - 0.25)
+	exit_light.position = Vector3(HALF - 0.6, 2.0, 4.3)
 	exit_light.light_color = Color(0.3, 1.0, 0.55)
-	exit_light.light_energy = 1.6
-	exit_light.omni_range = 2.2
+	exit_light.light_energy = 0.9
+	exit_light.omni_range = 2.6
 	add_child(exit_light)
 	for x in [-1.95, 1.95]: # 복도 천장등 두 개 (그림자 있음)
 		K.box(self, Vector3(0.5, 0.05, 0.14), K.tex("gray", 2, 0.5), Vector3(x, TOP - 0.17, -1.95))

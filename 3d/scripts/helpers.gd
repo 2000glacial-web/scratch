@@ -40,6 +40,7 @@ func _ready() -> void:
 	K.box(plank, Vector3(0.1, 0.015, path[3].distance_to(path[4]) + 0.12), K.tex("wood", 2.0, 0.0, 0.8), Vector3.ZERO)
 
 	add_child(crane)
+	crane.rotation_degrees.y = 180 # 왼쪽 구석으로 민다
 	var y := K.tex("amber", 2.0, 0.4, 0.6)
 	var dk := K.tex("dark", 2.0, 0.5)
 	K.box(crane, Vector3(0.3, 0.09, 0.3), y, Vector3(-0.05, 0.13, 0))
@@ -94,17 +95,17 @@ func _draw_crane() -> void:
 	crane.visible = game.s.lv.crane > 0
 	if not crane.visible:
 		return
-	var x := lerpf(-3.3, 2.1, game.crane.x)
+	var x := lerpf(2.45, -2.25, game.crane.x)
 	var old := crane.position.x
-	crane.position = Vector3(x, 0.002 * sin(t * 40.0), -1.92)
+	crane.position = Vector3(x, 0.002 * sin(t * 40.0), -1.9)
 	var push: bool = game.crane.dir > 0
 	arm.rotation.z = lerpf(arm.rotation.z, 0.0 if push else 0.75, 0.12) # 돌아갈 때는 삽을 든다
 	for w in wheels:
-		w.rotation.y = -x / 0.06
+		w.rotation.y = x / 0.06
 	beacon.emission_energy_multiplier = 1.0 + 3.0 * maxf(0.0, sin(t * 7.0))
 	var v := (x - old) / maxf(0.001, get_process_delta_time())
-	if push and v > 0 and v < 20:
+	if push and v < 0 and v > -20:
 		for b in money.bodies:
-			if b.visible and b.position.y < 0.3 and b.position.x > x - 0.5 and b.position.x < x + 0.34 and absf(b.position.z + 1.92) < 0.75:
+			if b.visible and b.position.y < 0.3 and b.position.x < x + 0.5 and b.position.x > x - 0.34 and absf(b.position.z + 1.9) < 0.75:
 				b.sleeping = false
-				b.linear_velocity = Vector3(maxf(b.linear_velocity.x, v * 1.12 + 0.12), minf(b.linear_velocity.y, 0.2), b.linear_velocity.z * 0.8 - (b.position.z + 1.92) * 0.3)
+				b.linear_velocity = Vector3(minf(b.linear_velocity.x, v * 1.12 - 0.12), minf(b.linear_velocity.y, 0.2), b.linear_velocity.z * 0.8 - (b.position.z + 1.9) * 0.3)

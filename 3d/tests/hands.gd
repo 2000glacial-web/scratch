@@ -144,12 +144,13 @@ func run() -> void:
 
 
 func basic() -> void:
-	for id in ["tool", "buy_cash", "buy_stock", "buy_mach", "seller", "stock", "door", "push", "plinko", "wheel", "slot", "heap", "floor"]:
+	for id in ["tool", "buy_cash", "buy_stock", "buy_mach", "seller", "stock", "push", "plinko", "wheel", "slot", "heap", "floor"]:
 		var p := find(id)
 		check("누를 수 있음: " + id, p.x >= 0, str(p))
 	await key(KEY_RIGHT)
 	for id in main.Shop.FRONT + main.Shop.REAR:
 		check("상점 누를 수 있음: " + id, find("shop_" + id).x >= 0)
+	check("탈출문 누를 수 있음", find("door").x >= 0)
 	await key(KEY_LEFT)
 	await key(KEY_LEFT)
 	for i in D.GACHAS:
@@ -165,7 +166,7 @@ func basic() -> void:
 	check("동전을 쥐고 있음", main.held)
 	await wait(20)
 	check("긁기를 멈추면 가루도 멈춤", not main.ticket.dust.emitting)
-	await click(at(Vector3(-0.75, 0.755, -0.1)))
+	await click(at(Vector3(0.2, 0.755, -0.36)))
 	check("다시 누르면 내려놓음", not main.held)
 	var cash: float = s.cash
 	await drag(find("ticket"), find("seller"))
@@ -174,7 +175,7 @@ func basic() -> void:
 	await click(find("buy_cash"))
 	check("기다리는 복권", s.q.size() == 1)
 	await scratch_all()
-	await click(at(Vector3(-0.75, 0.755, -0.1)))
+	await click(at(Vector3(0.2, 0.755, -0.36)))
 	await click(find("ticket"))
 	check("누르면 옆에 쌓임", s.pile.size() == 1 and not s.cur.is_empty(), "%d" % s.pile.size())
 	await drag(find("pile"), find("seller"))
@@ -216,10 +217,23 @@ func basic() -> void:
 	for z in [-0.005, 0.145]:
 		await drag(at(tk + Vector3(-0.38, 0, z)), at(tk + Vector3(0.2, 0, z)), 12)
 	check("스크래퍼로 두 번에 다 긁기", main.game.ticket_done(), str(s.cur.open))
-	await click(at(Vector3(-0.75, 0.755, -0.1)))
+	await click(at(Vector3(0.2, 0.755, -0.36)))
 	await click(find("ticket"))
 	s.pile.clear()
 	s.cash = 500.0
+	await wait(5)
+	for i in 12: # 게이지가 차서 저절로 큰 당첨이 나오는 길도 밟아 본다
+		var g = main.Game.new()
+		g.s.on.plinko = true
+		g.s.n.plinko = 99
+		g.s.cash = 1e6
+		g.s.gauge.plinko = 60.0
+		var won := [0.0]
+		g.spilled.connect(func(_m, v, _b): won[0] = v)
+		g.feed("plinko")
+		for k in 200: g.step(0.02)
+		if won[0] != g.price() * D.BINS[0]:
+			check("구슬 게이지가 차면 끝 칸", false, str(won[0]))
 	await click(find("push"))
 	check("잠긴 기계 창", main.ui.open == "unlock")
 	await wait(3)
@@ -234,10 +248,10 @@ func basic() -> void:
 	var floor0: float = s.floor
 	cash = s.cash
 	var lost: Array = main.money.bodies.filter(func(b): return main.pick(at(b.position)) in ["stock", "seller", "table"])
-	check("모니터와 판매기 뒤에 돈이 거의 안 남음", lost.size() <= main.money.bodies.size() * 0.12, "%d개" % lost.size())
+	check("모니터와 판매기 뒤에 돈이 거의 안 남음", lost.size() <= main.money.bodies.size() * 0.12, "%d개 %s" % [lost.size(), lost.map(func(b): return [main.pick(at(b.position)), b.position.snappedf(0.1)])])
 	for r in 14:
-		var z: float = [-2.5, -2.15, -1.8, -1.5, -2.35][r % 5]
-		await drag(at(Vector3(-3.2, 0.03, z)), at(Vector3(2.7, 0.03, z)), 70)
+		var z: float = [-2.45, -2.15, -1.8, -1.5, -2.35][r % 5]
+		await drag(at(Vector3(1.55, 0.03, z)), at(Vector3(-2.8, 0.03, z)), 70)
 	await wait(60)
 	check("쓸어서 구석에 모으기", s.floor < floor0 * 0.35 and s.cash > cash, "바닥 %d원에서 %d원으로, 내 돈 +%d원" % [floor0, s.floor, s.cash - cash])
 	s.cash = 200000.0
@@ -292,6 +306,7 @@ func basic() -> void:
 	check("저장본 불러오기", main.game.restore(snap) and s.on.size() == 6 and s.deco.size() == 1)
 	main._begin()
 	s.cash = D.GOAL + 5
+	await key(KEY_RIGHT)
 	await click(find("door"))
 	await press_button(D.won(D.GOAL))
 	check("탈출", s.won and s.cash == 5)

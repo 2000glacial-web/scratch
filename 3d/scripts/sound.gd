@@ -33,6 +33,13 @@ var _scratch := AudioStreamPlayer.new()
 func _ready() -> void:
 	for k in NOTES:
 		_streams[k] = _wav(_render(NOTES[k]))
+	var r := RandomNumberGenerator.new()
+	r.seed = 4
+	for k in 3: # 돈이 쏟아지는 소리: 많이 딸수록 길고 촘촘하다
+		var list := []
+		for i in [7, 18, 40][k]:
+			list.append([r.randf_range(2100, 4300), r.randf() * [0.3, 0.7, 1.4][k], r.randf_range(0.05, 0.12), r.randf_range(0.012, 0.03), "triangle", 0])
+		_streams["pour%d" % k] = _wav(_render(list))
 	for i in 20:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -46,13 +53,14 @@ func _ready() -> void:
 	_scratch.play()
 
 
-func play(k: String) -> void:
+func play(k: String, db := 0.0) -> void:
 	if not on:
 		return
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
 	var j: float = JITTER.get(k, 0.04)
 	p.stream = _streams[k]
+	p.volume_db = db
 	p.pitch_scale = 1.0 + randf_range(-j, j)
 	p.play()
 

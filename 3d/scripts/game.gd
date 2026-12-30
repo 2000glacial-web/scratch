@@ -552,7 +552,7 @@ func feed(m: String, auto := false) -> bool:
 				k += path[i]
 			var force := _full("plinko") or _owed("plinko", D.BINS[k])
 			if force:
-				path = [1, 1, 1, 1, 1, 1, 1, 1] if randf() < 0.5 else [0, 0, 0, 0, 0, 0, 0, 0]
+				path.fill(randi() % 2) # 양 끝 칸으로
 				k = 0
 			elif D.BINS[k] < 1.0:
 				s.gauge.plinko += 1.0
@@ -705,11 +705,11 @@ func _step_balls(dt: float) -> void:
 	for i in range(balls.size() - 1, -1, -1):
 		var b := balls[i]
 		b.t += dt
-		var r := int(b.t / 0.2)
+		var r := int(b.t / D.HOP)
 		if r > b.row and r <= D.ROWS:
 			b.row = r
 			sfx.emit("peg")
-		if b.t < 0.2 * (D.ROWS + 1):
+		if b.t < D.HOP * (D.ROWS + 1):
 			continue
 		balls.remove_at(i)
 		var k := 0
@@ -717,9 +717,9 @@ func _step_balls(dt: float) -> void:
 			k += d
 		var m := D.BINS[k]
 		lit = {k = k, t = 0.6}
-		if m >= 13:
+		if m >= D.BINS[0]:
 			boomed.emit(0.6, 0.2)
-		sfx.emit("jack" if m >= 13 else "hit" if m >= 1.3 else "blank")
+		sfx.emit("jack" if m >= D.BINS[0] else "hit" if m >= 1.3 else "blank")
 		pay("plinko", b.p * m * b.b)
 
 

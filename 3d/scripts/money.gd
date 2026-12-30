@@ -4,8 +4,8 @@ extends Node3D
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const MAX := 170 ## 바닥에 굴러다니는 돈의 최대 개수
-const PILE := Vector3(2.95, 0.0, -2.1) ## 돈더미가 있는 구석
-const ZONE_X := 2.2 ## 이 선을 넘으면 모은 돈
+const PILE := Vector3(-2.95, 0.0, -1.55) ## 돈더미가 있는 구석
+const ZONE_X := -2.35 ## 이 선을 왼쪽으로 넘으면 모은 돈
 
 signal got(v: float)
 signal clinked(k: float)
@@ -83,8 +83,8 @@ func _ready() -> void:
 	_plan_heap()
 	# 돈더미 자리: 바닥에 칠한 노란 줄과 나무 턱
 	var tape := K.flat(Color(0.75, 0.55, 0.08), 0.0, 0.9)
-	K.box(self, Vector3(0.05, 0.004, 1.25), tape, Vector3(ZONE_X, 0.003, -1.92))
-	K.spot(self, "heap", Vector3(1.2, 0.5, 1.2), Vector3(ZONE_X + 0.65, 0.2, -1.95))
+	K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(ZONE_X, 0.003, -1.8))
+	K.spot(self, "heap", Vector3(1.2, 0.5, 1.0), Vector3(ZONE_X - 0.65, 0.2, -1.6))
 	K.spot(self, "floor", Vector3(9, 0.02, 1.7), Vector3(0, -0.01, -1.95))
 	# 빗자루
 	broom = Node3D.new()
@@ -155,17 +155,18 @@ static func split(v: float, want := 34) -> Array[int]:
 	return c
 
 
-func spill(from: Vector3, v: float, big := false) -> void:
+## ratio는 판돈의 몇 배인지. 많이 딸수록 더 많은 조각이 쏟아진다
+func spill(from: Vector3, v: float, ratio := 3.0, dir := Vector3(0, 0, 1)) -> void:
 	var room := MAX - bodies.size()
 	if room < 12: # 바닥이 가득 차면 있던 돈의 값을 올린다
 		var b: RigidBody3D = bodies.pick_random()
 		b.set_meta("v", b.get_meta("v") + v)
 		return
-	var c := split(v, mini(room - 4, 46 if big else 30 if bodies.size() < 80 else 12))
+	var c := split(v, mini(room - 4, clampi(int((8.0 + 9.0 * log(1.0 + ratio) / log(2.0)) * (1.0 if bodies.size() < 80 else 0.45)), 6, 64)))
 	var i := 0
 	for k in range(6, -1, -1):
 		for j in c[k]:
-			_drop(k, from + Vector3(randf_range(-0.22, 0.22), randf() * 0.1, 0.05), i * 0.022)
+			_drop(k, from + Vector3(randf_range(-0.22, 0.22), randf() * 0.1, 0.05), i * 0.022, dir)
 			i += 1
 
 
@@ -192,7 +193,7 @@ func _body(k: int) -> RigidBody3D:
 	return b
 
 
-func _drop(k: int, at: Vector3, wait: float) -> void:
+func _drop(k: int, at: Vector3, wait: float, dir: Vector3) -> void:
 	var b := _body(k)
 	b.position = at
 	b.set_meta("v", float(D.MONEY[k]))
@@ -208,7 +209,7 @@ func _drop(k: int, at: Vector3, wait: float) -> void:
 				o.process_mode = Node.PROCESS_MODE_INHERIT
 				o.visible = true)
 	add_child(b)
-	b.linear_velocity = Vector3(randf_range(-0.7, 0.7), randf_range(0.6, 1.9), randf_range(0.7, 2.0))
+	b.linear_velocity = dir * randf_range(0.6, 1.9) + Vector3(randf_range(-0.6, 0.6), randf_range(0.6, 1.9), 0)
 	b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-6, 6), randf_range(-12, 12))
 
 
@@ -262,8 +263,8 @@ func _step_gifts(dt: float) -> void:
 		b.freeze = true
 		b.collision_layer = 0
 		b.collision_mask = 0
-		var u: float = minf(1.0, (g[1] - 1.5) * 2.2)
-		b.position = g[2].lerp(PILE + Vector3(0, 0.2, 0.1), u) + Vector3(0, sin(u * PI) * 0.9, 0)
+		var u: float = minf(1.0, (g[1] - 1.5) * 1.5)
+		b.position = g[2].lerp(PILE + Vector3(0, 0.2, 0.1), u) + Vector3(0, sin(u * PI) * 0.35, 0)
 		if u >= 1.0:
 			b.queue_free()
 			gifts.remove_at(i)
@@ -284,15 +285,18 @@ func _physics_process(dt: float) -> void:
 		var b := bodies[i]
 		if not b.visible:
 			continue
-		# 모니터와 판매기 뒤는 안 보이니, 들어간 돈은 기계 앞의 보이는 바닥으로 굴러 나온다
+		# 모니터와 판매기 뒤는 안 보이니, 들어간 돈은 보이는 바닥으로 굴러 나온다
 		var x := b.position.x
-		if b.position.y < 0.3 and ((x > -1.9 and x < -0.5 and b.position.z > -2.3) or (x > 0.7 and b.position.z > -2.05)):
+		if b.position.y < 0.3 and x > 1.75:
 			b.sleeping = false
-			b.linear_velocity.z = minf(b.linear_velocity.z, -0.9)
+			b.linear_velocity.x = minf(b.linear_velocity.x, -0.9)
+		elif b.position.y < 0.3 and x > -2.3 and x < -1.05 and b.position.z > -1.9:
+			b.sleeping = false
+			b.linear_velocity.z = minf(b.linear_velocity.z, -0.7)
 		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > 0.0 or b.position.z < -4.0:
 			b.position = Vector3(randf_range(-1, 1), 0.3, -1.9) # 방 밖으로 샌 돈은 되돌린다
 			b.linear_velocity = Vector3.ZERO
-		if b.position.x > ZONE_X and b.position.y < 0.6:
+		if b.position.x < ZONE_X and b.position.y < 0.6:
 			_take(b)
 		elif clink_t <= 0 and b.linear_velocity.length() > 0.8 and b.position.y < 0.06:
 			clink_t = 0.05

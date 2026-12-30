@@ -18,7 +18,7 @@ var sub := Label.new()
 var toast := Label.new()
 var toast_t := 0.0
 var tip := Label.new()
-var pops := []
+var goal := Label.new() ## 정면 위쪽의 작은 목표 금액
 var shade := ColorRect.new()
 var panel := PanelContainer.new()
 var body := VBoxContainer.new()
@@ -26,7 +26,7 @@ var open := "" ## 지금 열린 창
 var open_arg := ""
 var mid := CenterContainer.new()
 var live: Array[Callable] = [] ## 창이 열려 있는 동안 계속 고쳐 쓰는 글씨
-var bar := HBoxContainer.new()
+var bar := VBoxContainer.new()
 var turns: Array[Button] = []
 
 ## 창에 보여 주는 명령어: [번호, 이름, 켜고 끌 수 있는지, 하는 일]
@@ -36,7 +36,7 @@ const CMD := [
 	["L3", "따뜻한 빛, 차가운 그림자", true, "빛은 노랗게, 그늘은 푸르게"],
 	["L4", "부드러운 그림자", true, "멀어질수록 흐려지는 그림자"],
 	["L5", "먼지 안개", true, "전등 아래 빛줄기가 보이게"],
-	["L6", "빛 번짐", true, "간판과 전구만 은은하게 번지기"],
+	["L6", "빛 번짐", true, "전광판과 전구만 은은하게 번지기"],
 	["L7", "튕긴 빛", true, "테이블과 바닥에서 되비친 약한 빛"],
 	["L8", "필름 밝기", true, "밝은 곳이 하얗게 날아가지 않게"],
 	["G1", "그림 방향", false, "낡은 복권방, 정해 둔 색만 쓰기"],
@@ -84,7 +84,11 @@ func _ready() -> void:
 	top.mouse_filter = MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 0)
 	var back := PanelContainer.new()
-	back.position = Vector2(14, 12)
+	back.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT) # 기계를 가리지 않는 왼쪽 아래
+	back.grow_vertical = GROW_DIRECTION_BEGIN
+	back.offset_left = 14
+	back.offset_bottom = -12
+	back.offset_top = -12
 	back.mouse_filter = MOUSE_FILTER_IGNORE
 	back.add_theme_stylebox_override("panel", box(Color(0.05, 0.035, 0.03, 0.82), Color("7a5a38"), 2, 10))
 	add_child(back)
@@ -100,14 +104,17 @@ func _ready() -> void:
 	sub.add_theme_font_size_override("font_size", 17)
 	sub.add_theme_constant_override("outline_size", 8)
 
-	bar.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+	bar.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT) # 기계와 전광판을 가리지 않는 오른쪽 아래
 	bar.grow_horizontal = GROW_DIRECTION_BEGIN
-	bar.offset_right = -18
-	bar.offset_top = 16
+	bar.grow_vertical = GROW_DIRECTION_BEGIN
+	bar.offset_right = -12
+	bar.offset_bottom = -12
+	bar.add_theme_constant_override("separation", 5)
 	add_child(bar)
 	for b in [["판돈", "tier"], ["돈 나누기", "ratio"], ["장신구", "shelf"], ["명령어", "cmd"], ["메뉴", "menu"]]:
 		var q := button(b[0], func(): show_panel(b[1]) if open != b[1] else close())
 		q.name = b[1]
+		q.add_theme_font_size_override("font_size", 17)
 		bar.add_child(q)
 
 	for v in [-1, 1]: # 화면 양 끝의 고개 돌리기 단추
@@ -118,6 +125,16 @@ func _ready() -> void:
 		q.offset_right = 12 if v < 0 else -12
 		add_child(q)
 		turns.append(q)
+
+	goal.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	goal.grow_horizontal = GROW_DIRECTION_BOTH
+	goal.offset_top = 6
+	goal.add_theme_font_size_override("font_size", 16)
+	goal.add_theme_color_override("font_color", Color("8fe0a4"))
+	goal.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.03))
+	goal.add_theme_constant_override("outline_size", 8)
+	goal.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(goal)
 
 	for l in [toast, tip]:
 		l.add_theme_font_size_override("font_size", 22 if l == toast else 18)
@@ -166,23 +183,6 @@ func say(t: String, sec := 3.5) -> void:
 	toast_t = sec
 
 
-func pop(text: String, where: String, good: bool) -> void:
-	var l := label(text, 28, Color("ffe07a") if good else Color("ff8a70"))
-	l.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
-	l.add_theme_constant_override("outline_size", 10)
-	l.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(l)
-	move_child(l, 0)
-	var same := 0
-	for p in pops:
-		if p[1] == where and p[2] < 0.9:
-			same += 1
-	pops.append([l, where, 0.0, same * 30.0])
-	if pops.size() > 14:
-		pops[0][0].queue_free()
-		pops.pop_front()
-
-
 func _process(dt: float) -> void:
 	var s: Dictionary = game.s
 	cash.text = D.won(main.shown_cash)
@@ -195,25 +195,13 @@ func _process(dt: float) -> void:
 	turns[1].visible = main.view < 1 and not s.won
 	turns[1].text = "상점 ▶" if main.view == 0 else "정면 ▶"
 	bar.get_node("shelf").visible = s.on.has("gacha")
+	goal.visible = main.view == 0 and not s.won
+	goal.text = "돈을 다 모았어요! 오른쪽 탈출문으로 ▶" if s.cash >= D.GOAL else "탈출까지 " + D.won(ceilf(D.GOAL - s.cash))
 	toast_t -= dt
 	toast.visible = toast_t > 0
 	if toast.visible:
 		toast.reset_size()
-		toast.position = Vector2((size.x - toast.size.x) / 2, 14)
-	for i in range(pops.size() - 1, -1, -1):
-		var p: Array = pops[i]
-		p[2] += dt
-		if p[2] > 1.6:
-			p[0].queue_free()
-			pops.remove_at(i)
-			continue
-		var spot: Vector3 = main.anchor(p[1])
-		p[0].visible = main.cam.is_position_in_frustum(spot)
-		if not p[0].visible: # 보고 있지 않은 쪽의 일은 띄우지 않는다
-			continue
-		var at: Vector2 = main.cam.unproject_position(spot)
-		p[0].position = at - Vector2(p[0].size.x / 2, 40 + p[3] + 46 * (1.0 - pow(1.0 - minf(1.0, p[2]), 3)))
-		p[0].modulate.a = clampf((1.6 - p[2]) * 3, 0, 1)
+		toast.position = Vector2((size.x - toast.size.x) / 2, 34)
 	var h: String = main.hint() if open == "" else ""
 	tip.visible = h != ""
 	if h != "":
@@ -337,7 +325,7 @@ func _p_ratio() -> void:
 
 const ODDS := {
 	push = "동전이 앞으로 떨어지면 내 돈, 양옆 구멍에 빠지면 기계 몫이에요. 떨어지는 동전이 없으면 게이지가 차요.",
-	plinko = "못 8줄에서 반반씩 튕겨요. 가운데는 256번에 70번, 양끝 13배는 256번에 2번 나와요.",
+	plinko = "못 6줄에서 반반씩 튕겨요. 가운데는 64번에 20번, 양끝 8배는 64번에 2번 나와요.",
 	wheel = "0부터 36까지 37칸이에요. 빨강과 검정은 18칸, 열두 숫자는 12칸, 숫자 하나는 1칸이에요.",
 	slot = "릴마다 128칸이고 네 번에 한 번쯤 당첨돼요. 잭팟 2,000배는 26만 번에 한 번이에요.",
 }

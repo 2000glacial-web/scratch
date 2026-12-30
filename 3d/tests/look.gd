@@ -92,6 +92,15 @@ func run() -> void:
 				main.game.pay("plinko", 340)
 				main.game.crane.x = 0.25
 				await wait(40)
+			"big": # 슬롯이 크게 터진 순간
+				rich()
+				main.game.buy("cash")
+				main.game.pay("slot", 15000)
+				await wait(45)
+			"idle":
+				rich()
+				main.game.buy("cash")
+				await wait(20)
 			"left", "right", "right0", "sell":
 				if w != "right0": rich()
 				main.game.s.on.erase("x")

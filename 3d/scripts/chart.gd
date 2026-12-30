@@ -3,6 +3,8 @@ extends Control
 
 const D := preload("res://scripts/data.gd")
 var game: RefCounted
+static var note := "" ## 방금 판 결과. 잠깐 화면에 뜬다
+static var note_end := 0
 var font: Font = preload("res://fonts/Galmuri11.ttf")
 
 
@@ -36,5 +38,7 @@ func _draw() -> void:
 		var a: float = y.call(clampf(s.inv / s.sh, lo, hi))
 		draw_dashed_line(Vector2(0, a), Vector2(size.x, a), Color("ffd23f"), maxf(1.0, size.y / 160.0), size.x / 40)
 	draw_polyline(pts, Color("8fd66a") if up else Color("ff7a5c"), maxf(2.0, size.y / 90.0))
+	if Time.get_ticks_msec() < note_end:
+		draw_string(font, Vector2(0, size.y * 0.93), note, HORIZONTAL_ALIGNMENT_CENTER, size.x, int(f * 1.3), Color("ffd23f") if note[0] == "+" else Color("ff7a5c"))
 	draw_string(font, Vector2(f * 0.4, f * 1.3), "방구석전자", HORIZONTAL_ALIGNMENT_LEFT, -1, f, Color("62c4ea"))
 	draw_string(font, Vector2(0, f * 1.3), "%d%s" % [s.px[-1], " ▲".repeat(s.up)], HORIZONTAL_ALIGNMENT_RIGHT, size.x - f * 0.4, f, Color("fff1d0"))

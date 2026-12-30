@@ -8,15 +8,15 @@ var items := Node3D.new()
 
 
 func _ready() -> void:
-	position = Vector3(-1.86, 0.5, -0.75)
+	position = Vector3(-2.1, 0.32, -0.6)
 	scale = Vector3.ONE * 0.54
 	rotation_degrees.y = 35
-	for y in [1.32, 1.72]:
-		K.box(self, Vector3(0.86, 0.03, 0.2), K.tex("wood", 1.4), Vector3(0, y, 0))
-		for x in [-0.4, 0.4]:
+	for y in [1.32, 1.72, 2.12]:
+		K.box(self, Vector3(0.58, 0.03, 0.2), K.tex("wood", 1.4), Vector3(0, y, 0))
+		for x in [-0.26, 0.26]:
 			K.box(self, Vector3(0.025, 0.1, 0.16), K.tex("rust", 2.0, 0.5), Vector3(x, y - 0.06, 0))
-	for x in [-0.42, 0.42]:
-		K.box(self, Vector3(0.03, 1.4, 0.03), K.tex("rust", 2.0, 0.5), Vector3(x, 2.05, -0.1))
+	for x in [-0.28, 0.28]:
+		K.box(self, Vector3(0.03, 3.3, 0.03), K.tex("rust", 2.0, 0.5), Vector3(x, 2.9, -0.1))
 	add_child(items)
 
 
@@ -25,7 +25,7 @@ func refresh() -> void:
 		c.queue_free()
 	for i in game.s.deco.size():
 		var n := Node3D.new()
-		n.position = Vector3((i % 3 - 1) * 0.28, 1.735 if i < 3 else 1.335, 0.02)
+		n.position = Vector3((i % 2 - 0.5) * 0.28, 2.135 - (i / 2) * 0.4, 0.02)
 		n.scale = Vector3.ONE * 1.25
 		n.rotation_degrees.y = -20
 		items.add_child(n)
