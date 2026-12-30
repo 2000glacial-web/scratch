@@ -9,12 +9,18 @@ const PRICE: Array[int] = [10, 25, 60, 150, 400, 1000, 2500, 6000] ## 판돈 단
 ## 강화. cost는 단계별 가격
 const UP := [
 	{id = "brush", n = "긁개", d = "더 넓게 긁어요", cost = [120, 9000]},
-	{id = "tier", n = "판돈 올리기", d = "복권과 기계의 판돈이 커져요", cost = [500, 3500, 15000, 60000, 200000, 600000, 1500000]},
+	{id = "tier", n = "판돈 올리기", d = "복권과 기계의 판돈이 커져요", cost = [450, 3300, 14000, 55000, 200000, 600000, 1500000]},
 	{id = "band", n = "고무줄", d = "쌓아 둔 복권을 한 묶음으로 팔아요", cost = [250]},
 	{id = "kind", n = "새 복권", d = "살 수 있는 복권 종류가 늘어요", cost = [250, 5000]},
 	{id = "rat", n = "생쥐", d = "긁은 복권을 물어 가서 팔아요", cost = [700, 6000, 50000]},
 	{id = "crane", n = "꼬마 크레인", d = "바닥에 떨어진 돈을 쓸어 와요", cost = [1800, 12000, 90000]},
-	{id = "feed", n = "동전 투입기", d = "기계에 저절로 돈을 넣어요", cost = [5000, 30000, 150000, 600000]},
+	{id = "feed", n = "동전 투입기", d = "기계에 저절로 돈을 넣어요", cost = [4500, 28000, 150000, 600000]},
+	{id = "pins", n = "구슬 판", d = "", cost = [2500, 7000, 18000, 30000]},
+	{id = "s_swap", n = "그림 바꾸기", d = "", cost = [400, 1500, 6000, 25000, 90000]},
+	{id = "s_devil", n = "도깨비 게이지", d = "", cost = [700, 7000, 45000]},
+	{id = "s_wild", n = "만능 그림", d = "", cost = [1000, 9000, 60000]},
+	{id = "s_hold", n = "릴 붙잡기", d = "", cost = [1500, 13000, 75000]},
+	{id = "s_combo", n = "겹줄 보너스", d = "", cost = [2500, 32000]},
 	{id = "bot", n = "자동 매매기", d = "주식을 알아서 사고팔아요", cost = [60000]},
 ]
 const BRUSH_NAME: Array[String] = ["동전", "껌 스크래퍼", "대왕 스크래퍼"]
@@ -28,8 +34,8 @@ const FEED_TIME: Array[float] = [0.0, 1.6, 1.0, 0.6, 0.38] ## 투입기가 한 �
 const M := {
 	push = {n = "동전 밀기", c = 100, up = 80},
 	slot = {n = "슬롯머신", c = 400, up = 250},
-	plinko = {n = "구슬 배수", c = 2500, up = 1200},
-	wheel = {n = "룰렛", c = 8000, up = 3500},
+	plinko = {n = "구슬 배수", c = 2000, up = 1200},
+	wheel = {n = "룰렛", c = 7500, up = 3500},
 	gacha = {n = "뽑기", c = 1000, up = 0},
 	stock = {n = "주식", c = 4000, up = 0},
 }
@@ -47,21 +53,31 @@ static func level_mult(lv: int) -> float:
 	return pow(STEP_UP, lv - big) * pow(STEP_BIG, big)
 
 
+## 칸에 적을 짧은 배수: 0.45, 1.5, 13
+static func short(v: float) -> String:
+	return str(int(roundf(v))) if v >= 10 else ("%.1f" % v if v >= 1 else "%.2f" % v).trim_suffix("0").trim_suffix(".")
+
+
 ## 처음 10번은 합쳐서 꼭 이득이 되게 한다 (넣은 돈의 몇 배 이상)
 const FIRST := 10
 const FIRST_SUM := 14.0
 ## 꽝 게이지: 꽝마다 조금씩 차고, 가득 차면 다음 판은 큰 당첨
-const GAUGE := {push = 30.0, plinko = 60.0, wheel = 40.0, slot = 40.0}
+const GAUGE := {push = 30.0, plinko = 60.0, wheel = 40.0, slot = 60.0}
 
-## 구슬 배수판: 못 8줄, 칸 9개. 확률은 진짜 못판처럼 반반씩 떨어지는 이항분포
-## 위험도 세 가지는 평균(약 99%)이 같고 들쭉날쭉한 정도만 다르다. g는 1배 미만일 때 차는 게이지
-const ROWS := 8
-const RISK := [
-	{n = "낮음", b = [5.6, 2.1, 1.1, 1.0, 0.5, 1.0, 1.1, 2.1, 5.6], g = 5.5},
-	{n = "보통", b = [13.0, 3.0, 1.3, 0.7, 0.4, 0.7, 1.3, 3.0, 13.0], g = 0.91},
-	{n = "높음", b = [29.0, 4.0, 1.5, 0.3, 0.2, 0.3, 1.5, 4.0, 29.0], g = 0.41},
+## 구슬 배수판: 상점에서 칸을 3, 5, 7, 9개로 늘린다. 못은 칸보다 한 줄 적고, 확률은 진짜 못판처럼 반반씩 떨어지는 이항분포
+## 새 칸은 양 끝에 붙고 가장 크다. 평균은 단계마다 커진다. g는 1배 미만일 때 차는 게이지
+const PIN := [
+	{b = [1.5, 0.7, 1.5], g = 3.0},
+	{b = [3.0, 1.1, 0.5, 1.1, 3.0], g = 2.5},
+	{b = [7.0, 1.6, 0.9, 0.5, 0.9, 1.6, 7.0], g = 1.18},
 ]
-const HOP := 0.23 ## 구슬이 못 한 줄을 지나는 시간
+## 9칸: 위험도 세 가지는 평균이 같고 들쭉날쭉한 정도만 다르다. 위험도 조절기를 사기 전에는 보통이다
+const RISK := [
+	{n = "낮음", b = [5.6, 2.6, 1.4, 1.0, 0.6, 1.0, 1.4, 2.6, 5.6], g = 5.5},
+	{n = "보통", b = [13.0, 3.5, 1.5, 0.8, 0.45, 0.8, 1.5, 3.5, 13.0], g = 0.91},
+	{n = "높음", b = [29.0, 5.0, 1.7, 0.35, 0.2, 0.35, 1.7, 5.0, 29.0], g = 0.41},
+]
+const HOP := {2: 0.42, 4: 0.32, 6: 0.26, 8: 0.23} ## 구슬이 못 한 줄을 지나는 시간 (못 줄 수마다)
 
 ## 유럽식 룰렛: 0부터 36까지 37칸
 const RING: Array[int] = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26]
@@ -88,20 +104,48 @@ static func bet_name(w: Array) -> String:
 	return ", ".join(a.map(func(n): return str(n)))
 
 
-## 슬롯머신: 릴 하나에 128칸. 실제 3릴 기계의 배당표 'Bluejay Bonanza' 97% 표를 따랐다
-enum {JP, R7, B3, B2, B1, CH, BL}
-const REEL: Array[int] = [2, 9, 10, 14, 20, 9, 64] ## 칸 수: 잭팟, 7, 3바, 2바, 1바, 체리, 빈칸
-const SLOT3: Array[float] = [2000.0, 150.0, 80.0, 40.0, 30.0, 20.0] ## 세 개가 같을 때
-## 눈에 보이는 릴: 22칸, 그림 11개와 빈칸 11개가 번갈아 있다. 세 릴이 같다
-const STRIP: Array[int] = [JP, BL, B1, BL, R7, BL, B2, BL, CH, BL, B1, BL, B3, BL, B2, BL, B1, BL, R7, BL, B3, BL]
-const SLOT_BAR := 12.0 ## 바 종류가 섞였을 때
-const SLOT_CH2 := 7.0
-const SLOT_CH1 := 1.0
-const SLOT_NAME: Array[String] = ["잭팟", "7", "3바", "2바", "1바", "체리", ""]
+## 슬롯머신: 그림이 가로 3칸, 세로 3줄로 보이고 가로 3줄과 대각선 2줄이 모두 당첨 줄이다
+enum {STAR, SEVEN, PIG, CLOVER, BELL, CHERRY, WILD}
+const REEL_LEN := 36 ## 릴 하나의 칸 수
+const REEL: Array[int] = [2, 3, 4, 7, 8, 12, 0] ## 처음에 그림마다 몇 칸인지
+const SLOT_PAY: Array[float] = [150.0, 50.0, 20.0, 5.0, 2.0, 1.0, 150.0] ## 한 줄에 셋이 같을 때
+const SLOT_NAME: Array[String] = ["별", "7", "돼지", "클로버", "종", "체리", "만능"]
+const LINES := [[0, 0, 0], [1, 1, 1], [2, 2, 2], [0, 1, 2], [2, 1, 0]] ## 줄마다 릴 세 개의 높이 (0이 위)
+const SWAP: Array[int] = [CLOVER, PIG, CLOVER, SEVEN, PIG] ## 그림 바꾸기: 체리 한 칸이 이 그림으로
+const WILD_AT: Array[int] = [1, 0, 2] ## 만능 그림을 넣는 릴의 차례
+const HOLD: Array[int] = [0, 20, 12, 7] ## 릴 붙잡기를 다시 쓸 때까지의 판 수
+const COMBO: Array[int] = [1, 2, 3] ## 겹줄 보너스: 맞은 줄 수만큼 곱하되 여기까지
+const DEVIL: Array[int] = [0, 3, 5, 8] ## 도깨비 게이지: 가득 찬 뒤 당첨금이 2배인 판 수
 
-const PUSH_BACK := 38.0 ## 동전 밀기: 위층 동전을 막는 뒤쪽 벽
-const PUSH_FRONT := 105.0 ## 동전 밀기: 동전이 떨어지는 앞 끝
-const GUTTER := 26.0 ## 양옆 구멍 너비. 이 안에서 떨어진 동전은 기계가 가져간다
+static var _strips := {}
+
+
+## 릴 세 개의 그림 차례. 그림을 고르게 흩어 놓고, 가운데 릴은 거꾸로 감는다
+static func strips(swap: int, wild: int) -> Array:
+	var key := swap * 10 + wild
+	if not _strips.has(key):
+		var out := []
+		for r in 3:
+			var c := REEL.duplicate()
+			for i in swap:
+				c[CHERRY] -= 1
+				c[SWAP[i]] += 1
+			if WILD_AT.find(r) < wild:
+				c[CHERRY] -= 1
+				c[WILD] += 1
+			var at := []
+			for q in c.size():
+				for k in c[q]:
+					at.append([fposmod((k + 0.5) / c[q] + q * 0.137, 1.0), q])
+			at.sort()
+			var st := at.map(func(a): return a[1])
+			if r == 1:
+				st.reverse()
+			out.append(st)
+		_strips[key] = out
+	return _strips[key]
+
+
 
 ## 복권 상금: [판돈의 몇 배, 확률]. 나머지는 꽝
 const PRIZE := [[1, 0.24], [2, 0.14], [5, 0.045], [20, 0.011], [100, 0.0016], [1000, 0.0001]]

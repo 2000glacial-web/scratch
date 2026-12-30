@@ -3,6 +3,7 @@ extends Node3D
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
+const Pusher := preload("res://scripts/pusher.gd")
 const W := 1.6
 const WIN := 1.52 ## 유리창 높이
 const MID := 1.34 ## 유리창 가운데 높이
@@ -27,19 +28,20 @@ var sold_t := 0.0
 var lights := {}
 var info := {}
 var lock := {}
-var coins: MultiMesh
-var golds: MultiMesh
-var shelf: Node3D
-var spout: Node3D
-var spout_x := 0.0 ## 동전을 넣을 자리 (-0.68~0.68)
-var tags: Array[Label3D] = []
-var shown_risk := -1
-var pays: Array[StandardMaterial3D] = []
-var candle: Array[StandardMaterial3D] = []
+var pusher := Pusher.new() ## 동전 밀기의 속. 따로 찍어서 유리창에 비춘다
+var pane := SubViewport.new()
+var pane_mat := StandardMaterial3D.new()
+var press: MeshInstance3D ## 빨간 단추
+var boards: Array[Dictionary] = [] ## 구슬 판 네 가지 (3, 5, 7, 9칸): {n, bins, tags}
+var shown_bins := []
+var eyes: StandardMaterial3D ## 도깨비의 눈: 꽝 게이지가 찰수록 붉어진다
+var candle: OmniLight3D
+var flame: MeshInstance3D
+var lines: Array[MeshInstance3D] = []
+var holds: Array[StandardMaterial3D] = []
+var shown_strips := []
 var count := {} ## 전광판에서 올라가는 숫자: [얼마까지, 지난 시간]
-var deck := Node3D.new() ## 동전 밀기의 기울어진 판
 var balls: Array[MeshInstance3D] = []
-var bins: Array[MeshInstance3D] = []
 var disc: Node3D
 var pip: MeshInstance3D
 var reels: Array[ShaderMaterial] = []
@@ -56,6 +58,7 @@ var buys := {}
 var tubes: Array[Node3D] = []
 var flash := {}
 var t := 0.0
+var seen := true ## 정면을 보고 있는지
 
 
 func _ready() -> void:
@@ -148,92 +151,95 @@ func _cab(m: String, paint: String) -> Node3D:
 	return n
 
 
-func _multi(p: Node3D, r: float, h: float, c: Color, count: int) -> MultiMesh:
-	var cm := CylinderMesh.new()
-	cm.top_radius = r
-	cm.bottom_radius = r
-	cm.height = h
-	cm.radial_segments = 10
-	cm.rings = 1
-	cm.material = K.flat(c, 0.35, 0.35)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = cm
-	mm.instance_count = count
-	mm.visible_instance_count = 0
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	p.add_child(mi)
-	return mm
-
-
 func _glass(n: Node3D) -> void:
 	K.plane(n, Vector2(W - 0.18, WIN - 0.04), K.glass(Color(0.6, 0.8, 0.8, 0.06)), Vector3(0, MID, 0.34))
 
 
-const DECK := Vector2(0.0085, 0.0162) ## 동전 자리 한 칸의 가로와 깊이
-const STEP := 0.085 ## 위층 선반의 높이
-
-
-## 동전 자리(가로 0~160, 깊이)를 판 위의 점으로
-static func on_deck(x: float, z: float, y: float) -> Vector3:
-	return Vector3((x - 80.0) * DECK.x, y, (z - D.PUSH_FRONT) * DECK.y + 0.55)
-
-
+## 동전 밀기: 속은 깊어서 몸통에 다 안 들어간다. 따로 찍은 모습을 유리창에 비춘다
 func _push() -> void:
 	var n := _cab("push", "blue")
-	n.add_child(deck) # 두 층이 다 보이게 앞으로 기울인 판
-	deck.position = Vector3(0, 1.2, 0.0)
-	deck.rotation_degrees.x = 57
-	var steel := K.tex("gray", 1.5, 0.7, 0.45)
-	K.box(deck, Vector3(W - 0.2, 0.04, 1.14), steel, Vector3(0, -0.02, 0.0)) # 아래층: 움직이지 않는다
-	shelf = Node3D.new() # 위층: 앞뒤로 움직인다
-	deck.add_child(shelf)
-	K.box(shelf, Vector3(W - 0.24, STEP - 0.01, 0.76), steel, Vector3(0, STEP / 2 - 0.005, -0.38))
-	K.box(shelf, Vector3(W - 0.24, STEP - 0.01, 0.02), K.tex("red", 1.2, 0.6, 0.45), Vector3(0, STEP / 2 - 0.005, 0.005))
-	var back := on_deck(80, D.PUSH_BACK, 0).z # 위층 동전을 막는 뒤쪽 벽
-	K.box(deck, Vector3(W - 0.2, 0.2, 0.05), K.tex("red", 1.2, 0.6, 0.45), Vector3(0, STEP + 0.11, back - 0.03))
-	K.box(deck, Vector3(W - 0.26, 0.02, 0.02), K.glow(Color(1.0, 0.8, 0.3), 1.2), Vector3(0, STEP + 0.17, back))
-	for x in [-1, 1]: # 옆 구멍: 여기로 떨어진 동전은 기계 몫
-		K.box(deck, Vector3(D.GUTTER * DECK.x, 0.05, 0.07), K.flat(Color(0.01, 0.01, 0.01)), Vector3(x * (80.0 - D.GUTTER / 2) * DECK.x, 0.0, 0.55))
-	K.box(deck, Vector3((160.0 - D.GUTTER * 2) * DECK.x, 0.03, 0.04), K.glow(Color(1.0, 0.8, 0.3), 1.6), Vector3(0, -0.005, 0.57))
-	spout = Node3D.new() # 동전이 나오는 주둥이. 넣는 자리를 따라 좌우로 움직인다
-	n.add_child(spout)
-	K.box(n, Vector3(W - 0.2, 0.025, 0.025), steel, Vector3(0, 2.03, 0.02))
-	K.box(spout, Vector3(0.13, 0.09, 0.1), K.tex("amber", 2.0, 0.5), Vector3(0, 2.02, 0.04))
-	K.cyl(spout, 0.03, 0.1, steel, Vector3(0, 1.94, 0.05), Vector3.ZERO, 0.05)
-	coins = _multi(deck, 0.043, 0.017, Color(1.0, 0.66, 0.16), 240)
-	golds = _multi(deck, 0.058, 0.034, Color(1.0, 0.95, 0.75), 30)
+	pane.own_world_3d = true
+	pane.size = Vector2i(420, 440)
+	pane.msaa_3d = Viewport.MSAA_2X
+	pane.positional_shadow_atlas_size = 1024
+	add_child(pane)
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.01, 0.012, 0.018)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.55, 0.68, 1.0)
+	e.ambient_light_energy = 0.28
+	e.glow_enabled = true
+	e.glow_intensity = 0.5
+	e.glow_hdr_threshold = 1.1
+	var we := WorldEnvironment.new()
+	we.environment = e
+	pane.add_child(we)
+	pusher.game = game
+	pusher.coin_won.connect(func(k): game.coins_fell(k))
+	pane.add_child(pusher)
+	var c := Camera3D.new()
+	c.keep_aspect = Camera3D.KEEP_WIDTH
+	c.fov = 37.0
+	pane.add_child(c)
+	c.look_at_from_position(Vector3(0, 4.5, 4.1), Vector3(0, 2.3, 0.05))
+	c.make_current()
+	pane_mat.albedo_color = Color.BLACK
+	pane_mat.metallic_specular = 0.0
+	pane_mat.emission_enabled = true
+	pane_mat.emission_texture = pane.get_texture()
+	pane_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	K.plane(n, Vector2(W - 0.18, WIN - 0.04), pane_mat, Vector3(0, MID, 0.31))
+	K.cyl(n, 0.075, 0.03, K.tex("dark", 2.0, 0.5), Vector3(0.5, 0.6, 0.42), Vector3.ZERO, 0.07, 14) # 동전 떨어뜨리는 단추
+	press = K.cyl(n, 0.055, 0.05, K.glow(Color(1.0, 0.12, 0.08), 0.6), Vector3(0.5, 0.63, 0.42), Vector3.ZERO, 0.05, 14)
+	K.spot(n, "press", Vector3(0.2, 0.17, 0.2), Vector3(0.5, 0.63, 0.46))
 	_glass(n)
 
 
-const PITCH := 0.153 ## 못과 칸의 간격
-const DROP := 0.128 ## 못 한 줄의 높이
+const FALL := 1.024 ## 첫 못에서 칸까지의 높이
 
 
+## 구슬 배수: 칸이 늘 때마다 못과 칸이 더 촘촘한 판으로 바꿔 끼운다
 func _plinko() -> void:
 	var n := _cab("plinko", "green")
-	var set_ := Node3D.new()
-	n.add_child(set_)
-	K.box(set_, Vector3(W - 0.18, WIN, 0.03), K.flat(Color(0.05, 0.10, 0.09)), Vector3(0, MID, 0.0))
+	K.box(n, Vector3(W - 0.18, WIN, 0.03), K.flat(Color(0.05, 0.10, 0.09)), Vector3(0, MID, 0.0))
 	var pin := K.flat(Color(0.95, 0.92, 0.82), 0.6, 0.35)
-	for r in D.ROWS:
-		for i in r + 1:
-			K.cyl(set_, 0.017, 0.13, pin, Vector3((i - r / 2.0) * PITCH, 1.9 - r * DROP, 0.07), Vector3(90, 0, 0), -1, 8)
-	var half := D.ROWS / 2.0
-	for i in D.ROWS + 2:
-		K.box(set_, Vector3(0.012, 0.22, 0.14), pin, Vector3((i - half - 0.5) * PITCH, 0.72, 0.07))
-	for x in [-1, 1]: # 구슬이 밖으로 새지 않게 막는 비스듬한 벽
-		K.box(set_, Vector3(0.03, 1.3, 0.13), K.tex("green", 1.5, 0.4), Vector3(x * 0.41, 1.41, 0.07), Vector3(0, 0, x * 30.8))
-	K.bake(set_)
-	for i in D.ROWS + 1:
-		bins.append(K.box(n, Vector3(PITCH - 0.012, 0.14, 0.05), K.glow(Color.WHITE, 0.3), Vector3((i - half) * PITCH, 0.67, 0.08)))
-		tags.append(K.label(n, "", 0.08, Color(0.04, 0.03, 0.03), Vector3((i - half) * PITCH, 0.67, 0.112)))
+	for rows in [2, 4, 6, 8]:
+		var b := Node3D.new()
+		n.add_child(b)
+		var set_ := Node3D.new()
+		b.add_child(set_)
+		var w := pitch(rows)
+		var d: float = FALL / rows
+		var big: float = [0.034, 0.027, 0.021, 0.017][rows / 2 - 1]
+		for r in rows:
+			for i in r + 1:
+				K.cyl(set_, big, 0.13, pin, Vector3((i - r / 2.0) * w, 1.9 - r * d, 0.07), Vector3(90, 0, 0), -1, 10)
+		for i in rows + 2:
+			K.box(set_, Vector3(0.012, 0.22, 0.14), pin, Vector3((i - rows / 2.0 - 0.5) * w, 0.72, 0.07))
+		# 구슬이 밖으로 새지 않게 막는 비스듬한 벽
+		var top := Vector2(0.1, 1.97)
+		var low := Vector2((rows + 1) * w / 2, 0.86)
+		for x in [-1, 1]:
+			var mid := (top + low) / 2
+			K.box(set_, Vector3(0.03, top.distance_to(low), 0.13), K.tex("green", 1.5, 0.4), Vector3(x * mid.x, mid.y, 0.07), Vector3(0, 0, x * rad_to_deg(atan2(low.x - top.x, top.y - low.y))))
+		K.bake(set_)
+		var bins := []
+		var tags := []
+		for i in rows + 1:
+			var at := Vector3((i - rows / 2.0) * w, 0.67, 0.08)
+			bins.append(K.box(b, Vector3(w - 0.012, 0.14, 0.05), K.glow(Color.WHITE, 0.3), at).material_override)
+			tags.append(K.label(b, "", 0.08, Color(0.04, 0.03, 0.03), at + Vector3(0, 0, 0.032)))
+		boards.append({n = b, bins = bins, tags = tags})
 	for i in 6:
 		var b := K.ball(n, 0.048, K.glow(Color(1.0, 0.95, 0.7), 1.8), Vector3.ZERO)
 		b.visible = false
 		balls.append(b)
 	_glass(n)
+
+
+static func pitch(rows: int) -> float:
+	return minf(0.36, 1.377 / (rows + 1))
 
 
 func _wheel() -> void:
@@ -287,39 +293,99 @@ func _wheel() -> void:
 	_glass(n)
 
 
+const ROW := 0.388 ## 릴에서 줄 사이의 높이
+const REEL_Y := 1.225
+const REEL_W := 0.425
+
+
 func _slot() -> void:
 	var n := _cab("slot", "red")
-	K.box(n, Vector3(W - 0.18, WIN, 0.04), K.tex("dark", 1.4, 0.5), Vector3(0, MID, 0.18))
-	K.box(n, Vector3(1.4, 1.16, 0.03), K.flat(Color(0.95, 0.65, 0.2), 0.8, 0.35), Vector3(0, MID, 0.205))
+	var set_ := Node3D.new()
+	n.add_child(set_)
+	var plum := K.tex("dark", 1.2, 0.4, 0.7, Color(1.5, 0.95, 1.25))
+	var iron := K.tex("dark", 2.0, 0.6, 0.5, Color(1.7, 1.6, 1.7))
+	var skin := K.tex("red", 1.3, 0.1, 0.6, Color(0.8, 0.45, 0.5))
+	K.box(set_, Vector3(W - 0.18, WIN, 0.04), plum, Vector3(0, MID, 0.18))
+	K.box(set_, Vector3(1.32, 1.17, 0.03), K.flat(Color(0.03, 0.02, 0.03)), Vector3(0, REEL_Y, 0.2))
+	for y in [-0.6, 0.6]:
+		K.box(set_, Vector3(1.36, 0.035, 0.07), iron, Vector3(0, REEL_Y + y, 0.225))
+	for x in [-1.5, -0.5, 0.5, 1.5]:
+		K.box(set_, Vector3(0.022, 1.17, 0.05), iron, Vector3(x * REEL_W, REEL_Y, 0.225))
+	# 붉은 가죽 띠와 무쇠 조임쇠
+	for q in [[1.965, 0.2, 0.24], [0.535, 0.1, 0.36]]:
+		K.cyl(set_, q[1] / 2, W - 0.12, skin, Vector3(0, q[0], q[2]), Vector3(0, 0, 90), -1, 10)
+		for x in [-0.55, 0.55]:
+			K.cyl(set_, q[1] / 2 + 0.014, 0.07, iron, Vector3(x, q[0], q[2]), Vector3(0, 0, 90), -1, 10)
+	K.box(set_, Vector3(0.26, 0.17, 0.05), iron, Vector3(0, 0.535, 0.4)) # 가운데 자물쇠
+	K.cyl(set_, 0.045, 0.02, K.flat(Color(1.0, 0.68, 0.18), 0.5, 0.35), Vector3(0, 0.535, 0.43), Vector3(90, 0, 0), -1, 14)
+	_goblin(set_, n)
+	K.bake(set_)
 	for i in 3:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/reel.gdshader")
-		m.set_shader_parameter("strip", load("res://art/strip.png"))
-		m.set_shader_parameter("span", 1.25)
+		m.set_shader_parameter("pics", load("res://art/symbols.png"))
 		reels.append(m)
-		K.plane(n, Vector2(0.43, 1.08), m, Vector3((i - 1) * 0.45, MID, 0.225))
-	K.box(n, Vector3(1.4, 0.012, 0.01), K.glow(Color(1, 0.2, 0.15), 1.8), Vector3(0, MID, 0.238)) # 당첨 줄 하나
-	for x in [-1, 1]:
-		K.box(n, Vector3(0.05, 0.05, 0.02), K.glow(Color(1, 0.2, 0.15), 1.8), Vector3(x * 0.7, MID, 0.23), Vector3(0, 0, 45))
-	for q in [["pays_top", 1.985], ["pays_low", 0.695]]: # 배당 그림판
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = load("res://art/%s.png" % q[0])
-		m.emission_enabled = true
-		m.emission_texture = m.albedo_texture
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		pays.append(m)
-		K.plane(n, Vector2(1.38, 0.172), m, Vector3(0, q[1], 0.235))
-	# 전광판 옆 경광등: 크게 터지면 깜박인다
-	K.box(n, Vector3(0.13, 0.03, 0.08), K.tex("dark", 2.0, 0.5), Vector3(-0.72, 2.12, 0.42))
-	for i in 2:
-		candle.append(K.glow([Color(1.0, 0.25, 0.1), Color(1.0, 0.95, 0.8)][i], 0.15))
-		K.cyl(n, 0.05, 0.08, candle[i], Vector3(-0.72, 2.175 + i * 0.083, 0.42), Vector3.ZERO, -1, 12)
-	lever = Node3D.new()
-	lever.position = Vector3(-W / 2 - 0.03, 1.1, 0.25)
+		K.plane(n, Vector2(REEL_W - 0.02, 1.165), m, Vector3((i - 1) * REEL_W, REEL_Y, 0.225))
+		holds.append(K.glow(Color(1.0, 0.7, 0.2), 0.1)) # 붙잡은 릴 밑에 켜지는 불
+		K.box(n, Vector3(0.3, 0.02, 0.02), holds[i], Vector3((i - 1) * REEL_W, 0.622, 0.27))
+	for q in D.LINES: # 맞은 줄에 켜지는 불
+		var dy: float = (q[0] - q[2]) * ROW
+		lines.append(K.box(n, Vector3(Vector2(REEL_W * 2, dy).length() + 0.36, 0.02, 0.008), K.glow(Color(1.0, 0.25, 0.12), 2.4), Vector3(0, REEL_Y + (1 - q[1]) * ROW, 0.262), Vector3(0, 0, rad_to_deg(atan2(dy, REEL_W * 2)))))
+	lever = Node3D.new() # 오른쪽 손잡이
+	lever.position = Vector3(W / 2 + 0.05, 1.0, 0.27)
 	n.add_child(lever)
-	K.cyl(lever, 0.02, 0.5, K.flat(Color(0.8, 0.8, 0.8), 0.9, 0.3), Vector3(0, 0.25, 0))
-	K.ball(lever, 0.065, K.tex("red", 3, 0.3, 0.3), Vector3(0, 0.52, 0))
+	K.box(n, Vector3(0.1, 0.12, 0.1), iron, Vector3(W / 2 + 0.03, 1.0, 0.27))
+	var arm := K.flat(Color(0.85, 0.83, 0.82), 0.6, 0.35)
+	K.cyl(lever, 0.02, 0.46, arm, Vector3(0.03, 0.23, 0.03))
+	K.ball(lever, 0.065, K.flat(Color(0.7, 0.06, 0.05), 0.1, 0.25), Vector3(0.03, 0.49, 0.03))
 	_glass(n)
+
+
+## 도깨비 얼굴: 외뿔, 부리부리한 눈, 주먹코, 씩 웃는 입. 옆에 도깨비방망이와 도깨비불이 있다.
+## 눈은 꽝 게이지를 보여 준다
+func _goblin(set_: Node3D, n: Node3D) -> void:
+	var at := Vector3(0, 1.905, 0.4)
+	var skin := K.flat(Color(0.16, 0.42, 0.4), 0.0, 0.6)
+	var nose := K.flat(Color(0.22, 0.52, 0.47), 0.0, 0.55)
+	var hair := K.flat(Color(0.06, 0.045, 0.05), 0.0, 0.9)
+	var bone := K.flat(Color(0.88, 0.8, 0.62), 0.0, 0.6)
+	var club := K.tex("wood", 3.0, 0.0, 0.7)
+	K.ball(set_, 0.15, skin, at, Vector3(1.22, 0.96, 0.85), 16)
+	K.ball(set_, 0.11, skin, at + Vector3(0, -0.075, 0.03), Vector3(1.35, 0.75, 0.9), 14) # 턱
+	K.ball(set_, 0.042, nose, at + Vector3(0, -0.01, 0.135), Vector3(1.25, 0.85, 0.9), 12) # 주먹코
+	for x in [-1, 1]:
+		K.ball(set_, 0.024, nose, at + Vector3(x * 0.045, -0.018, 0.125), Vector3.ONE, 8)
+		K.ball(set_, 0.045, skin, at + Vector3(x * 0.185, 0.0, 0.0), Vector3(0.6, 1.2, 0.6), 8) # 귀
+		K.ball(set_, 0.044, K.flat(Color(0.9, 0.86, 0.74)), at + Vector3(x * 0.075, 0.045, 0.096), Vector3(1, 1, 0.6), 12) # 눈 흰자
+		for k in 3: # 치켜 올라간 짙은 눈썹
+			K.ball(set_, 0.024, hair, at + Vector3(x * (0.038 + k * 0.034), 0.085 + k * 0.015, 0.118 - k * 0.014), Vector3(1.2, 0.8, 0.8), 6)
+		K.cyl(set_, 0.013, 0.045, bone, at + Vector3(x * 0.072, -0.07, 0.128), Vector3(0, 0, x * -10), 0.002, 6) # 송곳니
+	K.box(set_, Vector3(0.18, 0.034, 0.02), K.flat(Color(0.16, 0.02, 0.03)), at + Vector3(0, -0.088, 0.118)) # 씩 웃는 입
+	for k in 4:
+		K.box(set_, Vector3(0.026, 0.018, 0.012), bone, at + Vector3((k - 1.5) * 0.03, -0.08, 0.128))
+	for k in 9: # 더벅머리
+		var a := deg_to_rad(-80 + k * 20)
+		K.ball(set_, 0.045, hair, at + Vector3(sin(a) * 0.165, 0.045 + cos(a) * 0.095, 0.02), Vector3(1, 1, 1.2), 7)
+	K.cyl(set_, 0.034, 0.1, bone, at + Vector3(0, 0.185, 0.05), Vector3(8, 0, 0), 0.006, 10) # 외뿔
+	K.cyl(set_, 0.036, 0.022, hair, at + Vector3(0, 0.138, 0.045), Vector3(8, 0, 0), -1, 10)
+	# 도깨비방망이: 왼쪽 위로 비스듬히
+	var c := at + Vector3(-0.33, 0.03, -0.01)
+	var dir := Vector3(0, 1, 0).rotated(Vector3(0, 0, 1), deg_to_rad(38))
+	K.cyl(set_, 0.026, 0.34, club, c, Vector3(0, 0, 38), 0.058, 10)
+	K.ball(set_, 0.058, club, c + dir * 0.17, Vector3.ONE, 10)
+	for k in 9:
+		var side := Vector3(cos(k * 2.4), 0, absf(sin(k * 2.4)) + 0.3).normalized().rotated(Vector3(0, 0, 1), deg_to_rad(38))
+		K.ball(set_, 0.014, club, c + dir * (0.0 + k * 0.021) + side * (0.043 + k * 0.0017), Vector3.ONE, 6)
+	eyes = K.glow(Color(1.0, 0.45, 0.1), 0.6)
+	for x in [-1, 1]:
+		K.ball(n, 0.02, eyes, at + Vector3(x * 0.071, 0.043, 0.117), Vector3(1, 1, 0.6), 10)
+	flame = K.ball(n, 0.022, K.glow(Color(0.1, 0.5, 1.0), 1.5), at + Vector3(0.3, 0.06, 0.05), Vector3(1, 1.7, 1), 10) # 도깨비불
+	candle = OmniLight3D.new()
+	candle.light_color = Color(0.35, 0.8, 1.0)
+	candle.omni_range = 0.7
+	candle.light_energy = 0.4
+	candle.position = at + Vector3(0.3, 0.1, 0.32)
+	n.add_child(candle)
 
 
 ## 모서리가 둥근 기둥 (캡슐 통, 뚜껑)
@@ -564,12 +630,17 @@ func _idle_board(m: String) -> String:
 			return D.bet_name(game.wheel.bet) if game.wheel.t < 1.6 else "베팅 끝"
 		if game.last_num >= 0:
 			return "%d %s" % [game.last_num, "" if game.last_num == 0 else "빨강" if game.last_num in D.RED else "검정"]
+	if m == "slot":
+		if game.spin.has("wait"):
+			return "다시 돌릴 릴은?"
+		if game.s.devil > 0:
+			return "상금 2배 %d판" % game.s.devil
 	return ""
 
 
 func _busy(m: String) -> bool:
 	match m:
-		"push": return not game.drops.is_empty() or game.push_wait > 0
+		"push": return game.pusher.live or game.push_wait > 0
 		"plinko": return not game.balls.is_empty()
 		"wheel": return not game.wheel.is_empty()
 	return not game.spin.is_empty()
@@ -606,7 +677,7 @@ func _process(dt: float) -> void:
 		var g: float = clampf(s.gauge[m] / D.GAUGE[m], 0.004, 1.0)
 		gauge[m].scale.y = g
 		gauge[m].position.y = MID + (WIN - 0.08) * 0.5 * (g - 1.0)
-		info[m].text = "" if not open else "상금 x%.2f" % game.bonus(m)
+		info[m].text = "" if not open else ("%d단계" % s.mlv[m] if m == "plinko" else "상금 x%.2f" % game.bonus(m))
 	for tb in tubes:
 		tb.visible = s.lv.feed > 0
 	var once: String = D.won(game.gacha_cost())
@@ -622,12 +693,18 @@ func _process(dt: float) -> void:
 	face.emission_energy_multiplier = lerpf(0.1, 0.45, run.wheel)
 	for m in reels:
 		m.set_shader_parameter("power", lerpf(0.3, 1.1, run.slot))
-	for m in pays:
-		m.emission_energy_multiplier = lerpf(0.12, 0.5, run.slot)
-	for i in candle.size(): # 위아래가 번갈아 깜박인다
-		candle[i].emission_energy_multiplier = 0.15 + flood.slot * 3.0 * (0.5 + 0.5 * sin(t * 9.0 + i * PI))
-	deck.visible = s.on.has("push") # 셔터 밖으로 비치지 않게
-	_draw_push(s)
+	var full: float = s.gauge.slot / D.GAUGE.slot # 도깨비의 눈
+	var mad: bool = s.devil > 0
+	eyes.emission = Color(1.0, 0.55, 0.15).lerp(Color(1.0, 0.06, 0.03), 1.0 if mad else full)
+	eyes.emission_energy_multiplier = (0.4 + full * 2.4 if s.on.has("slot") else 0.1) if not mad else 3.4 + 1.6 * sin(t * 9.0)
+	flame.visible = s.on.has("slot")
+	flame.scale = Vector3(1, 1.9 + 0.25 * sin(t * 11.0) + 0.15 * sin(t * 23.0), 1)
+	candle.light_energy = (0.22 + 0.04 * sin(t * 13.0) + flood.slot * 0.4) if flame.visible else 0.0
+	var show: bool = s.on.has("push") and seen
+	pane.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED
+	pane_mat.emission_energy_multiplier = lerpf(0.55, 1.15, run.push)
+	press.position.y = 0.61 if game.pusher.q > 0 else 0.63
+	press.material_override.emission_energy_multiplier = 0.5 + run.push * (0.7 + 0.5 * sin(t * 5.0))
 	_draw_plinko()
 	_draw_wheel()
 	_draw_slot(dt)
@@ -640,73 +717,43 @@ func _process(dt: float) -> void:
 		capsules[i].visible = (mine and game.cap.t > 0.7) or (last_draw == i and not s.item.is_empty())
 
 
-func _draw_push(s: Dictionary) -> void:
-	if not s.on.has("push"):
-		coins.visible_instance_count = 0
-		golds.visible_instance_count = 0
-		return
-	var e: float = game.push_edge()
-	shelf.position.z = on_deck(0, e, 0).z
-	var aim := spout_x
-	for d in game.drops: # 떨어뜨리는 동안에는 그 동전 위에 머문다
-		if d.t < 0.25 and not d.extra:
-			aim = (d.x - 80.0) * DECK.x
-	spout.position.x = lerpf(spout.position.x, aim, 0.35)
-	var n := [0, 0]
-	var put := func(x: float, z: float, y: float, gold: bool) -> void:
-		var tr := Transform3D(Basis(Vector3.RIGHT, 0.12 * sin(x * 7.0)), on_deck(x, z, y + (0.02 if gold else 0.0)))
-		if gold and n[1] < 30:
-			golds.set_instance_transform(n[1], tr)
-			n[1] += 1
-		elif n[0] < 240:
-			coins.set_instance_transform(n[0], tr)
-			n[0] += 1
-	for i in s.pc.size():
-		var c: Array = s.pc[i]
-		put.call(c[0], c[1], 0.011 + (i % 3) * 0.01, c[3])
-	for i in s.pu.size():
-		var c: Array = s.pu[i]
-		put.call(c[0], c[1], STEP + 0.011 + (i % 3) * 0.01, c[3])
-	var top := deck.transform.affine_inverse() * Vector3(0, 1.9, 0.05)
-	for d in game.drops:
-		if d.t > 0:
-			var u: float = pow(d.t / 0.4, 2)
-			var to := on_deck(d.x, D.PUSH_BACK + 9.0, STEP + 0.02)
-			var tr := Transform3D(Basis(Vector3.RIGHT, d.t * 14.0), Vector3(to.x, lerpf(top.y, to.y, u), lerpf(top.z, to.z, u)))
-			if n[0] < 240:
-				coins.set_instance_transform(n[0], tr)
-				n[0] += 1
-	coins.visible_instance_count = n[0]
-	golds.visible_instance_count = n[1]
-
-
 func _draw_plinko() -> void:
-	if shown_risk != game.s.risk: # 위험도를 바꾸면 칸의 배수도 바뀐다
-		shown_risk = game.s.risk
-		for i in bins.size():
-			var v: float = D.RISK[shown_risk].b[i]
-			tags[i].text = str(v).trim_suffix(".0")
-			tags[i].pixel_size = (0.085 if v == int(v) else 0.066) / 60.0
-			var c := Color(1.0, 0.3, 0.2) if v >= 5 else Color(1.0, 0.7, 0.2) if v >= 2 else Color(0.35, 0.9, 0.5) if v >= 1 else Color(0.3, 0.5, 0.75)
-			bins[i].material_override.emission = c
-			bins[i].material_override.albedo_color = c * 0.35
+	var w: Array = game.way().b
+	var rows := w.size() - 1
+	var bd: Dictionary = boards[rows / 2 - 1]
+	var up: float = game.bonus("plinko")
+	var now := [w, snappedf(up, 0.01)]
+	if shown_bins != now: # 판을 바꾸거나 배수를 올리면 칸의 숫자도 바뀐다
+		shown_bins = now
+		for b in boards:
+			b.n.visible = b == bd
+		for i in rows + 1:
+			var v := w[i] * up as float
+			bd.tags[i].text = D.short(v)
+			bd.tags[i].pixel_size = [0.13, 0.12, 0.1, 0.085][rows / 2 - 1] * (0.78 if bd.tags[i].text.length() > 2 and rows > 4 else 1.0) / 60.0
+			var c := Color(1.0, 0.3, 0.2) if i in [0, rows] else Color(1.0, 0.7, 0.2) if v >= 2 else Color(0.35, 0.9, 0.5) if v >= 1 else Color(0.3, 0.5, 0.75)
+			bd.bins[i].emission = c
+			bd.bins[i].albedo_color = c * 0.35
 	for i in balls.size():
 		var b := balls[i]
 		b.visible = i < game.balls.size()
 		if not b.visible:
 			continue
 		var q: Dictionary = game.balls[i]
-		var f: float = q.t / D.HOP
+		var n: int = q.path.size()
+		var d: float = FALL / n
+		var f: float = q.t / D.HOP[n]
 		var r := int(f)
 		var u := f - r
 		var x := 0.0
-		for j in mini(r, D.ROWS):
+		for j in mini(r, n):
 			x += q.path[j] - 0.5
-		var nx: float = x + (q.path[r] - 0.5 if r < D.ROWS else 0.0)
-		b.position = Vector3(lerpf(x, nx, u) * PITCH, 1.965 - r * DROP - DROP * u * u + 0.04 * sin(u * PI), 0.07)
-	for i in bins.size():
-		var m: StandardMaterial3D = bins[i].material_override
-		m.emission_energy_multiplier = lerpf(0.2, 0.7, run.plinko) + (3.5 * maxf(0.0, game.lit.t) if game.lit.k == i else 0.0)
+		var nx: float = x + (q.path[r] - 0.5 if r < n else 0.0)
+		if r >= n: # 마지막은 칸으로
+			d = 0.16
+		b.position = Vector3(lerpf(x, nx, u) * pitch(n), 1.975 - mini(r, n) * FALL / n - d * u * u + 0.05 * sin(u * PI), 0.07)
+	for i in rows + 1:
+		bd.bins[i].emission_energy_multiplier = lerpf(0.2, 0.7, run.plinko) + (3.5 * maxf(0.0, game.lit.t) if game.lit.k == i else 0.0)
 
 
 func _draw_wheel() -> void:
@@ -730,12 +777,19 @@ func _draw_wheel() -> void:
 func _draw_slot(dt: float) -> void:
 	pull = maxf(0.0, pull - dt * 1.8)
 	lever.rotation.x = sin(pull * PI) * 1.1
-	var at: Array = game.reel if game.spin.is_empty() else game.spin.at
-	var n := float(D.STRIP.size())
+	var sp: Dictionary = game.spin
+	var st: Array = sp.st if not sp.is_empty() else game.strips()
+	if shown_strips != st:
+		shown_strips = st
+		for i in 3:
+			reels[i].set_shader_parameter("cells", PackedInt32Array(st[i]))
+	var at: Array = game.reel if sp.is_empty() else sp.at
+	var n := float(D.REEL_LEN)
+	var blink := 0.6 + 0.4 * sin(t * 14.0)
 	for i in 3:
-		if not game.spin.is_empty() and game.spin.stop <= i:
-			reel_pos[i] = fposmod(reel_pos[i] - dt * 24.0, n)
-			reels[i].set_shader_parameter("blur", 1.6)
+		if not sp.is_empty() and sp.t < sp.ends[i]:
+			reel_pos[i] = fposmod(reel_pos[i] - dt * 26.0, n)
+			reels[i].set_shader_parameter("blur", 1.0)
 		else: # 멈출 때 살짝 지나쳤다가 제자리로
 			var d := fposmod(at[i] - reel_pos[i] + n / 2, n) - n / 2
 			if reels[i].get_shader_parameter("blur"):
@@ -744,3 +798,12 @@ func _draw_slot(dt: float) -> void:
 				reels[i].set_shader_parameter("blur", 0.0)
 			reel_pos[i] = fposmod(reel_pos[i] + d * minf(1.0, dt * 14.0), n)
 		reels[i].set_shader_parameter("pos", reel_pos[i])
+		var on := [0.0, 0.0, 0.0]
+		for k in game.won_lines:
+			on[D.LINES[k][i]] = blink
+		reels[i].set_shader_parameter("lit", Vector3(on[0], on[1], on[2]))
+		reels[i].set_shader_parameter("dim", 1.0 if game.won_lines.size() and sp.is_empty() else 0.0)
+		holds[i].emission_energy_multiplier = 3.0 * blink if sp.has("wait") else 3.0 if sp.has("held") and sp.held != i else 0.1
+	for i in lines.size():
+		lines[i].visible = sp.is_empty() and i in game.won_lines
+		lines[i].material_override.emission_energy_multiplier = 1.4 + 1.6 * blink

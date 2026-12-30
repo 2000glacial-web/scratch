@@ -266,6 +266,7 @@ func set_quality(q: int) -> void:
 	quality = q
 	room.env.volumetric_fog_enabled = q > 0 and fx.get("L5", true)
 	room.env.ssao_enabled = q > 0 and fx.get("G6", true)
+	machines.pane.size = [Vector2i(300, 315), Vector2i(420, 440), Vector2i(620, 650)][q]
 	_fit()
 
 
@@ -290,9 +291,13 @@ func toggle_fullscreen() -> void:
 
 
 # ───────── 저장 ─────────
-func store() -> void:
+func store(last_one := false) -> void:
 	if not saving:
 		return
+	if game.s.on.has("push"):
+		var d := machines.pusher.save_state(last_one)
+		if not d.is_empty():
+			game.s.deck = d
 	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return
@@ -327,6 +332,7 @@ func _begin() -> void:
 	tool_.position = REST
 	money.clear()
 	machines.calm()
+	machines.pusher.reload()
 	for f in feeding:
 		f.n.queue_free()
 	feeding = []
@@ -354,7 +360,7 @@ func restart() -> void:
 
 
 func quit() -> void:
-	store()
+	store(true)
 	get_tree().quit()
 
 
@@ -362,7 +368,7 @@ func _notification(what: int) -> void:
 	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT) and is_node_ready():
 		if not drag.is_empty():
 			_release(Vector2(-9, -9))
-		store()
+		store(what == NOTIFICATION_WM_CLOSE_REQUEST)
 
 
 func _win() -> void:
@@ -496,6 +502,11 @@ func _press(p: Vector2) -> void:
 			ui.show_panel("stock" if game.s.on.has("stock") else "unlock", id)
 		"door":
 			ui.show_panel("door")
+		"press":
+			if game.s.on.has("push"):
+				insert("push")
+			else:
+				ui.show_panel("unlock", "push")
 		"heap":
 			if game.s.cash >= game.price():
 				drag = {k = "money"}
@@ -512,13 +523,31 @@ func _press(p: Vector2) -> void:
 					game.draw_capsule(int(id.trim_prefix("gacha")))
 				else:
 					ui.show_panel("unlock", "gacha")
+			elif id == "slot" and game.spin.has("wait"):
+				game.hold_pick(reel_under(p))
 			elif id.begins_with("shop_"):
 				_shop_buy(id.trim_prefix("shop_"))
 			elif id in D.PLAY:
 				ui.show_panel("machine" if game.s.on.has(id) else "unlock", id)
 
 
+## 마우스가 가리키는 슬롯의 릴 (0~2)
+func reel_under(p: Vector2) -> int:
+	var n: Node3D = machines.node.slot
+	var r := _ray(p)
+	var o: Vector3 = n.to_local(r[0])
+	var d: Vector3 = n.global_basis.inverse() * r[1]
+	var x: float = o.x + d.x * (0.23 - o.z) / d.z
+	return clampi(int(roundf(x / Machines.REEL_W)) + 1, 0, 2)
+
+
 func _shop_buy(id: String) -> void:
+	if id == "reel":
+		if game.s.on.has("slot"):
+			ui.show_panel("reel")
+		else:
+			ui.say(game.locked("s_swap"))
+		return
 	if id == "mach":
 		if game.open_machines().is_empty():
 			ui.say("기계를 하나 열면 쓸 수 있어요")
@@ -552,6 +581,8 @@ func _release(p: Vector2) -> void:
 	if d.is_empty():
 		return
 	var id := pick(p)
+	if id == "press":
+		id = "push"
 	if d.k == "card":
 		var sold: bool = id == "seller" or id.begins_with("buy_")
 		if d.from == "cur":
@@ -622,22 +653,10 @@ func _step_feeding(dt: float) -> void:
 func insert(m: String) -> void:
 	if not game.s.on.has(m):
 		ui.say(D.M[m].n + ": 아직 닫혀 있어요")
-	elif not game.feed(m, false, 80.0 + machines.spout_x / Machines.DECK.x if m == "push" else -1.0):
+	elif not game.feed(m):
 		ui.say("꽉 찼어요. 잠깐 기다려요" if game.s.cash >= game.price() else "돈이 모자라요")
 	elif m == "slot":
 		machines.play_lever()
-
-
-## 동전 밀기: 마우스가 가리키는 자리로 주둥이를 옮긴다
-func _aim() -> void:
-	if over != "push" or ui.open != "":
-		return
-	var n: Node3D = machines.node.push
-	var r := _ray(mouse)
-	var o: Vector3 = n.to_local(r[0])
-	var d: Vector3 = n.global_basis.inverse() * r[1]
-	if absf(d.z) > 0.01:
-		machines.spout_x = clampf(o.x + d.x * (0.3 - o.z) / d.z, -0.56, 0.56)
 
 
 func _scratch(a: Vector3, b: Vector3) -> void:
@@ -653,6 +672,7 @@ func hint() -> String:
 		"tool": return "%s: 눌러서 쥐기" % D.BRUSH_NAME[game.s.lv.brush]
 		"ticket": return "다 긁었어요. 끌어서 팔거나 눌러서 쌓기" if game.ticket_done() else ""
 		"pile": return ("긁은 복권 %d장, 한 묶음으로 끌어서 팔기" if game.s.lv.band else "긁은 복권 %d장, 한 장씩 끌어서 팔기") % game.s.pile.size() if not game.s.pile.is_empty() else ""
+		"press": return "동전 떨어뜨리기 (%s)" % D.won(game.price()) if game.s.on.has("push") else ""
 		"heap": return "내 돈 %s, 끌어서 기계에 넣기" % D.won(game.s.cash)
 		"floor": return "누른 채 쓸어서 왼쪽 구석으로 모으기" if game.s.floor >= 1 else ""
 		"door": return "탈출문: %s" % D.won(D.GOAL)
@@ -664,6 +684,8 @@ func hint() -> String:
 		return "뽑기: 한 번 %s" % D.won(game.gacha_cost()) if game.s.on.has("gacha") else "뽑기: %s에 열기" % D.won(D.M.gacha.c)
 	if over.begins_with("shop_"):
 		return shop.info(over.trim_prefix("shop_"))[3]
+	if over == "slot" and game.spin.has("wait"):
+		return "%d번 릴만 다시 돌리기" % (reel_under(mouse) + 1)
 	if over in D.PLAY:
 		return "%s: 눌러서 강화" % D.M[over].n if game.s.on.has(over) else "%s: %s에 열기" % [D.M[over].n, D.won(D.M[over].c)]
 	return ""
@@ -673,7 +695,8 @@ func hint() -> String:
 func _physics_process(dt: float) -> void:
 	game.step(dt)
 	over = pick(mouse) if ui.open == "" else ""
-	_aim()
+	if over == "press" and not drag.is_empty():
+		over = "push"
 	if not drag.is_empty() and drag.k == "sweep":
 		var at := on_plane(mouse, 0.03)
 		at.z = clampf(at.z, -2.6, -1.32)
@@ -718,6 +741,8 @@ func _process(dt: float) -> void:
 	var side := absf(yaw) / 90.0
 	cam.rotation_degrees = Vector3(lerpf(-22.0, -14.0, side), yaw, 0)
 	shop.visible = yaw < -1.0
+	machines.seen = absf(yaw) < 60.0
+	machines.pusher.sound = sound.on
 	machines.gacha_lamp.visible = yaw > 1.0
 	speed *= pow(0.0005, dt)
 	sound.scratch(speed)

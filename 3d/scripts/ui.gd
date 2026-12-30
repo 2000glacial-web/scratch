@@ -281,6 +281,28 @@ func _p_tier() -> void:
 	body.add_child(r)
 
 
+func pic(q: int) -> TextureRect:
+	var a := AtlasTexture.new()
+	a.atlas = preload("res://art/symbols.png")
+	a.region = Rect2(q * 40, 0, 40, 40)
+	var r := TextureRect.new()
+	r.texture = a
+	r.texture_filter = TEXTURE_FILTER_NEAREST
+	r.custom_minimum_size = Vector2(40, 40)
+	return r
+
+
+func _p_reel() -> void:
+	head("슬롯 부품", "하나씩 사서 슬롯머신을 키워요.")
+	for id in ["s_swap", "s_devil", "s_wild", "s_hold", "s_combo"]:
+		var u: Dictionary = D.UP.filter(func(q): return q.id == id)[0]
+		var lv: int = game.s.lv[id]
+		var c: int = game.cost(u)
+		var i: Array = main.Shop.step(id, lv)
+		row("%s  %d/%d" % [i[0], lv, u.cost.size()], i[1], D.won(c) if c > 0 else "끝", func():
+			if game.upgrade(u): again(), func(): return c > 0 and game.s.cash >= c, 520)
+
+
 func _p_mups() -> void:
 	head("기계 강화", "한 단계마다 상금이 1.1배, 5단계마다 1.25배 커져요.")
 	for m in D.PLAY:
@@ -325,10 +347,10 @@ func _p_ratio() -> void:
 
 
 const ODDS := {
-	push = "넣은 동전은 움직이는 위층에 떨어져요. 앞으로 떨어진 동전은 내 돈, 양옆 구멍에 빠진 동전은 기계 몫이에요.",
-	plinko = "못 8줄에서 반반씩 튕겨요. 가운데 칸은 256번에 70번, 양 끝 칸은 256번에 2번 나와요.",
+	push = "앞으로 떨어진 동전은 내 돈, 앞쪽 양옆 틈에 빠진 동전은 기계 몫이에요.",
+	plinko = "구슬이 못마다 왼쪽과 오른쪽으로 반반씩 튕겨요. 양 끝 칸일수록 드물고 크게 따요.",
 	wheel = "0부터 36까지 37칸이에요. 숫자 사이의 선을 누르면 여러 숫자에 함께 걸려요. 0이 나오면 1대 1 내기는 절반을 돌려줘요.",
-	slot = "가운데 줄에 나온 그림만 쳐요. 네 번에 한 번쯤 당첨돼요. 잭팟은 26만 번에 한 번이에요.",
+	slot = "가로 3줄과 대각선 2줄, 모두 5줄이 당첨 줄이에요. 한 줄에 같은 그림 셋이면 당첨이고, 여러 줄이 맞으면 모두 더해요.",
 }
 
 
@@ -342,19 +364,37 @@ func _p_machine() -> void:
 		if game.upgrade_machine(m): again(), func(): return c > 0 and game.s.cash >= c, 420)
 	var g := label("", 20)
 	body.add_child(g)
-	live.append(func(): g.text = "꽝 게이지 %d%%  (가득 차면 다음 판은 큰 당첨)" % int(100.0 * game.s.gauge[m] / D.GAUGE[m]))
+	live.append(func(): g.text = "%s 게이지 %d%%  (가득 차면 다음 판은 큰 당첨%s)" % ["도깨비" if m == "slot" else "꽝", int(100.0 * game.s.gauge[m] / D.GAUGE[m]), ", 그 뒤 %d판은 상금 2배" % D.DEVIL[game.s.lv.s_devil] if m == "slot" and game.s.lv.s_devil else ""])
 	if m == "push":
-		body.add_child(label("돈을 끌어다 놓는 자리에 동전이 떨어져요. 가운데로 넣으면 옆 구멍에 덜 빠져요.", 18, DIM, 480))
+		g.visible = false
+		var pg := label("", 20)
+		body.add_child(pg)
+		live.append(func(): pg.text = "다음 보상까지 동전 %d개" % ceili(D.GAUGE.push - game.s.gauge.push))
+		body.add_child(label("동전 탑, 동전 캡슐(3~6개), 보석(10개어치)이 차례로 내려와요. 그림을 눌러도 동전이 떨어져요.", 18, DIM, 480))
+		var pic := TextureRect.new() # 가까이 보기
+		pic.texture = main.machines.pane.get_texture()
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.texture_filter = TEXTURE_FILTER_NEAREST
+		pic.custom_minimum_size = Vector2(0, 390)
+		pic.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: main.insert(m))
+		body.add_child(pic)
 	if m == "plinko":
-		body.add_child(label("위험도: 평균은 같고, 높을수록 드물지만 크게 따요", 18, DIM))
-		var gr := HBoxContainer.new()
-		for i in D.RISK.size():
-			var b := button("%s  끝 칸 x%s" % [D.RISK[i].n, str(D.RISK[i].b[0]).trim_suffix(".0")], func(): game.s.risk = i; again())
-			b.custom_minimum_size.x = 170
-			if game.s.risk == i:
-				b.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
-			gr.add_child(b)
-		body.add_child(gr)
+		var bins: Array = game.way().b.map(func(v): return D.short(v * game.bonus("plinko")))
+		body.add_child(label("지금 칸:  " + "   ".join(bins), 20, AMBER))
+		if game.s.lv.pins < 4:
+			body.add_child(label("강화하면 칸의 배수가 올라가고, 오른쪽 상점에서 칸을 늘려요.", 18, DIM))
+		else:
+			body.add_child(label("위험도: 평균은 비슷하고, 높을수록 드물지만 크게 따요", 18, DIM))
+			var gr := HBoxContainer.new()
+			for i in D.RISK.size():
+				var b := button("%s  끝 칸 x%s" % [D.RISK[i].n, D.short(D.RISK[i].b[0] * game.bonus("plinko"))], func(): game.s.risk = i; again())
+				b.custom_minimum_size.x = 170
+				if game.s.risk == i:
+					b.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
+				gr.add_child(b)
+			body.add_child(gr)
 	if m == "wheel":
 		var tb := Table.new()
 		tb.game = game
@@ -365,7 +405,32 @@ func _p_machine() -> void:
 			var w: Array = tb.over if not tb.over.is_empty() else game.s.wager
 			bl.text = "%s: 맞으면 %d배를 돌려받아요 (37번에 %d번)" % [D.bet_name(w), int(D.bet_mult(w)), w.size()])
 	if m == "slot":
-		body.add_child(label("7 세 개 150배   3바 80배   2바 40배   1바 30배\n체리 세 개 20배   바 섞어 세 개 12배   체리 둘 7배   체리 하나 1배", 18, CREAM))
+		var gr := GridContainer.new()
+		gr.columns = 3
+		gr.add_theme_constant_override("h_separation", 26)
+		for q in 6:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 0)
+			for k in 3:
+				h.add_child(pic(q))
+			h.add_child(label("  %d배" % D.SLOT_PAY[q], 20, CREAM))
+			gr.add_child(h)
+		body.add_child(gr)
+		var w := HBoxContainer.new()
+		w.add_child(pic(D.WILD))
+		w.add_child(label(" 만능 그림: 어떤 그림과도 맞아요. 상점의 슬롯 부품에서 넣어요" if game.s.lv.s_wild == 0 else " 만능 그림: 어떤 그림과도 맞아요. 셋이면 %d배" % D.SLOT_PAY[D.WILD], 18, DIM))
+		body.add_child(w)
+		if game.s.lv.s_hold:
+			var hl := label("", 18, AMBER)
+			body.add_child(hl)
+			var hb := HBoxContainer.new()
+			for i in 3:
+				var r := button("%d번 릴 다시" % (i + 1), func(): game.hold_pick(i))
+				r.custom_minimum_size.x = 170
+				hb.add_child(r)
+				live.append(func(): r.disabled = not game.spin.has("wait"))
+			body.add_child(hb)
+			live.append(func(): hl.text = "다시 돌릴 릴을 골라요!" if game.spin.has("wait") else "릴 붙잡기: 준비됐어요" if game.s.hold_n <= 0 else "릴 붙잡기: %d판 뒤에 다시 쓸 수 있어요" % game.s.hold_n)
 	var b := button("돈 넣기 (%s)" % D.won(game.price()), func(): main.insert(m))
 	body.add_child(b)
 	live.append(func(): b.disabled = game.s.cash < game.price() or not game.has_room(m))

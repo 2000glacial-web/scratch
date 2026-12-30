@@ -29,11 +29,11 @@ func rich() -> void:
 	var s: Dictionary = main.game.s
 	for m in ["push", "plinko", "wheel", "slot", "gacha", "stock"]:
 		s.on[m] = true
-	main.game.fill_push()
 	s.cash = 23457.0
 	s.tier = 3
 	s.lv.tier = 3
 	s.lv.kind = 2
+	s.lv.merge({pins = 4, s_swap = 2, s_wild = 2, s_hold = 1, s_combo = 1, s_devil = 1}, true)
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
 	s.mlv = {push = 4, plinko = 3, wheel = 2, slot = 5}
 
@@ -95,10 +95,16 @@ func run() -> void:
 			"big": # 슬롯이 크게 터진 순간
 				rich()
 				main.game.buy("cash")
+				main.game.s.lv.pins = 0
+				main.game.feed("plinko")
+				var st: Array = main.game.strips()
+				main.game.reel = main.Game.slot_line(st, D.SEVEN)
+				main.game.won_lines = main.Game.slot_eval(st, main.game.reel).hit
 				main.game.pay("slot", 15000)
 				await wait(45)
-			"idle":
+			"idle", "idle1", "idle2":
 				rich()
+				main.game.s.lv.pins = int("0" + w.trim_prefix("idle")) if w != "idle" else 0
 				main.game.buy("cash")
 				await wait(20)
 			"left", "right", "right0", "sell":

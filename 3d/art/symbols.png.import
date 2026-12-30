@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://n06q0dwv7b22"
-path="res://.godot/imported/strip.png-2e7f6c457a6860f8c7d07a86833c7ff2.ctex"
+uid="uid://cncgk3wg4v47y"
+path="res://.godot/imported/symbols.png-e734c51b3a9621924f57af511bd31451.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/strip.png"
-dest_files=["res://.godot/imported/strip.png-2e7f6c457a6860f8c7d07a86833c7ff2.ctex"]
+source_file="res://art/symbols.png"
+dest_files=["res://.godot/imported/symbols.png-e734c51b3a9621924f57af511bd31451.ctex"]
 
 [params]
 

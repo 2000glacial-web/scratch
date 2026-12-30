@@ -22,10 +22,13 @@ func _init() -> void:
 			for m in only:
 				match m:
 					"push":
-						print("push %.3f  가운데만 %.3f" % [rtp(m, n), rtp(m, n, 80.0)])
+						print("push: tests/push.gd로 잰다")
 					"plinko":
-						for k in 3:
-							print("plinko %s %.3f" % [D.RISK[k].n, rtp(m, n * [1, 1, 3][k], k)])
+						for k in 6:
+							print("plinko %s %.3f" % [["3칸", "5칸", "7칸", "9칸 낮음", "9칸 보통", "9칸 높음"][k], rtp(m, n * [1, 1, 1, 1, 1, 3][k], k)])
+					"slot":
+						for u in [{}, {s_swap = 5}, {s_wild = 3}, {s_hold = 1}, {s_hold = 3}, {s_combo = 2}, {s_devil = 3}, {s_swap = 2, s_wild = 1, s_devil = 1}, {s_swap = 5, s_wild = 3, s_hold = 3, s_combo = 2, s_devil = 3}]:
+							print("slot %s %.3f" % [u, rtp(m, n, u)])
 					"wheel":
 						for w in [Array(D.RED), range(1, 13), range(1, 7), [1, 2, 4, 5], [1, 2, 3], [7, 10], [7]]:
 							print("wheel %s %.3f" % [D.bet_name(w), rtp(m, n * 18 / w.size(), w)])
@@ -49,23 +52,21 @@ func rtp(m: String, n: int, way: Variant = null) -> float:
 	g.s.cash = 1e12
 	g.unlock(m)
 	g.s.n[m] = 100
-	if m == "plinko": g.s.risk = way
+	if m == "plinko":
+		g.s.lv.pins = mini(way, 4) if way < 3 else 4
+		g.s.risk = maxi(0, way - 3)
+	if m == "slot": g.s.lv.merge(way, true)
 	if m == "wheel": g.s.wager = way
 	var fed := 0
-	var warm := 300 if m == "push" else 0
-	var base := 0.0
-	var gap := 0
-	while fed < n + warm:
-		if gap <= 0 and g.feed(m, false, way if m == "push" and way != null else -1.0):
+	while fed < n:
+		if g.feed(m, true):
+			g.s.cash += g.price()
 			fed += 1
-			gap = 30 if m == "push" else 0
-			if fed == warm:
-				base = g.s.floor
-		gap -= 1
-		g.step(1 / 40.0 if m == "push" else 0.25)
+		g.s.pot.mach = 1e12
+		g.step(0.25)
 	for i in 1000:
 		g.step(1 / 60.0)
-	return (g.s.floor - base) / (n * g.price())
+	return g.s.floor / (n * g.price())
 
 
 func first10(m: String) -> float:
@@ -84,7 +85,7 @@ func first10(m: String) -> float:
 func play(only_ticket := false) -> void:
 	var g := Game.new()
 	g.quick = true
-	g.quick_rtp = 1.08
+	g.quick_rtp = 1.1
 	var busy := 0.0
 	var log_ := []
 	var last := 0.0
@@ -145,7 +146,8 @@ func play(only_ticket := false) -> void:
 					var c := g.cost(u)
 					if g.locked(u.id) != "": continue
 					if u.id == "feed" and g.open_machines().size() < 2: continue
-					if c > 0 and c < bc * (2.5 if u.id == "brush" else 0.8 if u.id == "kind" else 1.6):
+					# 판돈과 투입기는 모든 기계의 벌이를 키우므로 비싸도 먼저 산다
+					if c > 0 and c < bc * (2.5 if u.id in ["brush", "tier", "feed"] else 0.8 if u.id == "kind" else 1.6 if not u.id.begins_with("s_") and u.id != "pins" else 1.0):
 						bc = c
 						best = u.id
 				# 목표가 가까우면 모은다

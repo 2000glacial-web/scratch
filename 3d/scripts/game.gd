@@ -27,7 +27,8 @@ var next_hot := 90.0
 var stock_t := 0.0
 var feed_t := 0.0
 var turn := 0
-var reel: Array = [4, 0, 18] ## 릴이 멈춘 칸 (D.STRIP의 번호)
+var reel: Array = [4, 0, 18] ## 릴마다 가운데 줄에 멈춘 칸
+var won_lines: Array = [] ## 방금 맞은 줄 (D.LINES의 번호)
 var spin := {}
 var slot_q := []
 var balls: Array[Dictionary] = []
@@ -37,16 +38,14 @@ var wheel_q := []
 var wheel_a := 0.0 ## 룰렛 판의 각도
 var ball_a := 0.0 ## 구슬의 각도
 var last_num := -1
-var push_t := 0.0
-var drops: Array[Dictionary] = []
-var fell := true ## 지난번 동전을 넣은 뒤 떨어진 동전이 있었는지
+## 동전 밀기: 떨어뜨릴 동전, 내려올 보상, 도는 중인지, 꽉 찼는지, 방금 떨어진 동전 수. 물리는 pusher.gd가 맡는다
+var pusher := {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 var push_wait := 0.0
 var cap := {}
 var hold_pile := false ## 더미의 복권을 손으로 끄는 동안 쥐를 멈춘다
 var hand := [] ## 더미에서 집어 손에 들고 있는 복권
 var rat := {} ## {t}
 var crane := {x = 0.0, dir = 1.0} ## 복도 위 위치 0~1
-var push_was := 0.0 ## 바로 전 선반 자리
 var quick := false ## 시험용: 동전 밀기를 평균값으로 빠르게 계산
 var quick_rtp := 1.0
 var quiet := {} ## 자동으로 넣은 판은 소리를 줄인다
@@ -62,13 +61,13 @@ static func fresh() -> Dictionary:
 		px.append(100.0)
 	return {
 		v = 1, cash = D.START, floor = 0.0, t = 0.0, on = {},
-		lv = {brush = 0, tier = 0, band = 0, kind = 0, rat = 0, crane = 0, feed = 0, bot = 0},
+		lv = {brush = 0, tier = 0, band = 0, kind = 0, rat = 0, crane = 0, feed = 0, bot = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
 		mlv = {push = 0, plinko = 0, wheel = 0, slot = 0},
 		tier = 0, n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		gauge = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		ratio = {mach = 40, stock = 0}, pot = {mach = 0.0, stock = 0.0}, off = {},
 		q = [], cur = {}, pile = [], made = 0, dry = 0, shard = 0, buff = {}, up = 0, up_t = 0.0, px = px, lp = 0.0, sh = 0.0, inv = 0.0,
-		won = false, plays = 0, sold = 0, best = 0.0, broke = 0.0, deco = [], pc = [], pu = [], wager = Array(D.RED), risk = 1, item = {},
+		won = false, plays = 0, sold = 0, best = 0.0, broke = 0.0, deco = [], deck = {}, hold_n = 0, devil = 0, wager = Array(D.RED), risk = 1, item = {},
 	}
 
 
@@ -82,14 +81,14 @@ func reset() -> void:
 	spin = {}
 	slot_q = []
 	wheel_q = []
+	won_lines = []
 	wheel = {}
 	cap = {}
 	rat = {}
 	balls = []
-	drops = []
+	pusher = {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 	hold_pile = false
 	hand = []
-	fell = true
 	push_wait = 0.0
 	ticket_changed.emit()
 	pile_changed.emit()
@@ -114,7 +113,20 @@ func locked(id: String) -> String:
 			return "기계를 하나 열면 살 수 있어요"
 		if s.lv.kind == 1 and not s.on.has("stock"):
 			return "주식 모니터를 먼저 켜야 해요"
+	if id.begins_with("s_") and not s.on.has("slot"):
+		return "슬롯머신을 먼저 열어야 해요"
+	if id == "pins" and not s.on.has("plinko"):
+		return "구슬 배수를 먼저 열어야 해요"
 	return ""
+
+
+## 구슬 판의 지금 배수
+func way() -> Dictionary:
+	return D.PIN[s.lv.pins] if s.lv.pins < 3 else D.RISK[s.risk if s.lv.pins > 3 else 1]
+
+
+func strips() -> Array:
+	return D.strips(s.lv.s_swap, s.lv.s_wild)
 
 
 func up_cost(m: String) -> int:
@@ -482,8 +494,6 @@ func unlock(m: String) -> bool:
 	sfx.emit("jack")
 	boomed.emit(0.8, 0.0)
 	_say("손잡이를 눌러 뽑아요" if m == "gacha" else "모니터를 누르면 크게 보여요" if m == "stock" else "돈더미에서 돈을 집어 %s에 넣어 봐요!" % D.M[m].n, 6)
-	if m == "push":
-		fill_push()
 	bought.emit(m)
 	return true
 
@@ -507,7 +517,7 @@ func escape() -> bool:
 # ───────── 기계 공통 ─────────
 func has_room(m: String) -> bool:
 	match m:
-		"push": return s.pc.size() + drops.size() < 130 and drops.size() < 5
+		"push": return pusher.q < 5 and not pusher.full
 		"plinko": return balls.size() < 6
 		"wheel": return wheel_q.size() < 4
 	return slot_q.size() < 6
@@ -534,39 +544,39 @@ func feed(m: String, auto := false, at := -1.0) -> bool:
 	var b := {p = p, b = _take_buff(m)}
 	match m:
 		"push":
-			if fell:
-				fell = false
-			else:
-				s.gauge.push += 1.0
-			drops.append({x = clampf(at, 14.0, 146.0) if at >= 0 else 22.0 + randf() * 116.0, g = randf() < 0.03, t = 0.0, extra = false})
+			pusher.q += 1
+			s.gauge.push += 1.0
 			if s.gauge.push >= D.GAUGE.push:
 				s.gauge.push = 0.0
-				_big("push")
-				for i in 9:
-					drops.append({x = 30.0 + i * 12.0 + randf() * 4.0, g = false, t = -0.12 * i, extra = true})
+				if not quick:
+					pusher.prize += 1
+					popped.emit("보상!", "push", true)
 			if s.n.push == D.FIRST:
-				push_wait = 3.0
+				push_wait = 7.0
 		"plinko":
 			var k := 0
 			var path := []
-			for i in D.ROWS:
+			var w := way()
+			var rows: int = w.b.size() - 1
+			for i in rows:
 				path.append(randi() % 2)
 				k += path[i]
-			var way: Dictionary = D.RISK[s.risk]
-			var m_: float = way.b[k]
-			if _full("plinko") or _owed("plinko", m_):
+			var m_: float = w.b[k]
+			if _full("plinko"):
 				path.fill(randi() % 2) # 양 끝 칸으로
-				k = path[0] * D.ROWS
-				m_ = way.b[k]
+				k = path[0] * rows
+				m_ = w.b[k]
 			elif m_ < 1.0:
-				s.gauge.plinko += way.g
+				s.gauge.plinko += w.g
 			_note("plinko", m_)
-			b.merge({path = path, t = 0.0, row = 0, k = k, m = m_})
+			b.merge({path = path, t = 0.0, row = 0, k = k, m = m_, lack = maxf(0.0, D.FIRST_SUM - s.first.plinko) if s.n.plinko == D.FIRST else 0.0})
 			balls.append(b)
 		"wheel":
 			b.bet = s.wager.duplicate()
 			wheel_q.append(b)
 		"slot":
+			b.auto = auto
+			b.no = s.n.slot
 			slot_q.append(b)
 	return true
 
@@ -587,16 +597,15 @@ func _big(m: String) -> void:
 
 
 ## 새 기계의 첫 10번이 합쳐서 이득이 되도록, 모자라면 이번 판을 당첨으로 바꾼다
-func _owed(m: String, mult: float) -> bool:
-	var n: int = s.n[m]
+func _owed(m: String, mult: float, n: int = s.n[m]) -> bool:
 	if n > D.FIRST or mult >= 3.0:
 		return false
 	var sum: float = s.first[m] + mult
 	return (n == 3 and sum < 4.0) or (n == D.FIRST and sum < D.FIRST_SUM)
 
 
-func _note(m: String, mult: float) -> void:
-	if s.n[m] <= D.FIRST:
+func _note(m: String, mult: float, n: int = s.n[m]) -> void:
+	if n <= D.FIRST:
 		s.first[m] += mult
 
 
@@ -612,63 +621,15 @@ func pay(m: String, v: float) -> void:
 
 
 # ───────── 동전 밀기 ─────────
-## 동전 한 개는 [x, y, 판돈의 몇 배, 금화인지]. 값은 떨어질 때의 판돈으로 계산한다
-func fill_push() -> void:
-	s.pc = []
-	for i in 75:
-		var g := i == 22 or i == 50 or i == 67
-		s.pc.append([14.0 + (i % 15) * 9.4 + (i / 15 % 2) * 4, 76.0 + i / 15 * 6, 5.0 if g else 1.0, g])
-	fill_upper()
-
-
-## 움직이는 위층에도 동전이 깔려 있다
-func fill_upper() -> void:
-	s.pu = []
-	for i in 60:
-		s.pu.append([12.0 + (i % 15) * 9.4 + (i / 15 % 2) * 4, 42.0 + i / 15 * 6, 1.0, false])
-
-
-func push_edge() -> float:
-	return 70.0 + sin(push_t * 1.7) * 8.0
-
-
-## 겹친 동전끼리 서로 밀어낸다. 앞쪽 동전이 더 많이 밀린다
-static func _shove(c: Array) -> void:
-	c.sort_custom(func(a, b): return a[1] < b[1])
-	var n := c.size()
-	for i in n:
-		var a: Array = c[i]
-		for j in range(i + 1, n):
-			var b: Array = c[j]
-			var dy: float = (b[1] - a[1]) * 1.5
-			if dy > 14.0:
-				break
-			var dx: float = b[0] - a[0]
-			if dx > 9.0 or dx < -9.0 or dy > 9.0 or dy < -9.0:
-				continue
-			var d := sqrt(dx * dx + dy * dy)
-			if d >= 9.0:
-				continue
-			if d == 0.0:
-				d = 0.01
-			var o := (9.0 - d) * 0.5
-			var ux := dx / d
-			var uy := dy / d
-			a[0] -= ux * o
-			b[0] += ux * o
-			if uy >= 0.0:
-				b[1] += uy * o * 1.1
-				a[1] -= uy * o * 0.2
-			else:
-				a[1] -= uy * o * 1.1
-				b[1] += uy * o * 0.2
+## 앞으로 떨어진 동전 n개. 값은 떨어질 때의 판돈으로 계산한다
+func coins_fell(n: int) -> void:
+	pusher.won += n
 
 
 func _step_push(dt: float) -> void:
 	if not s.on.has("push"):
 		return
-	push_t += dt
-	if push_wait > 0:
+	if push_wait > 0 and pusher.q == 0:
 		push_wait -= dt
 		if push_wait <= 0 and s.first.push < D.FIRST_SUM: # 첫 10번 보장
 			var lack: float = D.FIRST_SUM - s.first.push
@@ -677,55 +638,16 @@ func _step_push(dt: float) -> void:
 			popped.emit("첫 손님 보너스!", "push", true)
 			pay("push", lack * price())
 	if quick:
-		for i in range(drops.size() - 1, -1, -1):
-			drops[i].t += dt
-			if drops[i].t > 0.4:
-				if not drops[i].extra:
-					s.floor += price() * quick_rtp * bonus("push")
-					_note("push", quick_rtp)
-				drops.remove_at(i)
-		s.gauge.push = 0.0
+		if pusher.q > 0:
+			s.floor += price() * quick_rtp * bonus("push") * pusher.q
+			_note("push", quick_rtp * pusher.q)
+			pusher.q = 0
 		return
-	var e := push_edge()
-	var c: Array = s.pc
-	var up: Array = s.pu
-	for i in range(drops.size() - 1, -1, -1): # 넣은 동전은 위층에 떨어진다
-		var d := drops[i]
-		d.t += dt
-		if d.t >= 0.4:
-			up.append([d.x, D.PUSH_BACK + 9.0, 5.0 if d.g else 1.0, d.g])
-			drops.remove_at(i)
-	# 위층: 선반과 함께 움직이다가, 선반이 들어갈 때 뒤쪽 벽에 막혀 앞으로 밀린다
-	var move := e - push_was if absf(e - push_was) < 4.0 else 0.0
-	push_was = e
-	for a in up:
-		a[1] = maxf(a[1] + move, D.PUSH_BACK + 3.0)
-	_shove(up)
-	for i in range(up.size() - 1, -1, -1):
-		var a: Array = up[i]
-		a[0] = clampf(a[0], 6.0, 154.0)
-		if a[1] > e: # 아래층으로 떨어진다
-			up.remove_at(i)
-			a[1] = e + 5.0
-			c.append(a)
-	# 아래층: 움직이는 선반의 앞면이 민다
-	for a in c:
-		if a[1] < e + 5.0:
-			a[1] = e + 5.0
-	_shove(c)
-	_shove(c)
-	var v := 0.0
-	var rest := []
-	for a in c:
-		a[0] = clampf(a[0], 6.0, 154.0)
-		if a[1] > D.PUSH_FRONT:
-			if a[0] > D.GUTTER and a[0] < 160.0 - D.GUTTER:
-				v += a[2]
-		else:
-			rest.append(a)
-	s.pc = rest
-	if v > 0:
-		fell = true
+	pusher.t -= dt
+	if pusher.won > 0 and pusher.t <= 0: # 잇달아 떨어진 동전은 모아서 쏟는다
+		pusher.t = 0.25
+		var v := float(pusher.won)
+		pusher.won = 0
 		_note("push", v)
 		sfx.emit("big" if v >= 5 else "clink")
 		pay("push", v * price())
@@ -737,11 +659,13 @@ func _step_balls(dt: float) -> void:
 	for i in range(balls.size() - 1, -1, -1):
 		var b := balls[i]
 		b.t += dt
-		var r := int(b.t / D.HOP)
-		if r > b.row and r <= D.ROWS:
+		var rows: int = b.path.size()
+		var hop: float = D.HOP[rows]
+		var r := int(b.t / hop)
+		if r > b.row and r <= rows:
 			b.row = r
 			sfx.emit("peg")
-		if b.t < D.HOP * (D.ROWS + 1):
+		if b.t < hop * (rows + 1):
 			continue
 		balls.remove_at(i)
 		var m: float = b.m
@@ -750,6 +674,10 @@ func _step_balls(dt: float) -> void:
 			boomed.emit(0.6, 0.2)
 		sfx.emit("jack" if m >= 5 else "hit" if m >= 1.3 else "blank")
 		pay("plinko", b.p * m * b.b)
+		if b.lack > 0:
+			sfx.emit("big")
+			popped.emit("첫 손님 보너스!", "plinko", true)
+			pay("plinko", b.p * b.lack)
 
 
 # ───────── 룰렛 ─────────
@@ -798,74 +726,125 @@ func _step_wheel(dt: float) -> void:
 
 
 # ───────── 슬롯머신 ─────────
-static func slot_pay(k: Array) -> float:
-	if k[0] == k[1] and k[1] == k[2]:
-		return 0.0 if k[0] == D.BL else D.SLOT3[k[0]]
-	var bars := 0
-	var ch := 0
-	for a in k:
-		if a == D.B1 or a == D.B2 or a == D.B3:
-			bars += 1
-		elif a == D.CH:
-			ch += 1
-	return D.SLOT_BAR if bars == 3 else D.SLOT_CH2 if ch == 2 else D.SLOT_CH1 if ch == 1 else 0.0
+## 멈춘 자리에서 맞은 줄과 배수. 만능 그림은 어떤 그림과도 맞는다
+static func slot_eval(st: Array, at: Array) -> Dictionary:
+	var m := 0.0
+	var hit := []
+	var near := false
+	for i in D.LINES.size():
+		var q := D.WILD
+		var odd := 0 # 첫 그림과 다른 그림의 수
+		var c := []
+		for r in 3:
+			c.append(st[r][posmod(at[r] + D.LINES[i][r] - 1, D.REEL_LEN)])
+			if c[r] != D.WILD:
+				if q == D.WILD:
+					q = c[r]
+				elif c[r] != q:
+					odd += 1
+		if odd == 0:
+			hit.append(i)
+			m += D.SLOT_PAY[q]
+		elif c[0] == c[1] or c[1] == c[2] or c[0] == c[2] or D.WILD in c:
+			near = true
+	return {m = m, hit = hit, near = near}
 
 
-static func _stop() -> int:
-	var r := randi() % 128
-	for i in D.REEL.size():
-		r -= D.REEL[i]
-		if r < 0:
-			return i
-	return D.BL
+## 고른 그림이 한 줄에 셋 나오는 자리
+static func slot_line(st: Array, q: int) -> Array:
+	var ln: Array = D.LINES.pick_random()
+	return range(3).map(func(r):
+		var on := range(D.REEL_LEN).filter(func(i): return st[r][i] == q)
+		return posmod(on.pick_random() - ln[r] + 1, D.REEL_LEN))
 
 
-## 나온 그림이 있는 칸을 릴에서 고른다. 아깝게 빗나간 것처럼 보이도록 고르지 않고 고르게 뽑는다
-static func reel_at(k: Array) -> Array:
-	return k.map(func(q):
-		var at := []
-		for i in D.STRIP.size():
-			if D.STRIP[i] == q:
-				at.append(i)
-		return at.pick_random())
+## 릴 하나만 다시 돌릴 때 평균이 가장 좋은 릴
+static func best_reel(st: Array, at: Array) -> int:
+	var best := 0
+	var top := -1.0
+	for r in 3:
+		var sum := 0.0
+		var a := at.duplicate()
+		for i in D.REEL_LEN:
+			a[r] = i
+			sum += slot_eval(st, a).m
+		if sum > top:
+			top = sum
+			best = r
+	return best
+
+
+## 붙잡기: i번 릴만 다시 돌린다
+func hold_pick(i: int) -> void:
+	if spin.is_empty() or not spin.has("wait"):
+		return
+	spin.erase("wait")
+	spin.at[i] = randi() % D.REEL_LEN
+	spin.ends[i] = spin.t + 1.1
+	spin.end = spin.t + 1.3
+	spin.stop = 2
+	spin.held = i
+	s.hold_n = D.HOLD[s.lv.s_hold]
+	sfx.emit("spin")
 
 
 func _step_slot(dt: float) -> void:
 	if not spin.is_empty():
 		spin.t += dt
-		var stop := 3 if spin.t >= 2.1 else 2 if spin.t >= 1.5 else 1 if spin.t >= 1.0 else 0
+		if spin.has("wait"): # 붙잡을지 기다린다. 자동이거나 오래 두면 알아서 고른다
+			spin.wait -= dt
+			if spin.wait <= 0:
+				hold_pick(best_reel(spin.st, spin.at))
+			return
+		var stop: int = spin.ends.filter(func(e): return spin.t >= e).size()
 		if stop > spin.stop:
 			spin.stop = stop
 			sfx.emit("stop")
-		if spin.t >= 2.3:
-			var w := spin
-			spin = {}
-			reel = w.at
-			if w.m > 0:
-				if w.m >= 100:
-					boomed.emit(1.5, 0.6)
-					_say("대박! %s배 당첨!" % D.comma(int(w.m)), 6)
-				sfx.emit("jack" if w.m >= 10 else "hit" if w.m > 1 else "clink")
-				pay("slot", w.p * w.m * w.b)
+		if spin.t < spin.end:
+			return
+		var w := spin
+		var r := slot_eval(w.st, w.at)
+		if r.m == 0 and r.near and not w.has("held") and s.lv.s_hold and s.hold_n <= 0:
+			w.wait = 0.6 if w.auto else 6.0
+			sfx.emit("up")
+			return
+		spin = {}
+		reel = w.at
+		won_lines = r.hit
+		var m: float = r.m * clampi(r.hit.size(), 1, D.COMBO[s.lv.s_combo])
+		_note("slot", m, w.no)
+		if w.no == D.FIRST and s.first.slot < D.FIRST_SUM:
+			sfx.emit("big")
+			popped.emit("첫 손님 보너스!", "slot", true)
+			pay("slot", w.p * (D.FIRST_SUM - s.first.slot))
+		if m == 0:
+			s.gauge.slot += 1.0
+			return
+		if r.hit.size() > 1 and s.lv.s_combo:
+			popped.emit("%d줄! %d배" % [r.hit.size(), mini(r.hit.size(), D.COMBO[s.lv.s_combo])], "slot", true)
+		if w.twice:
+			m *= 2.0
+		if m >= 50:
+			boomed.emit(1.5, 0.6)
+			_say("대박! %s배 당첨!" % D.comma(int(m)), 6)
+		sfx.emit("jack" if m >= 10 else "hit" if m > 1 else "clink")
+		pay("slot", w.p * m * w.b)
 	elif not slot_q.is_empty():
 		var b: Dictionary = slot_q.pop_front()
-		var k := [_stop(), _stop(), _stop()]
-		var m := slot_pay(k)
+		var st := strips()
+		var at := [randi() % D.REEL_LEN, randi() % D.REEL_LEN, randi() % D.REEL_LEN]
+		var m: float = slot_eval(st, at).m
+		b.twice = s.devil > 0
+		if s.devil > 0:
+			s.devil -= 1
+		s.hold_n = maxi(0, s.hold_n - 1)
 		if _full("slot"):
-			k = [D.B1, D.B2, D.B3]
-			k.shuffle()
-			m = D.SLOT_BAR
-		elif _owed("slot", m):
-			k = [D.CH, D.CH, D.BL]
-			k.shuffle()
-			m = D.SLOT_CH2
-			if s.n.slot == D.FIRST:
-				k = [D.B1, D.B2, D.B1]
-				m = D.SLOT_BAR
-		elif m == 0:
-			s.gauge.slot += 1.0
-		_note("slot", m)
-		b.merge({k = k, at = reel_at(k), m = m, t = 0.0, stop = 0})
+			at = slot_line(st, D.PIG)
+			s.devil = D.DEVIL[s.lv.s_devil]
+		elif _owed("slot", m, b.no):
+			at = slot_line(st, D.PIG if b.no >= D.FIRST else D.CLOVER)
+		won_lines = []
+		b.merge({st = st, at = at, t = 0.0, stop = 0, ends = [1.0, 1.5, 2.1], end = 2.3})
 		spin = b
 		sfx.emit("spin")
 
@@ -1077,7 +1056,7 @@ func _step_hot(dt: float) -> void:
 func _step_broke(dt: float) -> void:
 	var busy: bool = not s.cur.is_empty() or not s.q.is_empty() or not s.pile.is_empty() or not hand.is_empty() or not rat.is_empty() or s.sh > 0 \
 		or not spin.is_empty() or not slot_q.is_empty() or not wheel.is_empty() or not wheel_q.is_empty() or not balls.is_empty() \
-		or not drops.is_empty() or s.floor >= 1 or push_wait > 0
+		or pusher.live or pusher.q > 0 or pusher.won > 0 or s.floor >= 1 or push_wait > 0
 	if s.cash >= price() or busy or s.pot.mach >= price() or s.pot.stock >= price():
 		s.broke = 0.0
 		return
@@ -1107,9 +1086,8 @@ func snapshot() -> Dictionary:
 		back += spin.p
 	if not wheel.is_empty():
 		back += wheel.p
-	for d in drops:
-		c.pu.append([d.x, 50.0, 5.0 if d.g else 1.0, d.g])
-	c.cash += back
+	c.cash += back + pusher.q * price()
+	c.floor += roundf(pusher.won * price() * bonus("push"))
 	if not cap.is_empty():
 		c.item = cap.it
 	c.pile.append_array(hand.duplicate(true))
@@ -1128,9 +1106,12 @@ func restore(d: Variant) -> bool:
 			if typeof(d[k]) != typeof(f[k]):
 				return false
 			f[k] = d[k]
+	var before_pins: bool = not d.lv.has("pins")
 	var before_shop: bool = not d.lv.has("kind") # 아래에서 빈 칸을 채우면 d.lv도 함께 바뀌므로 먼저 본다
 	for k in ["lv", "mlv", "n", "first", "gauge", "ratio", "pot"]:
 		f[k].merge(fresh()[k])
+	if before_pins and f.on.has("plinko"): # 칸을 늘리기 전 저장본: 쓰던 9칸과 위험도를 그대로 쓴다
+		f.lv.pins = 4
 	if before_shop: # 상점이 생기기 전 저장본: 쓰던 복권은 그대로 쓴다
 		f.lv.kind = 2 if f.on.has("stock") else 1 if D.PLAY.any(func(m): return f.on.has(m)) else 0
 	for u in D.UP: # 예전 저장본의 긁개 단계는 지금 있는 단계까지만
@@ -1140,7 +1121,5 @@ func restore(d: Variant) -> bool:
 	ticket_changed.emit()
 	pile_changed.emit()
 	shelf_changed.emit()
-	if s.on.has("push") and s.pu.is_empty(): # 한 층짜리였던 저장본
-		fill_upper()
 	next_ticket()
 	return true

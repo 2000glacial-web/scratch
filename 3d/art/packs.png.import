@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://f7cx78y5r8cl"
-path="res://.godot/imported/pays_low.png-38407e8b5a0c421b22384935e16d3c1a.ctex"
+uid="uid://3niqpy0cbd3y"
+path="res://.godot/imported/packs.png-fbd1801f9b82f74d6f36b953f1035b2b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/pays_low.png"
-dest_files=["res://.godot/imported/pays_low.png-38407e8b5a0c421b22384935e16d3c1a.ctex"]
+source_file="res://art/packs.png"
+dest_files=["res://.godot/imported/packs.png-fbd1801f9b82f74d6f36b953f1035b2b.ctex"]
 
 [params]
 

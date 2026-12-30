@@ -232,7 +232,7 @@ func basic() -> void:
 		g.spilled.connect(func(_m, v, _b): won[0] = v)
 		g.feed("plinko")
 		for k in 200: g.step(0.02)
-		if won[0] != g.price() * 13.0:
+		if won[0] != g.price() * g.way().b[0]:
 			check("구슬 게이지가 차면 끝 칸", false, str(won[0]))
 	await click(find("push"))
 	check("잠긴 기계 창", main.ui.open == "unlock")
@@ -243,13 +243,15 @@ func basic() -> void:
 		await drag(find("heap"), find("push"), 12)
 		await wait(35)
 	check("돈을 끌어 기계에 넣기", s.n.push == 10, str(s.n.push))
-	for x in [-0.5, 0.5]: # 놓은 자리에 동전이 떨어지는지
-		var spot: Vector2 = at(main.machines.node.push.to_global(Vector3(x, 1.4, 0.3)))
-		await drag(find("heap"), spot, 12)
-		check("놓은 자리에 떨어짐", not main.game.drops.is_empty() and absf((main.game.drops[-1].x - 80.0) * main.Machines.DECK.x - x) < 0.06)
-		await wait(35)
+	var pu: Node3D = main.machines.pusher
+	var many: int = pu.count()
+	await click(find("press"))
+	await wait(40)
+	check("빨간 단추로 동전 넣기", s.n.push == 11 and pu.count() >= many - 6, "%d번, 동전 %d개" % [s.n.push, pu.count()])
+	while main.game.push_wait > 0:
+		await wait(10)
 	await wait(260)
-	check("첫 10번은 이득", s.floor >= 100, "바닥 %d원, 조각 %d개" % [s.floor, main.money.bodies.size()])
+	check("첫 10번은 이득", s.floor + s.cash - cash >= 100, "바닥 %d원, 조각 %d개" % [s.floor, main.money.bodies.size()])
 	var floor0: float = s.floor
 	cash = s.cash
 	var lost: Array = main.money.bodies.filter(func(b): return main.pick(at(b.position)) in ["stock", "seller", "table"])
@@ -285,9 +287,11 @@ func basic() -> void:
 		check("룰렛에 걸기: " + D.bet_name(q[1]), s.wager == q[1], str(s.wager))
 	main.ui.close()
 	# 구슬 위험도
+	s.lv.pins = 4
 	await click(find("plinko"))
 	await press_button("높음")
 	check("구슬 위험도 바꾸기", s.risk == 2)
+	s.lv.pins = 0
 	main.ui.close()
 	# 규칙이 기준표와 맞는지
 	var g = main.Game.new()
@@ -311,12 +315,57 @@ func basic() -> void:
 		ok[["half", "red", "lose"][[5, 20, 0].find(need)]] += 1
 		if got[0] != need: ok.wrong += 1
 	check("빨강은 두 배, 0은 절반, 공은 반대로", ok.wrong == 0 and ok.turn == 0 and ok.half > 0, str(ok))
-	var same := true
-	for k in 300:
-		var pic := [g._stop(), g._stop(), g._stop()]
-		var at_: Array = g.reel_at(pic)
-		same = same and range(3).all(func(i): return D.STRIP[at_[i]] == pic[i])
-	check("릴에 보이는 그림이 결과와 같음", same)
+	# 슬롯: 가로 3줄과 대각선 2줄
+	var st := [[0, 1, 2], [0, 1, 2], [0, 1, 2]]
+	for r in 3:
+		while st[r].size() < D.REEL_LEN: st[r].append([D.CHERRY, D.BELL, D.CLOVER][r])
+	check("가로 3줄이 함께 당첨", main.Game.slot_eval(st, [1, 1, 1]).hit.size() == 3, str(main.Game.slot_eval(st, [1, 1, 1])))
+	st[0][0] = D.SEVEN; st[2][0] = D.CHERRY; st[2][2] = D.SEVEN; st[1][1] = D.SEVEN; st[1][0] = D.BELL; st[0][1] = D.CLOVER; st[2][1] = D.PIG
+	var e: Dictionary = main.Game.slot_eval(st, [1, 1, 1])
+	check("대각선 당첨", D.SLOT_PAY[D.SEVEN] <= e.m and e.hit.any(func(i): return D.LINES[i][0] != D.LINES[i][1]), str(e))
+	st[1][1] = D.WILD
+	check("만능 그림도 맞음", main.Game.slot_eval(st, [1, 1, 1]).m >= D.SLOT_PAY[D.SEVEN])
+	# 구슬 판 키우기와 옛 저장본
+	g = main.Game.new()
+	check("구슬 판은 3칸으로 시작", g.way().b.size() == 3)
+	g.s.on.plinko = true
+	g.s.cash = 1e6
+	for k in [5, 7, 9]:
+		g.upgrade(D.UP.filter(func(u): return u.id == "pins")[0])
+		check("구슬 판 %d칸" % k, g.way().b.size() == k)
+	var old: Dictionary = g.snapshot()
+	for k in ["pins", "s_swap", "s_wild", "s_hold", "s_combo", "s_devil"]: old.lv.erase(k)
+	for k in ["deck", "hold_n", "devil"]: old.erase(k)
+	old.risk = 2
+	check("옛 저장본은 9칸과 위험도 그대로", g.restore(old) and g.s.lv.pins == 4 and g.s.risk == 2 and g.way().b.size() == 9)
+	# 릴 붙잡기와 도깨비 게이지
+	g = main.Game.new()
+	g.s.on.slot = true
+	g.s.n.slot = 99
+	g.s.cash = 1e6
+	g.s.lv.s_hold = 1
+	g.s.lv.s_devil = 1
+	g.s.gauge.slot = 1e3
+	g.feed("slot")
+	while not (g.spin.is_empty() and g.slot_q.is_empty()): g.step(0.05)
+	check("도깨비 게이지가 차면 큰 당첨과 2배 판", g.s.devil == D.DEVIL[1] and g.won_lines.size() > 0)
+	var held := false
+	for k in 60:
+		g.s.gauge.slot = 0.0
+		if g.s.cash < g.price(): g.s.cash = 1e6
+		g.feed("slot")
+		g.step(0.05)
+		while not g.spin.is_empty():
+			if g.spin.has("wait") and not held:
+				var a: Array = g.spin.at.duplicate()
+				g.hold_pick(1)
+				held = g.spin.at[0] == a[0] and g.spin.at[2] == a[2] and g.s.hold_n == D.HOLD[1]
+			g.step(0.05)
+	check("릴 붙잡기", held)
+	# 동전 밀기 판을 저장하고 불러오기
+	var deck: Dictionary = pu.save_state(true)
+	var c0: int = pu.count()
+	check("동전 판 저장과 불러오기", pu.load_state(bytes_to_var(var_to_bytes(deck))) and absi(pu.count() - c0) <= 2, "%d개" % c0)
 	await click(find("slot"))
 	await wait(3)
 	await press_button("돈 넣기")
@@ -336,6 +385,15 @@ func basic() -> void:
 	check("주식 팔기", s.sh == 0)
 	main.ui.close()
 	await key(KEY_RIGHT)
+	await click(find("shop_reel"))
+	check("상점의 슬롯 부품 창", main.ui.open == "reel")
+	await wait(3)
+	s.cash = 5000.0
+	await press_button(D.won(400))
+	check("슬롯 부품 사기", s.lv.s_swap == 1)
+	main.ui.close()
+	await click(find("shop_pins"))
+	check("상점에서 구슬 판 사기", s.lv.pins == 1, str(s.lv.pins))
 	await click(find("shop_mach"))
 	check("상점의 기계 강화 창", main.ui.open == "mups")
 	main.ui.close()
@@ -345,7 +403,7 @@ func basic() -> void:
 		while main.game.upgrade(u): pass
 	check("모두 사기", D.UP.all(func(u): return main.game.cost(u) < 0))
 	main.ui.close()
-	for id in ["tier", "mups", "ratio", "shelf", "cmd", "menu", "reset", "door", "win"]:
+	for id in ["tier", "mups", "reel", "ratio", "shelf", "cmd", "menu", "reset", "door", "win"]:
 		main.ui.show_panel(id)
 		await wait(3)
 		var r: Rect2 = main.ui.panel.get_global_rect()
@@ -369,8 +427,7 @@ func basic() -> void:
 func soak() -> void:
 	for m in D.M:
 		s.on[m] = true
-	main.game.fill_push()
-	s.lv = {brush = 2, tier = 5, band = 1, kind = 2, rat = 3, crane = 2, feed = 4, bot = 1}
+	s.lv.merge({brush = 2, tier = 5, band = 1, kind = 2, rat = 3, crane = 2, feed = 4, bot = 1, pins = 4, s_swap = 5, s_wild = 3, s_hold = 3, s_combo = 2, s_devil = 3}, true)
 	s.tier = 5
 	s.mlv = {push = 8, plinko = 8, wheel = 8, slot = 8}
 	s.n = {push = 99, plinko = 99, wheel = 99, slot = 99}

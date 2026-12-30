@@ -34,16 +34,23 @@ const FULL = 'xmlns="http://www.w3.org/2000/svg"';
 const icons = () => `<svg ${FULL} width="512" height="192" shape-rendering="geometricPrecision">` + I.map((p, i) =>
   `<g transform="translate(${i % 8 * 64} ${Math.floor(i / 8) * 64}) translate(4 4) scale(.875)" fill="#fff" fill-opacity=".55" stroke="#17131a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${p}</g>`).join('') + '</svg>';
 
-const bar = (n, c) => Array.from({ length: n }, (_, i) => { const h = 22, y = 64 - (n * 27 - 5) / 2 + i * 27; return `<rect x="16" y="${y}" width="96" height="${h}" rx="3" fill="${c}" stroke="#1a1416" stroke-width="4"/><text x="64" y="${y + 17}" font-size="18" font-weight="900" font-family="Arial" text-anchor="middle" fill="#fff6dc">BAR</text>`; }).join('');
-const cherry = '<path d="M42 82Q58 34 92 22Q92 54 88 78" fill="none" stroke="#2c6b35" stroke-width="7"/><path d="M92 22q-26-12-44 8q24 8 44-8" fill="#4aa04f" stroke="#1a1416" stroke-width="4"/><circle cx="42" cy="90" r="21" fill="#d8262c" stroke="#1a1416" stroke-width="4"/><circle cx="87" cy="92" r="21" fill="#d8262c" stroke="#1a1416" stroke-width="4"/><circle cx="35" cy="83" r="5" fill="#ffb3a8"/><circle cx="80" cy="85" r="5" fill="#ffb3a8"/>';
-const SY = {
-  J: '<path d="M64 8l16 34 38 5-28 27 7 38-33-19-33 19 7-38L10 47l38-5z" fill="#ffc62e" stroke="#1a1416" stroke-width="5"/><circle cx="64" cy="64" r="16" fill="#d8262c" stroke="#1a1416" stroke-width="4"/>',
-  7: '<path d="M22 20h84v20Q74 66 70 110H40Q44 70 76 44H40v10H22z" fill="#d8262c" stroke="#1a1416" stroke-width="6" stroke-linejoin="round"/>',
-  3: bar(3, '#7b2f8f'), 2: bar(2, '#1f6e9c'), 1: bar(1, '#b3521f'), C: cherry, _: '' };
-const STRIP = ['J', '_', '1', '_', '7', '_', '2', '_', 'C', '_', '1', '_', '3', '_', '2', '_', '1', '_', '7', '_', '3', '_']; // data.gd의 STRIP과 같은 차례
-const strip = () => `<svg ${FULL} width="128" height="${128 * 22}"><rect width="128" height="100%" fill="#efe6cf"/>` + STRIP.map((k, i) => `<g transform="translate(0 ${i * 128})">${SY[k]}</g>`).join('') + '</svg>';
-// 릴 위아래 유리에 붙는 배당 그림판
-const pays = l => `<svg ${FULL} width="1024" height="128"><rect width="1024" height="128" fill="#2a0b0b"/><rect x="4" y="4" width="1016" height="120" fill="none" stroke="#e0a63a" stroke-width="5"/>` + l.map(([k, v], i) => `<g transform="translate(${14 + i * 336} 0)">${[0, 1, 2].map(n => `<g transform="translate(${n * 56} 34) scale(.46)"><rect x="4" y="0" width="118" height="128" rx="8" fill="#efe6cf"/>${SY[k]}</g>`).join('')}<text x="246" y="80" font-family="Arial" font-weight="900" font-size="48" text-anchor="middle" fill="#ffd75a">${v}</text></g>`).join('') + '</svg>';
+// 슬롯 그림 7개: 별, 7, 돼지, 클로버, 종, 체리, 만능(도깨비). 작게 그려서 도트로 키운다
+const ST = 'stroke="#241a22" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"';
+const SY = [
+  `<path d="M64 10l16 34 38 5-28 27 7 38-33-19-33 19 7-38L10 49l38-5z" fill="#ffc62e" ${ST}/><path d="M64 26l9 22 20 4" fill="none" stroke="#fff3b0" stroke-width="6"/>`,
+  `<path d="M22 18h84v22Q74 66 70 112H38Q44 72 74 44H40v12H22z" fill="#d8262c" ${ST}/><path d="M30 26h66" stroke="#ff8a7a" stroke-width="6"/>`,
+  `<path d="M30 34l-6-22 24 12M98 34l6-22-24 12" fill="#e8788c" ${ST}/><ellipse cx="64" cy="66" rx="48" ry="42" fill="#f79aa6" ${ST}/><ellipse cx="64" cy="78" rx="20" ry="14" fill="#ffc9cf" ${ST}/><circle cx="57" cy="78" r="4" fill="#241a22"/><circle cx="71" cy="78" r="4" fill="#241a22"/><circle cx="42" cy="56" r="6" fill="#241a22"/><circle cx="86" cy="56" r="6" fill="#241a22"/>`,
+  `<path d="M66 66q4 30 22 46" fill="none" stroke="#2c6b35" stroke-width="10"/>` + [0, 90, 180, 270].map(d => `<path d="M64 62C40 44 34 18 50 14Q60 12 64 26Q68 12 78 14C94 18 88 44 64 62Z" fill="#4cb356" ${ST} transform="rotate(${d + 45} 64 62)"/>`).join('') + '<circle cx="64" cy="62" r="6" fill="#d8f5a8"/>',
+  `<path d="M20 92Q36 80 36 50a28 28 0 0 1 56 0Q92 80 108 92z" fill="#f0a52c" ${ST}/><path d="M48 46q2-14 14-16" fill="none" stroke="#fff0b8" stroke-width="7"/><circle cx="64" cy="102" r="11" fill="#c9701c" ${ST}/><path d="M64 22V12" ${ST}/>`,
+  `<path d="M42 82Q58 34 92 22Q92 54 88 78" fill="none" stroke="#2c6b35" stroke-width="8"/><path d="M92 20q-28-12-46 10q26 8 46-10" fill="#4aa04f" ${ST}/><circle cx="40" cy="90" r="23" fill="#d8262c" ${ST}/><circle cx="88" cy="92" r="23" fill="#d8262c" ${ST}/><path d="M30 84q2-6 8-8M78 86q2-6 8-8" fill="none" stroke="#ffb3a8" stroke-width="6"/>`,
+  `<rect x="4" y="4" width="120" height="120" rx="16" fill="#e9b23c" ${ST}/><path d="M54 32L64 6l10 26z" fill="#f3e6c4" ${ST}/><path d="M18 66Q10 34 34 34Q40 20 64 26Q88 20 94 34Q118 34 110 66z" fill="#1c1519" ${ST}/><ellipse cx="64" cy="74" rx="43" ry="40" fill="#2f9187" ${ST}/><path d="M28 44l28 12M100 44L72 56" stroke="#1c1519" stroke-width="10"/><circle cx="44" cy="66" r="11" fill="#fff6dc" ${ST}/><circle cx="84" cy="66" r="11" fill="#fff6dc" ${ST}/><circle cx="45" cy="67" r="4" fill="#c3262b"/><circle cx="83" cy="67" r="4" fill="#c3262b"/><ellipse cx="64" cy="78" rx="12" ry="8" fill="#56b5a5" stroke="#241a22" stroke-width="4"/><path d="M38 92h52q-6 16-26 16T38 92z" fill="#5a0f18" ${ST}/><path d="M44 94l5 10 5-10M74 94l5 10 5-10" fill="#fff6dc"/>`,
+];
+const symbols = () => `<svg ${FULL} width="280" height="40">` + SY.map((g, i) => `<g transform="translate(${i * 40 + 2} 2) scale(.28)">${g}</g>`).join('') + '</svg>';
+
+// 구멍가게 물건 8칸(48x64씩)과 달력, 담배 간판 대신 쓰는 둥근 간판. 모두 지어낸 물건이다
+const PK = [['뻥튀기', '#f0d9a0', '#c0392b'], ['감자칩', '#e8b72e', '#7a2d12'], ['새우맛', '#e2574c', '#fff3d0'], ['라면', '#d8421f', '#ffe27a'], ['쫀드기', '#f08a3c', '#fff'], ['사탕', '#e58ab8', '#fff'], ['김', '#1f5b3a', '#f4e3a4'], ['초코', '#5b3320', '#f7d9a8']];
+const packs = () => `<svg ${FULL} width="384" height="64">` + PK.map(([n, a, b], i) => `<g transform="translate(${i * 48} 0)"><rect width="48" height="64" fill="${a}"/><path d="M0 4H48M0 60H48" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-dasharray="3 2"/><circle cx="24" cy="44" r="11" fill="${b}" opacity=".85"/><circle cx="20" cy="41" r="4" fill="${a}"/><circle cx="28" cy="47" r="3" fill="${a}"/><text x="24" y="25" font-family="G" font-size="${n.length > 2 ? 14 : 18}" text-anchor="middle" fill="${b}">${n}</text></g>`).join('') + '</svg>';
+const calendar = () => `<svg ${FULL} width="96" height="128"><rect width="96" height="128" fill="#f3ead2"/><rect width="96" height="50" fill="#7fb3c9"/><path d="M0 50L26 20 44 40 64 14 96 50z" fill="#3f7a58"/><circle cx="76" cy="14" r="7" fill="#e8543a"/><text x="48" y="72" font-family="G" font-size="18" text-anchor="middle" fill="#b3261e">12월</text>` + Array.from({ length: 31 }, (_, i) => `<rect x="${7 + (i + 2) % 7 * 12}" y="${80 + Math.floor((i + 2) / 7) * 9}" width="7" height="5" fill="${(i + 2) % 7 ? '#4a4038' : '#b3261e'}"/>`).join('') + '</svg>';
 
 const RING = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
@@ -66,9 +73,10 @@ const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" 
   const b = await chromium.launch(), pg = await b.newPage();
   const shot = async (svg, w, h, f) => { await pg.setViewportSize({ width: w, height: h }); await pg.setContent(`<style>*{margin:0}svg{display:block}</style>${svg}`); await pg.screenshot({ path: out(f), omitBackground: true }); };
   await shot(icons(), 512, 192, 'icons.png');
-  await shot(strip(), 128, 2816, 'strip.png');
-  await shot(pays([['J', '2000'], ['7', '150'], ['3', '80']]), 1024, 128, 'pays_top.png');
-  await shot(pays([['2', '40'], ['1', '30'], ['C', '20']]), 1024, 128, 'pays_low.png');
+  await shot(symbols(), 280, 40, 'symbols.png');
+  const G = `<style>@font-face{font-family:G;src:url(data:font/ttf;base64,${require('fs').readFileSync(path.join(__dirname, '../fonts/Galmuri11.ttf')).toString('base64')})}</style>`;
+  await shot(G + packs(), 384, 64, 'packs.png');
+  await shot(G + calendar(), 96, 128, 'calendar.png');
   await shot(wheel(), 1024, 1024, 'wheel.png');
   for (const k in bgs) await shot(bg(k), 512, 320, `ticket_${k}.png`);
   await shot(foil(), 380, 180, 'foil.png');
