@@ -677,52 +677,6 @@ def dokkaebi():
     return out
 
 
-def guest():
-    """빚쟁이: 검은 양복, 짧은 머리, 색안경, 금목걸이, 옆구리의 일수 가방. 허리 위만 보인다"""
-    S_, SK, SH = (0.022, 0.022, 0.03), (0.52, 0.3, 0.19), (0.32, 0.03, 0.04)
-    body = clay([ell((0, 0.1, 9.2), (2.0, 1.35, 3.2)), ell((0, 0, 12.0), (2.35, 1.45, 2.3)), ell((-2.0, 0.1, 13.2), (1.05, 1.0, 0.85)), ell((2.0, 0.1, 13.2), (1.05, 1.0, 0.85)), ell((0, 0.15, 13.7), (1.3, 0.95, 0.8)),
-                 ell((2.75, -0.1, 11.4), (0.8, 0.85, 1.9), (0, -8, 0)), ell((2.7, -1.1, 9.6), (0.75, 1.5, 0.7), (18, 0, 25))], 0.11, 14, 11000)
-    def suit(c, n):
-        w = 0.15 + (c.z - 10.5) * 0.24
-        if c.y < 0 and abs(c.x) < w and c.z > 10.5:
-            return SH if c.z < 13.9 else SK
-        if c.y < 0 and abs(abs(c.x) - w - 0.28) < 0.3 and c.z > 10.4:
-            return (0.045, 0.045, 0.06)
-        return S_
-    out = [paint(body, suit, "rough", 0.12)]
-    face = [ell((0, 0.05, 16.0), (0.92, 1.0, 1.25)), ell((0, -0.2, 15.2), (0.82, 0.8, 0.62)), ell((0, 0.2, 14.4), (0.72, 0.72, 0.9)), ell((0, -0.98, 15.85), (0.16, 0.2, 0.34)), ell((0, -1.06, 15.62), (0.24, 0.17, 0.14)), ell((0, -0.86, 16.42), (0.72, 0.2, 0.13)), ell((0, -0.88, 15.12), (0.42, 0.18, 0.1))]
-    face += [ell((s * 0.93, 0.12, 15.9), (0.12, 0.24, 0.34)) for s in (-1, 1)]
-    head = clay(face, 0.075, 5, 3400)
-    def skin(c, n):
-        if c.z > 16.72 + 0.35 * max(0, -c.y) or (c.y > 0.05 and c.z > 15.5 and abs(c.x) > 0.3) or (c.y > 0.5 and c.z > 15.0):
-            return (0.02, 0.018, 0.018)
-        if abs(c.z - 15.12) < 0.03 and c.y < -0.7: return (0.1, 0.03, 0.03)
-        k = mix((0.3, 0.15, 0.09), SK, 0.6 - n.y * 0.5)
-        return mix(k, (0.14, 0.1, 0.09), 0.55) if c.z < 15.35 and n.y < 0.4 and c.z > 14.7 else k # 까끌한 턱
-    out.append(paint(head, skin, "rough", 0.1))
-    for s in (-1, 1): # 색안경
-        g = new(bpy.ops.mesh.primitive_cube_add, (s * 0.42, -0.98, 16.08), (0.36, 0.05, 0.21), (0, s * 5, s * 12), size=2)
-        out.append(paint(g, (0.01, 0.008, 0.012), "shiny", 0))
-        out.append(paint(tube([(s * 0.78, -0.86, 16.2), (s * 0.98, 0.1, 16.15)], 0.035, 0.035, 5), (0.7, 0.5, 0.15), "gold", 0))
-    out.append(paint(tube([(-0.12, -1.05, 16.15), (0.12, -1.05, 16.15)], 0.04, 0.04, 5), (0.7, 0.5, 0.15), "gold", 0))
-    for i in range(15): # 금목걸이
-        t = math.pi * (i / 14)
-        out.append(paint(ell((-0.72 * math.cos(t), -0.62 - 0.75 * math.sin(t), 13.95 - 0.95 * math.sin(t)), 0.095, sub=1), (0.9, 0.62, 0.15), "gold", 0))
-    out.append(paint(tube([(0.3, -1.0, 16.75), (0.55, -0.95, 16.45), (0.62, -0.92, 15.9)], 0.02, 0.012, 5), (0.33, 0.12, 0.09), "rough", 0)) # 흉터
-    for q in out[1:]: # 머리를 조금 크게
-        if min(v.co.z for v in q.data.vertices) > 13.4:
-            q.data.transform(Matrix.Translation((0, 0, 14.0)) @ Matrix.Scale(1.2, 4) @ Matrix.Translation((0, 0, -14.0)))
-            q.data.update()
-    bag = new(bpy.ops.mesh.primitive_cube_add, (1.55, -1.75, 9.9), (1.15, 0.24, 0.75), (0, -6, 8), size=2)
-    out.append(paint(bag, (0.17, 0.075, 0.03), "glaze", 0.12))
-    out.append(paint(new(bpy.ops.mesh.primitive_cube_add, (1.5, -2.02, 10.45), (0.95, 0.03, 0.05), (0, -6, 8), size=2), (0.8, 0.6, 0.2), "gold", 0))
-    # 유리를 두드리는 손: 어깨가 원점인 팔
-    arm = [paint(clay([ell((0, 0, 0), (0.85, 0.85, 0.85)), ell((-0.15, -0.35, -1.2), (0.68, 0.7, 1.35), (-14, 0, 0)), ell((0, -1.4, -1.75), (0.55, 1.35, 0.55), (-28, 0, 0)), ell((0.02, -2.2, -1.25), (0.46, 0.6, 0.48), (-32, 0, 0))], 0.09, 6, 1300), S_, "rough", 0.1)]
-    arm.append(paint(clay([ell((0.03, -2.85, -0.85), (0.4, 0.42, 0.42))] + [ell((-0.26 + k * 0.19, -3.15, -0.68), (0.1, 0.17, 0.24), sub=3) for k in range(4)] + [ell((0.4, -2.95, -0.7), (0.12, 0.3, 0.13), (20, 0, 20), 3)], 0.05, 3, 1000), SK, "rough", 0.06))
-    arm.append(paint(ell((-0.07, -3.34, -0.6), (0.1, 0.05, 0.1), sub=2), (0.9, 0.62, 0.15), "gold", 0))
-    return {"body": out, "arm": (arm, (-2.35, -0.1, 13.0))}
-
-
 def hat():
     """동물 세트의 생쥐 모자: 작은 중절모. 원점은 정수리"""
     B = (0.42, 0.03, 0.05)
@@ -749,7 +703,7 @@ def save(name, objs):
     print(name, n, "tris")
 
 
-ALL = [("stone", stone), ("cactus", cactus), ("duck", duck), ("mushroom", mushroom), ("cat", cat), ("clover", clover), ("globe", globe), ("pig", pig), ("rat", rat), ("hat", hat), ("dokkaebi", dokkaebi), ("guest", guest),
+ALL = [("stone", stone), ("cactus", cactus), ("duck", duck), ("mushroom", mushroom), ("cat", cat), ("clover", clover), ("globe", globe), ("pig", pig), ("rat", rat), ("hat", hat), ("dokkaebi", dokkaebi),
        ("rice", rice), ("egg", egg), ("bun", bun), ("ramen", ramen), ("tea", tea), ("milk", milk), ("coffee", coffee), ("soju", soju), ("energy", energy), ("bread", bread), ("water", water)]
 
 if __name__ == "__main__":

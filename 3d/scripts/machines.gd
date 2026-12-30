@@ -324,7 +324,7 @@ func _slot() -> void:
 			K.cyl(set_, q[1] / 2 + 0.014, 0.07, iron, Vector3(x, q[0], q[2]), Vector3(0, 0, 90), -1, 10)
 	K.box(set_, Vector3(0.26, 0.17, 0.05), iron, Vector3(0, 0.535, 0.4)) # 가운데 자물쇠
 	K.cyl(set_, 0.045, 0.02, K.flat(Color(1.0, 0.68, 0.18), 0.5, 0.35), Vector3(0, 0.535, 0.43), Vector3(90, 0, 0), -1, 14)
-	_goblin(set_, n)
+	_goblin(n)
 	K.bake(set_)
 	for i in 3:
 		var m := ShaderMaterial.new()
@@ -347,24 +347,15 @@ func _slot() -> void:
 	_glass(n)
 
 
-## 도깨비 얼굴: 외뿔, 부리부리한 눈, 주먹코, 씩 웃는 입. 옆에 도깨비방망이와 도깨비불이 있다.
+## 도깨비 얼굴: 긴 뿔 두 개가 난 붉은 가면. 옆에 도깨비불이 있다.
 ## 눈은 꽝 게이지를 보여 준다
-func _goblin(set_: Node3D, n: Node3D) -> void:
+func _goblin(n: Node3D) -> void:
 	var at := Vector3(0, 1.735, 0.36)
 	var face_ := Deco.model("dokkaebi")
 	face_.position = at
 	face_.rotation_degrees.x = 4
 	face_.scale = Vector3.ONE * 1.2
 	n.add_child(face_)
-	var club := K.tex("wood", 3.0, 0.0, 0.7)
-	# 도깨비방망이: 왼쪽 위로 비스듬히
-	var c := at + Vector3(-0.31, 0.2, 0.0)
-	var dir := Vector3(0, 1, 0).rotated(Vector3(0, 0, 1), deg_to_rad(38))
-	K.cyl(set_, 0.026, 0.34, club, c, Vector3(0, 0, 38), 0.058, 10)
-	K.ball(set_, 0.058, club, c + dir * 0.17, Vector3.ONE, 10)
-	for k in 9:
-		var side := Vector3(cos(k * 2.4), 0, absf(sin(k * 2.4)) + 0.3).normalized().rotated(Vector3(0, 0, 1), deg_to_rad(38))
-		K.ball(set_, 0.014, club, c + dir * (0.0 + k * 0.021) + side * (0.043 + k * 0.0017), Vector3.ONE, 6)
 	eyes = K.glow(Color(1.0, 0.45, 0.1), 0.6)
 	for x in [-1, 1]: # 움푹한 눈구멍 안의 눈빛
 		K.ball(face_, 0.0125, eyes, Vector3(x * 0.028, 0.1375, 0.036), Vector3(1.25, 0.62, 0.6), 10).rotation_degrees.z = x * 16

@@ -25,9 +25,10 @@ var goods := {}
 var lamp := SpotLight3D.new()
 var t := 0.0
 var shown_brush := -1
+const MAN := Vector3(0.0, 1.45, -0.75)
 const TOP: Array[String] = ["bread", "water", "pawn"] ## 유리 앞 상판: 빵, 생수, 장신구 매입
-var man := Node3D.new() ## 유리 너머의 빚쟁이
-var arm: Node3D
+var man: MeshInstance3D ## 유리 너머의 빚쟁이: 3D 방에 세운 납작한 그림
+var man_mat := StandardMaterial3D.new()
 var knock_t := 9.0
 var black := 0.0 ## 불이 꺼진 남은 시간. 그 사이에 나타나고 사라진다
 var here := false
@@ -105,13 +106,14 @@ func _ready() -> void:
 	for i in 3:
 		_place(TOP[i], Vector3([0.62, 0.95, 1.4][i], 0.92, -0.1))
 	K.spot(self, "hole", Vector3(0.95, 1.2, 0.3), Vector3(0, 1.52, -0.2))
-	add_child(man)
-	var m := Deco.model("guest")
-	man.add_child(m)
-	man.position = Vector3(0.02, 0.0, -0.8)
-	man.scale = Vector3.ONE * 1.1
+	man_mat.albedo_texture = load("res://art/guest.png")
+	man_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	man_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	man_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # 그림 색 그대로. 어둠만 조금 묻힌다
+	man_mat.albedo_color = Color(0.72, 0.72, 0.68)
+	man_mat.uv1_scale = Vector3(1.0 / 6.0, 1, 1)
+	man = K.plane(self, Vector2(0.92, 1.15), man_mat, MAN)
 	man.visible = false
-	arm = m.find_child("arm", true, false)
 	var cal := SubViewport.new() # 벽에 건 빚 달력
 	cal.size = Vector2i(320, 440)
 	cal.disable_3d = true
@@ -572,10 +574,20 @@ func _step_man(dt: float) -> void:
 		return
 	knock_t += dt
 	var mood: String = game.guest.get("mood", "")
-	var raise := clampf(knock_t * 6.0, 0, 1) * clampf((1.5 - knock_t) * 4.0, 0, 1) # 손을 들어 세 번 두드린다
-	arm.rotation.x = -0.9 * raise - (0.22 * absf(sin(knock_t * PI / 0.24)) if knock_t < 0.75 else 0.0) * raise
-	arm.rotation.z = -0.35 * raise
-	man.position.y = -0.03 + 0.006 * sin(t * 1.7)
-	man.rotation.x = 0.07 * maxf(0.0, sin(t * 7.0)) if mood == "happy" else 0.09 if mood == "angry" else 0.0
-	man.rotation.y = 0.06 * sin(t * 0.8) if mood == "wait" else 0.12 * sin(t * 9.0) if mood == "grumpy" else 0.0
-	man.position.z = lerpf(man.position.z, -0.66 if mood == "angry" else -0.8, 0.1)
+	# 그림은 툭툭 끊기게 움직인다 (1초에 8번)
+	var beat := floorf(t * 8.0) / 8.0
+	var f := 0
+	match mood:
+		"wait": f = (2 if fmod(knock_t, 0.25) < 0.12 else 1) if knock_t < 0.75 else 1 if knock_t < 1.3 else 0
+		"grumpy": f = 3
+		"angry": f = 4
+		"happy": f = 5
+	man_mat.uv1_offset.x = f / 6.0
+	man.position = MAN + Vector3(0, 0.008 * roundf(sin(beat * 2.0)), 0)
+	man.rotation.z = 0.0
+	if mood == "angry":
+		man.position += Vector3(0.012 * sin(beat * 40.0), 0, 0.12)
+	elif mood == "happy":
+		man.position.y += 0.02 * absf(sin(beat * 6.0))
+	elif mood == "grumpy":
+		man.rotation.z = 0.02 * sin(beat * 3.0)

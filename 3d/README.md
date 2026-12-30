@@ -33,7 +33,7 @@
 | `scripts/ticket.gd`, `money.gd`, `helpers.gd`, `deco.gd` | 복권, 바닥의 돈, 크레인과 생쥐, 장신구 |
 | `scripts/calendar.gd` | 갚는 날이 적힌 달력 |
 | `scripts/ui.gd` | 화면 위 글씨와 창 |
-| `art/models/` | 블렌더로 만든 장신구, 음식, 생쥐, 빚쟁이, 도깨비 가면 |
+| `art/models/` | 블렌더로 만든 장신구, 음식, 생쥐, 도깨비 가면 |
 | `tools/` | 무늬와 그림을 만드는 코드. `models.py`는 블렌더(`pip install bpy`)로 모형을, `icons.gd`는 그 모형으로 음식 그림을 만듦 |
 | `tests/` | 자동 점검. `bot.gd`는 회수율과 클리어 시간, `hands.gd`는 마우스 조작, `push.gd`는 동전 밀기 물리의 회수율, `look.gd`는 화면 사진 |
 

@@ -153,6 +153,11 @@ func run() -> void:
 					main.game.s.item = {f = w.substr(4)}
 					main.ui.show_panel("item")
 					await wait(20)
+				elif w.begins_with("mood"):
+					main.view = 1
+					main.yaw = 90.0
+					main.game.guest = {mood = w.substr(4), t = 99.0}
+					await wait(45)
 				elif w in ["guest", "guest0", "debt1"]:
 					main.game.s.clock = 3000.0
 					main.game.s.cash = 5000.0

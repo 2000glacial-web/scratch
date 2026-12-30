@@ -1,4 +1,4 @@
-// 복권 그림, 룰렛 판, 슬롯 그림, 지폐를 만든다. 실행: node tools/pictures.js
+// 복권 그림, 룰렛 판, 슬롯 그림, 빚쟁이, 지폐를 만든다. 실행: node tools/pictures.js
 const { chromium } = require('playwright'), path = require('path');
 const out = f => path.join(__dirname, '../art', f);
 const I = [
@@ -69,6 +69,27 @@ const bg = k => { const [a, b, c, art] = bgs[k]; return `<svg ${FULL} width="512
 const foil = () => { let p = ''; for (let i = -6; i < 30; i++) p += `<path d="M-10 ${i * 11}` + Array.from({ length: 9 }, (_, k) => `q25 ${(k % 2 ? 1 : -1) * (9 + (i * 5 + k * 3) % 8)} 50 ${(i + k) % 3 - 1}`).join('') + '"/>'; return `<svg ${FULL} width="380" height="180"><rect width="380" height="180" fill="#a9b0b8"/><g fill="none" stroke="#7f8a96" stroke-width="3">${p}</g></svg>`; };
 const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" height="48" fill="${c}"/><rect x="3" y="3" width="90" height="42" fill="none" stroke="${d}" stroke-width="2"/><circle cx="48" cy="24" r="13" fill="${d}" opacity=".45"/><text x="48" y="31" font-family="Arial" font-weight="900" font-size="19" text-anchor="middle" fill="#fffbe8" stroke="${d}" stroke-width=".8">${n}</text></svg>`;
 
+// 빚쟁이: 납작한 그림 6장 (160x200씩). 기다림, 두드림 둘, 투덜, 화남, 기쁨
+const guest = () => {
+  const O = 'stroke="#160f14" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"', SK = '#d99a6c', SD = '#a8623f', SU = '#2b2c3f', SL = '#41435f';
+  const fist = (x, y, k = 1, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})"><path d="M-14 -10Q-14 -17 -7 -16Q-1 -20 5 -16Q14 -17 14 -8L13 8Q10 15 -2 14Q-14 14 -14 4Z" fill="${SK}" ${O}/><path d="M-6 -15V-4M1 -17V-4M8 -15V-4M-13 2Q-4 -2 4 3" fill="none" stroke="#160f14" stroke-width="2.4"/><rect x="-1" y="-9" width="8" height="5" fill="#f2c230"/></g>`;
+  const cuff = (x, y, r) => `<rect x="${x - 10}" y="${y - 5}" width="20" height="10" fill="#f3ead2" ${O} transform="rotate(${r} ${x} ${y})"/>`;
+  const sleeve = d => `<path d="${d}" fill="none" stroke="#160f14" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${SU}" stroke-width="25" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const body = `<path d="M12 200L16 122Q20 98 58 92L102 92Q140 98 144 122L148 200Z" fill="${SU}" ${O}/><path d="M112 96Q138 102 140 124L143 198H122Z" fill="#1d1d2c"/><path d="M58 92L80 170 102 92Z" fill="#c3222a" ${O}/><path d="M72 104l4 8M84 118l5 7M76 134l4 7M90 102l3 6" stroke="#ffb52e" stroke-width="3"/><path d="M58 90L40 112 54 120 46 128 78 176 80 160ZM102 90L120 112 106 120 114 128 82 176 80 160Z" fill="${SL}" ${O}/><path d="M66 78H94V96L80 116 66 96Z" fill="${SD}" ${O}/><path d="M62 96Q80 134 98 96" fill="none" stroke="#7a5310" stroke-width="7"/><path d="M62 96Q80 134 98 96" fill="none" stroke="#ffcf3a" stroke-width="4" stroke-dasharray="5 2"/>`;
+  const head = (mouth, brow, tilt = 0, dy = 0, eyes = '') => `<g transform="translate(0 ${dy}) rotate(${tilt} 80 80)"><path d="M46 52q-9-3-8 7t10 9zM114 52q9-3 8 7t-10 9z" fill="${SK}" ${O}/><path d="M47 40Q48 14 80 13Q112 14 113 40L111 70Q106 90 90 95H70Q54 90 49 70Z" fill="${SK}" ${O}/><path d="M97 20Q111 26 111 42L109 70Q104 87 90 93Q101 74 99 48Z" fill="${SD}"/><path d="M46 44Q40 6 78 6Q120 4 114 44L108 32Q100 24 92 28 84 20 74 27 62 22 52 33Z" fill="#17121b" ${O}/><path d="M60 13q10-4 18-3" stroke="#5a5470" stroke-width="3.4" fill="none"/>${brow}<path d="M50 46H110L107 60Q104 65 94 65Q85 65 82 53H78Q75 65 66 65Q56 65 53 60Z" fill="#0d0b12" ${O}/><path d="M57 50l7 0-5 9zM89 50l8 0-6 10z" fill="#7fa3b8"/>${eyes}<path d="M78 58L74 71Q80 76 86 71" fill="none" ${O} stroke-width="3"/><path d="M97 66l7 14M96 74l8-3M99 80l7-3" stroke="#8c2f28" stroke-width="2.6"/>${mouth}</g>`;
+  const B = { flat: '<path d="M52 41L74 43M108 41L86 43" stroke="#17121b" stroke-width="6"/>', mad: '<path d="M52 34L76 45M108 34L84 45" stroke="#17121b" stroke-width="7"/>', up: '<path d="M53 40Q62 33 74 39M107 40Q98 33 86 39" stroke="#17121b" stroke-width="5" fill="none"/>' };
+  const M = { flat: `<path d="M66 82Q80 78 93 83" fill="none" ${O}/><path d="M91 83l12 4" stroke="#f3ead2" stroke-width="4"/><circle cx="104" cy="87" r="2.6" fill="#ff7a2e"/>`, tut: `<path d="M68 85Q78 77 92 80" fill="none" ${O}/>`, yell: `<path d="M62 78Q80 72 98 78Q98 97 80 97Q62 97 62 78Z" fill="#4a0a10" ${O}/><path d="M66 79Q80 75 94 79V83H66Z" fill="#fff6dc"/><path d="M70 92Q80 86 90 92" fill="#c8434a"/><rect x="85" y="78" width="6" height="6" fill="#ffcf3a"/>`, grin: `<path d="M62 77Q80 84 99 74Q96 92 80 92Q65 92 62 77Z" fill="#fff6dc" ${O}/><path d="M71 81v9M80 82v10M89 80v9" stroke="#160f14" stroke-width="2"/><path d="M81 82h8v8h-8z" fill="#ffcf3a"/>` };
+  const low = sleeve('M134 128L142 176'), lowL = sleeve('M26 128L18 176');
+  const money = `<g transform="translate(38 118) rotate(-8)">${[-24, -8, 8, 24].map(a => `<g transform="rotate(${a} 0 26)"><rect x="-13" y="-30" width="26" height="46" fill="#6fae78" ${O}/><circle cy="-10" r="7" fill="#2d6a45"/></g>`).join('')}</g>`;
+  const fr = [
+    lowL + body + low + head(M.flat, B.flat),
+    body + low + sleeve('M28 128L12 156 22 110') + cuff(23, 98, 10) + fist(24, 82, 1.05, 6) + head(M.flat, B.flat, 2),
+    body + low + sleeve('M28 128L14 160 32 118') + cuff(35, 106, 14) + fist(38, 92, 1.45, 14) + head(M.tut, B.mad, 4, 2) + '<path d="M10 70L2 62M20 60L16 48M62 62L70 54" stroke="#fff1c4" stroke-width="4"/>',
+    body + sleeve('M24 130L22 166 88 160') + sleeve('M136 130L138 172 66 176') + cuff(60, 176, 4) + fist(46, 174, .95, -80) + head(M.tut, B.flat, -7, 1),
+    lowL + body + head(M.yell, B.mad, 5, 4) + sleeve('M134 128L146 160 112 138') + cuff(103, 134, 25) + `<g transform="translate(88 128) rotate(8)"><path d="M14 -13L-4 -13 -28 -9Q-34 -5 -28 -1L-8 -1 -10 13Q2 18 14 12Z" fill="${SK}" ${O}/><path d="M-8 -1H2M-9 6H2" stroke="#160f14" stroke-width="2.4"/></g>` + '<path d="M122 20l6-6M130 28l9-2M120 12l1-9" stroke="#e8453a" stroke-width="4"/>',
+    body + head(M.grin, B.up, -4, 1, '<path d="M100 47l3-9 3 9 9 3-9 3-3 9-3-9-9-3z" fill="#fff" stroke="none"/>') + low + sleeve('M28 130L16 166 34 150') + money + fist(38, 142, 1, 20)];
+  return `<svg ${FULL} width="960" height="200" shape-rendering="crispEdges"><filter id="o" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="2"/><feComponentTransfer><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer><feComposite in2="SourceAlpha" operator="over" result="d"/><feFlood flood-color="#e9dcc0"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>` + fr.map((f, i) => `<svg x="${i * 160}" width="160" height="200" viewBox="0 0 160 200"><g filter="url(#o)">${f}</g></svg>`).join('') + '</svg>'; };
+
 (async () => {
   const b = await chromium.launch(), pg = await b.newPage();
   const shot = async (svg, w, h, f) => { await pg.setViewportSize({ width: w, height: h }); await pg.setContent(`<style>*{margin:0}svg{display:block}</style>${svg}`); await pg.screenshot({ path: out(f), omitBackground: true }); };
@@ -77,6 +98,7 @@ const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" 
   const G = `<style>@font-face{font-family:G;src:url(data:font/ttf;base64,${require('fs').readFileSync(path.join(__dirname, '../fonts/Galmuri11.ttf')).toString('base64')})}</style>`;
   await shot(G + snacks(), 384, 64, 'snacks.png');
   await shot(G + ad(), 128, 176, 'ad.png');
+  await shot(guest(), 960, 200, 'guest.png');
   await shot(wheel(), 1024, 1024, 'wheel.png');
   for (const k in bgs) await shot(bg(k), 512, 320, `ticket_${k}.png`);
   await shot(foil(), 380, 180, 'foil.png');
