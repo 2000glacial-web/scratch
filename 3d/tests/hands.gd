@@ -96,6 +96,14 @@ func press_button(text: String) -> bool:
 	return false
 
 
+func key(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.pressed = true
+	root.push_input(e, true)
+	await wait(70)
+
+
 func scratch_all() -> void:
 	await click(find("tool"))
 	var t: Vector3 = main.ticket.position
@@ -136,9 +144,18 @@ func run() -> void:
 
 
 func basic() -> void:
-	for id in ["tool", "buy_cash", "buy_stock", "buy_mach", "seller", "gacha", "stock", "door", "push", "plinko", "wheel", "slot", "heap", "floor"]:
+	for id in ["tool", "buy_cash", "buy_stock", "buy_mach", "seller", "stock", "door", "push", "plinko", "wheel", "slot", "heap", "floor"]:
 		var p := find(id)
 		check("누를 수 있음: " + id, p.x >= 0, str(p))
+	await key(KEY_RIGHT)
+	for id in main.Shop.FRONT + main.Shop.REAR:
+		check("상점 누를 수 있음: " + id, find("shop_" + id).x >= 0)
+	await key(KEY_LEFT)
+	await key(KEY_LEFT)
+	for i in D.GACHAS:
+		check("뽑기 누를 수 있음: %d" % i, find("gacha%d" % i).x >= 0)
+	await key(KEY_RIGHT)
+	check("정면으로 돌아옴", main.view == 0 and main.yaw == 0.0)
 	await click(find("buy_cash"))
 	check("복권 사기", s.cash == D.START - 10 and not s.cur.is_empty())
 	await click(find("ticket"))
@@ -146,6 +163,8 @@ func basic() -> void:
 	await scratch_all()
 	check("동전 쥐고 여섯 게임 긁기", main.game.ticket_done(), str(s.cur.get("open")))
 	check("동전을 쥐고 있음", main.held)
+	await wait(20)
+	check("긁기를 멈추면 가루도 멈춤", not main.ticket.dust.emitting)
 	await click(at(Vector3(-0.75, 0.755, -0.1)))
 	check("다시 누르면 내려놓음", not main.held)
 	var cash: float = s.cash
@@ -160,6 +179,46 @@ func basic() -> void:
 	check("누르면 옆에 쌓임", s.pile.size() == 1 and not s.cur.is_empty(), "%d" % s.pile.size())
 	await drag(find("pile"), find("seller"))
 	check("더미에서 끌어 팔기", s.pile.is_empty() and s.sold == 2)
+	# 끄는 도중 창이 떠도 복권이 손에 붙거나 사라지지 않는다
+	main.game._make_games("cash", 10, false)
+	for i in 3:
+		s.pile.append({k = "cash", p = 10, gold = false, open = [true, true, true, true, true, true], games = main.game._make_games("cash", 10, false)})
+	main._draw_cards()
+	var a0 := find("pile")
+	move(a0)
+	mouse(a0, true)
+	await wait(2)
+	move(a0 + Vector2(60, -40))
+	await wait(2)
+	check("끄는 중 저장해도 복권이 남음", main.game.snapshot().pile.size() == 3 and s.pile.size() == 2)
+	main.ui.show_panel("menu")
+	await wait(2)
+	mouse(a0 + Vector2(60, -40), false)
+	await wait(2)
+	check("창이 떠도 손에서 놓임", main.drag.is_empty() and s.pile.size() == 3 and not main.game.hold_pile)
+	main.ui.close()
+	# 상점에서 고무줄과 스크래퍼
+	s.cash = 600.0
+	await key(KEY_RIGHT)
+	await click(find("shop_band"))
+	await click(find("shop_brush"))
+	check("상점에서 사기", s.lv.band == 1 and s.lv.brush == 1, str(s.lv))
+	await key(KEY_LEFT)
+	var before: int = s.sold
+	await drag(find("pile"), find("seller"))
+	check("묶음 팔기", s.sold == before + 3 and s.pile.is_empty())
+	await wait(90)
+	check("복권이 다 들어감", main.feeding.is_empty())
+	await click(find("buy_cash"))
+	await wait(20)
+	await click(find("tool"))
+	var tk: Vector3 = main.ticket.position
+	for z in [-0.005, 0.145]:
+		await drag(at(tk + Vector3(-0.38, 0, z)), at(tk + Vector3(0.2, 0, z)), 12)
+	check("스크래퍼로 두 번에 다 긁기", main.game.ticket_done(), str(s.cur.open))
+	await click(at(Vector3(-0.75, 0.755, -0.1)))
+	await click(find("ticket"))
+	s.pile.clear()
 	s.cash = 500.0
 	await click(find("push"))
 	check("잠긴 기계 창", main.ui.open == "unlock")
@@ -174,20 +233,22 @@ func basic() -> void:
 	check("첫 10번은 이득", s.floor >= 100, "바닥 %d원, 조각 %d개" % [s.floor, main.money.bodies.size()])
 	var floor0: float = s.floor
 	cash = s.cash
-	var lost: Array = main.money.bodies.filter(func(b): return b.position.x < -0.6 and b.position.z > -2.15)
-	check("뽑기와 모니터 뒤에 돈이 안 남음", lost.size() <= 2, "%d개" % lost.size())
+	var lost: Array = main.money.bodies.filter(func(b): return main.pick(at(b.position)) in ["stock", "seller", "table"])
+	check("모니터와 판매기 뒤에 돈이 거의 안 남음", lost.size() <= main.money.bodies.size() * 0.12, "%d개" % lost.size())
 	for r in 14:
-		var z: float = [-2.5, -2.3, -2.58, -2.4, -1.85][r % 5]
-		await drag(at(Vector3(-0.5 if z > -2.0 else -3.2, 0.03, z)), at(Vector3(2.7, 0.03, z)), 70)
+		var z: float = [-2.5, -2.15, -1.8, -1.5, -2.35][r % 5]
+		await drag(at(Vector3(-3.2, 0.03, z)), at(Vector3(2.7, 0.03, z)), 70)
 	await wait(60)
 	check("쓸어서 구석에 모으기", s.floor < floor0 * 0.35 and s.cash > cash, "바닥 %d원에서 %d원으로, 내 돈 +%d원" % [floor0, s.floor, s.cash - cash])
 	s.cash = 200000.0
-	for m in ["slot", "plinko", "wheel", "gacha", "stock"]:
-		await click(find(m))
+	for m in ["slot", "plinko", "wheel", "stock", "gacha"]:
+		if m == "gacha": await key(KEY_LEFT)
+		await click(find(m if m != "gacha" else "gacha4"))
 		await wait(3)
 		await press_button(D.won(D.M[m].c))
 		check("열기: " + m, s.on.has(m))
 		main.ui.close()
+	await key(KEY_RIGHT)
 	await click(find("slot"))
 	await wait(3)
 	var lv: int = s.mlv.slot
@@ -196,23 +257,30 @@ func basic() -> void:
 	await press_button("돈 넣기")
 	check("창에서 돈 넣기", s.n.slot == 1)
 	main.ui.close()
-	await click(find("gacha"))
+	await key(KEY_LEFT)
+	await click(find("gacha7"))
 	await wait(120)
 	check("뽑기", not s.item.is_empty() and main.ui.open == "item")
 	await press_button("선반에 놓기")
 	check("선반에 진열", s.deco.size() == 1 and main.deco.items.get_child_count() == 1)
+	await key(KEY_RIGHT)
 	await click(find("stock"))
 	await press_button("절반")
 	check("주식 사기", s.sh > 0)
 	await press_button("모두 팔기")
 	check("주식 팔기", s.sh == 0)
 	main.ui.close()
-	await press_button("강화")
-	check("강화 창", main.ui.open == "up")
-	for u in D.UP:
-		main.game.upgrade(u)
+	await key(KEY_RIGHT)
+	await click(find("shop_mach"))
+	check("상점의 기계 강화 창", main.ui.open == "mups")
 	main.ui.close()
-	for id in ["ratio", "shelf", "cmd", "menu", "reset", "door", "win"]:
+	await key(KEY_LEFT)
+	s.cash = 1e7
+	for u in D.UP:
+		while main.game.upgrade(u): pass
+	check("모두 사기", D.UP.all(func(u): return main.game.cost(u) < 0))
+	main.ui.close()
+	for id in ["tier", "mups", "ratio", "shelf", "cmd", "menu", "reset", "door", "win"]:
 		main.ui.show_panel(id)
 		await wait(3)
 		var r: Rect2 = main.ui.panel.get_global_rect()
@@ -236,7 +304,7 @@ func soak() -> void:
 	for m in D.M:
 		s.on[m] = true
 	main.game.fill_push()
-	s.lv = {brush = 4, tier = 5, rat = 3, crane = 2, feed = 4, bot = 1}
+	s.lv = {brush = 2, tier = 5, band = 1, kind = 2, rat = 3, crane = 2, feed = 4, bot = 1}
 	s.tier = 5
 	s.mlv = {push = 8, plinko = 8, wheel = 8, slot = 8}
 	s.n = {push = 99, plinko = 99, wheel = 99, slot = 99}

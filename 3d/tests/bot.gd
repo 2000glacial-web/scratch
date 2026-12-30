@@ -106,7 +106,7 @@ func play(only_ticket := false) -> void:
 		if not s.lv.rat and (s.pile.size() >= 3 or (s.cash < g.price() and s.cur.is_empty() and not s.pile.is_empty())):
 			while not s.pile.is_empty():
 				g.sell_top()
-				busy += 1.3
+				busy += 1.6
 			continue
 		if s.tier > 0 and s.cash < g.price() * 4:
 			g.set_tier(-1)
@@ -130,9 +130,9 @@ func play(only_ticket := false) -> void:
 						best = m
 				for u in D.UP:
 					var c := g.cost(u)
-					if u.id == "bot" and not s.on.has("stock"): continue
+					if g.locked(u.id) != "": continue
 					if u.id == "feed" and g.open_machines().size() < 2: continue
-					if c > 0 and c < bc * (1.6 if u.id != "brush" else 0.7):
+					if c > 0 and c < bc * (2.5 if u.id == "brush" else 0.8 if u.id == "kind" else 1.6):
 						bc = c
 						best = u.id
 				# 목표가 가까우면 모은다
@@ -159,11 +159,11 @@ func play(only_ticket := false) -> void:
 			if s.lv.tier >= 5 and s.lv.feed >= 3 and not only_ticket:
 				busy = 5.0 # 후반에는 구경하는 시간이 많다
 			else:
-				g.buy("cash" if tick % 7 or o.is_empty() else "mach")
+				g.buy("cash" if tick % 7 or s.lv.kind == 0 else "mach")
 				busy = 1.0
 		else:
 			g.open_game(s.cur.open.find(false))
-			busy = [1.4, 1.1, 0.8, 0.6, 0.45][s.lv.brush]
+			busy = [1.4, 0.45, 0.25][s.lv.brush]
 	print("escape=%s %.0f분, 복권 %d장, 판수 %d, cash %.0f, tier %d" % [g.s.won, g.s.t / 60.0, g.s.sold, g.s.plays, g.s.cash, g.s.lv.tier])
 	if OS.get_cmdline_user_args().size() > 3:
 		print("\n".join(log_))

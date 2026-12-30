@@ -27,6 +27,7 @@ var open_arg := ""
 var mid := CenterContainer.new()
 var live: Array[Callable] = [] ## 창이 열려 있는 동안 계속 고쳐 쓰는 글씨
 var bar := HBoxContainer.new()
+var turns: Array[Button] = []
 
 ## 창에 보여 주는 명령어: [번호, 이름, 켜고 끌 수 있는지, 하는 일]
 const CMD := [
@@ -104,10 +105,19 @@ func _ready() -> void:
 	bar.offset_right = -18
 	bar.offset_top = 16
 	add_child(bar)
-	for b in [["강화", "up"], ["돈 나누기", "ratio"], ["장신구", "shelf"], ["명령어", "cmd"], ["메뉴", "menu"]]:
+	for b in [["판돈", "tier"], ["돈 나누기", "ratio"], ["장신구", "shelf"], ["명령어", "cmd"], ["메뉴", "menu"]]:
 		var q := button(b[0], func(): show_panel(b[1]) if open != b[1] else close())
 		q.name = b[1]
 		bar.add_child(q)
+
+	for v in [-1, 1]: # 화면 양 끝의 고개 돌리기 단추
+		var q := button("", func(): main.look(main.view + v))
+		q.set_anchors_and_offsets_preset(PRESET_CENTER_LEFT if v < 0 else PRESET_CENTER_RIGHT)
+		q.grow_horizontal = GROW_DIRECTION_END if v < 0 else GROW_DIRECTION_BEGIN
+		q.offset_left = 12 if v < 0 else -12
+		q.offset_right = 12 if v < 0 else -12
+		add_child(q)
+		turns.append(q)
 
 	for l in [toast, tip]:
 		l.add_theme_font_size_override("font_size", 22 if l == toast else 18)
@@ -165,7 +175,7 @@ func pop(text: String, where: String, good: bool) -> void:
 	move_child(l, 0)
 	var same := 0
 	for p in pops:
-		if p[1] == where and p[2] < 0.5:
+		if p[1] == where and p[2] < 0.9:
 			same += 1
 	pops.append([l, where, 0.0, same * 30.0])
 	if pops.size() > 14:
@@ -179,6 +189,11 @@ func _process(dt: float) -> void:
 	var pot: float = s.pot.mach + s.pot.stock
 	sub.text = "판돈 %s" % D.won(game.price()) + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n투입기 %s" % D.won(s.pot.mach) if s.lv.feed else "")
 	bar.get_node("ratio").visible = s.lv.feed > 0 or s.lv.bot > 0
+	bar.get_node("tier").visible = s.lv.tier > 0
+	turns[0].visible = main.view > -1 and not s.won
+	turns[0].text = "◀ 뽑기" if main.view == 0 else "◀ 정면"
+	turns[1].visible = main.view < 1 and not s.won
+	turns[1].text = "상점 ▶" if main.view == 0 else "정면 ▶"
 	bar.get_node("shelf").visible = s.on.has("gacha")
 	toast_t -= dt
 	toast.visible = toast_t > 0
@@ -192,7 +207,11 @@ func _process(dt: float) -> void:
 			p[0].queue_free()
 			pops.remove_at(i)
 			continue
-		var at: Vector2 = main.cam.unproject_position(main.anchor(p[1]))
+		var spot: Vector3 = main.anchor(p[1])
+		p[0].visible = main.cam.is_position_in_frustum(spot)
+		if not p[0].visible: # 보고 있지 않은 쪽의 일은 띄우지 않는다
+			continue
+		var at: Vector2 = main.cam.unproject_position(spot)
 		p[0].position = at - Vector2(p[0].size.x / 2, 40 + p[3] + 46 * (1.0 - pow(1.0 - minf(1.0, p[2]), 3)))
 		p[0].modulate.a = clampf((1.6 - p[2]) * 3, 0, 1)
 	var h: String = main.hint() if open == "" else ""
@@ -263,34 +282,26 @@ func row(name_: String, desc: String, btn: String, f: Callable, ok: Callable, w 
 	body.add_child(r)
 
 
-func _p_up() -> void:
-	head("강화", "산 것은 방 안에 바로 나타나요.")
-	for u in D.UP:
-		var lv: int = game.s.lv[u.id]
-		var c: int = game.cost(u)
-		var n: String = u.n + ("  %d단계" % lv if lv else "")
-		var d: String = u.d
-		if u.id == "brush":
-			n = "긁개: " + D.BRUSH_NAME[lv]
-			if c > 0:
-				d = "다음은 %s, 더 넓게 긁어요" % D.BRUSH_NAME[lv + 1]
-		elif u.id == "tier":
-			n = "판돈 올리기: 지금 " + D.won(D.PRICE[lv])
-			if c > 0:
-				d = "다음 판돈은 %s. 상금도 함께 커져요" % D.won(D.PRICE[lv + 1])
-		if u.id == "bot" and not game.s.on.has("stock"):
-			d = "주식 모니터를 먼저 켜야 해요"
-			row(n, d, "잠김", func(): pass, func(): return false)
+func _p_tier() -> void:
+	head("판돈", "복권 한 장 값이자 기계에 한 번 넣는 돈이에요. 더 큰 판돈은 상점에서 살 수 있어요.")
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_child(button("  -  ", func(): game.set_tier(-1); again()))
+	r.add_child(label(D.won(game.price()), 30, AMBER))
+	r.add_child(button("  +  ", func(): game.set_tier(1); again()))
+	body.add_child(r)
+
+
+func _p_mups() -> void:
+	head("기계 강화", "한 단계마다 상금이 1.1배, 5단계마다 1.25배 커져요.")
+	for m in D.PLAY:
+		if not game.s.on.has(m):
+			row(D.M[m].n, "아직 닫혀 있어요", "잠김", func(): pass, func(): return false)
 			continue
-		row(n, d, D.won(c) if c > 0 else "끝", func():
-			if game.upgrade(u): again(), func(): return c > 0 and game.s.cash >= c)
-	if game.s.lv.tier > 0:
-		var r := HBoxContainer.new()
-		r.add_child(label("지금 쓰는 판돈", 20, CREAM))
-		r.add_child(button(" - ", func(): game.set_tier(-1); again()))
-		r.add_child(label(D.won(game.price()), 24, AMBER))
-		r.add_child(button(" + ", func(): game.set_tier(1); again()))
-		body.add_child(r)
+		var lv: int = game.s.mlv[m]
+		var c: int = game.up_cost(m)
+		row("%s  %d단계" % [D.M[m].n, lv], "지금 상금 x%.2f" % D.level_mult(lv), D.won(c) if c > 0 else "끝", func():
+			if game.upgrade_machine(m): again(), func(): return c > 0 and game.s.cash >= c)
 
 
 func _p_ratio() -> void:

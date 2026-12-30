@@ -6,7 +6,7 @@ const D := preload("res://scripts/data.gd")
 const W := 1.34
 const SEAT := {push = Vector3(-2.72, 0, -3.35), plinko = Vector3(-1.32, 0, -3.35), wheel = Vector3(1.32, 0, -3.35), slot = Vector3(2.72, 0, -3.35)}
 const COLOR := {push = Color(0.12, 0.5, 1.0), plinko = Color(0.15, 0.9, 0.3), wheel = Color(1.0, 0.55, 0.08), slot = Color(1.0, 0.16, 0.12), gacha = Color(1.0, 0.72, 0.25), seller = Color(0.4, 1.0, 0.6)}
-const SIDE := {gacha = Vector3(-1.47, 0, -0.34), seller = Vector3(1.36, 0, -0.26)}
+const SIDE := {gacha = Vector3(-2.45, 0, 1.28), seller = Vector3(1.6, 0, -1.02)}
 
 var game: RefCounted
 var node := {}
@@ -26,8 +26,13 @@ var reels: Array[ShaderMaterial] = []
 var reel_pos: Array[float] = [0.0, 0.0, 0.0]
 var lever: Node3D
 var pull := 0.0
-var knob: Node3D
-var capsule: MeshInstance3D
+var knobs: Array[Node3D] = []
+var capsules: Array[MeshInstance3D] = []
+var gacha_lamp := SpotLight3D.new()
+var inlet := Node3D.new() ## 판매기의 복권 넣는 틈. +z가 바깥
+var jolt := 0.0
+var last_draw := 0
+var buys := {}
 var tubes: Array[Node3D] = []
 var flash := {}
 var t := 0.0
@@ -207,15 +212,56 @@ func _round(p: Node3D, size: Vector3, r: float, mat: Material, at: Vector3) -> v
 			K.cyl(p, r, size.y, mat, at + Vector3(sx * (size.x / 2 - r), 0, sz * (size.z / 2 - r)), Vector3.ZERO, -1, 16)
 
 
-## 캡슐 뽑기: 위는 투명한 캡슐 통, 아래는 큰 둥근 손잡이와 검은 배출구
+## 왼쪽 면: 뽑기 기계를 3대씩 3줄로 쌓는다
 func _gacha() -> void:
+	var wall := Node3D.new()
+	wall.position = SIDE.gacha
+	wall.rotation_degrees.y = 90
+	add_child(wall)
+	node.gacha = wall
+	var rack := Node3D.new()
+	wall.add_child(rack)
+	var rust := K.tex("rust", 1.4, 0.5, 0.75)
+	for x in [-1.12, 1.12]:
+		K.box(rack, Vector3(0.07, 2.62, 0.4), rust, Vector3(x, 1.31, -0.08))
+	for y in [0.03, 0.89, 1.75]:
+		K.box(rack, Vector3(2.24, 0.04, 0.42), rust, Vector3(0, y - 0.02, -0.08))
+	K.box(rack, Vector3(2.3, 2.62, 0.03), K.tex("dark", 0.8, 0.3), Vector3(0, 1.31, -0.3))
+	# 빈 캡슐을 버리는 통과 안내판
+	K.cyl(rack, 0.2, 0.5, K.tex("blue", 1.5, 0.3), Vector3(-1.62, 0.25, 0.05), Vector3.ZERO, 0.24, 14)
+	seed(8)
+	for i in 12:
+		K.ball(rack, 0.062, K.flat([Color(0.9, 0.2, 0.25), Color(0.95, 0.93, 0.88), Color(0.2, 0.55, 0.9), Color(1.0, 0.75, 0.15)][i % 4], 0.0, 0.3), Vector3(-1.62 + cos(i * 2.4) * 0.12, 0.5 + 0.02 * (i % 4), 0.05 + sin(i * 2.4) * 0.12), Vector3(1, 0.6, 1), 8)
+	randomize()
+	K.box(rack, Vector3(0.62, 0.86, 0.04), K.tex("wood", 1.5), Vector3(-1.62, 1.55, -0.2))
+	K.box(rack, Vector3(0.55, 0.79, 0.02), K.flat(Color(0.98, 0.6, 0.68), 0.0, 0.7), Vector3(-1.62, 1.55, -0.175))
+	K.bake(rack)
+	K.label(wall, "뽑기", 0.2, Color(0.55, 0.08, 0.15), Vector3(-1.62, 1.78, -0.155))
+	info.gacha = K.label(wall, "", 0.085, Color(0.3, 0.06, 0.12), Vector3(-1.62, 1.45, -0.155))
+	info.lcd = []
+	var made := [null, null]
+	for i in D.GACHAS:
+		var n := Node3D.new()
+		n.position = Vector3((i % 3 - 1) * 0.72, 0.03 + (2 - i / 3) * 0.86, 0.0)
+		n.scale = Vector3(1.12, 0.8, 0.88)
+		wall.add_child(n)
+		made[i % 2] = _capsule_machine(n, i, made[i % 2])
+	gacha_lamp.position = Vector3(0, 2.6, 1.5)
+	gacha_lamp.rotation_degrees = Vector3(-42, 0, 0)
+	gacha_lamp.light_color = Color(1.0, 0.9, 0.72)
+	gacha_lamp.light_energy = 4.0
+	gacha_lamp.spot_range = 4.5
+	gacha_lamp.spot_angle = 58
+	gacha_lamp.shadow_enabled = true
+	gacha_lamp.light_volumetric_fog_energy = 0.4
+	wall.add_child(gacha_lamp)
+
+
+## 캡슐 뽑기 한 대: 위는 투명한 캡슐 통, 아래는 큰 둥근 손잡이와 검은 배출구.
+## 움직이지 않는 부분은 한 번만 만들어(body) 같은 색 기계끼리 나눠 쓴다
+func _capsule_machine(top: Node3D, id: int, body: Variant) -> ArrayMesh:
 	var n := Node3D.new()
-	n.position = SIDE.gacha
-	n.rotation_degrees.y = 30
-	n.scale = Vector3.ONE * 0.88 # 뒤쪽 바닥의 돈을 가리지 않는 크기
-	add_child(n)
-	node.gacha = n
-	var white := K.tex("gray", 1.2, 0.0, 0.45, Color(1.75, 1.7, 1.6))
+	var white := K.tex("gray", 1.2, 0.0, 0.45, Color(1.75, 1.7, 1.6)) if id % 2 == 0 else K.tex("red", 1.2, 0.0, 0.45)
 	var navy := K.flat(Color(0.05, 0.09, 0.26), 0.1, 0.4)
 	var black := K.flat(Color(0.025, 0.025, 0.035), 0.2, 0.25)
 	var steel := K.flat(Color(0.75, 0.75, 0.75), 0.85, 0.3)
@@ -239,7 +285,7 @@ func _gacha() -> void:
 	# 통 앞에 끼운 안내 종이
 	K.box(n, Vector3(0.27, 0.225, 0.004), K.flat(Color(0.98, 0.6, 0.68), 0.0, 0.6), Vector3(0.03, 0.825, 0.14))
 	K.box(n, Vector3(0.27, 0.075, 0.003), K.flat(Color(1.0, 0.85, 0.3), 0.0, 0.6), Vector3(0.03, 0.9, 0.142))
-	K.label(n, "뽑기", 0.075, Color(0.55, 0.08, 0.15), Vector3(0.03, 0.9, 0.152))
+	K.label(top, "뽑기", 0.075, Color(0.55, 0.08, 0.15), Vector3(0.03, 0.9, 0.152))
 	for i in 3: # 우리 게임 장신구 그림
 		var pic := Sprite3D.new()
 		pic.texture = load("res://art/icons.png")
@@ -247,19 +293,22 @@ func _gacha() -> void:
 		pic.region_rect = [Rect2(64, 64, 64, 64), Rect2(192, 0, 64, 64), Rect2(384, 0, 64, 64)][i]
 		pic.pixel_size = 0.0013
 		pic.position = Vector3(-0.052 + i * 0.082, 0.785, 0.152)
-		n.add_child(pic)
+		top.add_child(pic)
 	# 앞판: 앉은 자리에서 잘 보이게 조금 뒤로 누웠다
 	var f := Node3D.new()
 	f.position = Vector3(0, 0.46, 0.13)
 	f.rotation_degrees.x = -14
-	n.add_child(f)
-	K.box(f, Vector3(0.52, 0.42, 0.06), white, Vector3.ZERO)
+	top.add_child(f)
+	var g := Node3D.new() # 앞판에서 움직이지 않는 것
+	f.add_child(g)
+	K.box(g, Vector3(0.52, 0.42, 0.06), white, Vector3.ZERO)
 	var c := Vector3(0.03, 0.075, 0.032)
-	K.cyl(f, 0.128, 0.008, navy, c, Vector3(90, 0, 0), -1, 24)
+	K.cyl(g, 0.128, 0.008, navy, c, Vector3(90, 0, 0), -1, 24)
 	for i in 5: # 남색 고리 오른쪽 아래의 노란 줄무늬
 		var a := deg_to_rad(-75 + i * 24)
-		K.box(f, Vector3(0.03, 0.016, 0.004), K.flat(Color(1.0, 0.85, 0.35), 0.0, 0.5), c + Vector3(cos(a) * 0.111, sin(a) * 0.111, 0.005), Vector3(0, 0, -75 + i * 24))
-	knob = Node3D.new()
+		K.box(g, Vector3(0.03, 0.016, 0.004), K.flat(Color(1.0, 0.85, 0.35), 0.0, 0.5), c + Vector3(cos(a) * 0.111, sin(a) * 0.111, 0.005), Vector3(0, 0, -75 + i * 24))
+	var knob := Node3D.new()
+	knobs.append(knob)
 	knob.position = c + Vector3(0, 0, 0.018)
 	f.add_child(knob)
 	var cream := K.flat(Color(0.95, 0.93, 0.86), 0.0, 0.35)
@@ -267,30 +316,52 @@ func _gacha() -> void:
 	K.box(knob, Vector3(0.165, 0.046, 0.05), K.flat(Color(0.8, 0.78, 0.72), 0.0, 0.35), Vector3(0, 0, 0.03))
 	K.box(knob, Vector3(0.13, 0.007, 0.004), K.flat(Color(0.25, 0.55, 0.85), 0.0, 0.5), Vector3(0, 0, 0.0565))
 	# 값이 뜨는 초록 창과 동전 구멍
-	K.box(f, Vector3(0.15, 0.062, 0.012), black, Vector3(-0.175, 0.165, 0.032))
-	info.gacha = K.label(f, "", 0.031, Color(0.5, 1.0, 0.55), Vector3(-0.175, 0.165, 0.041), Vector3.ZERO, 1.5)
-	K.cyl(f, 0.03, 0.012, steel, Vector3(0.21, 0.16, 0.032), Vector3(90, 0, 0), -1, 14)
-	K.box(f, Vector3(0.007, 0.036, 0.004), black, Vector3(0.21, 0.16, 0.04))
+	K.box(g, Vector3(0.15, 0.062, 0.012), black, Vector3(-0.175, 0.165, 0.032))
+	info.lcd.append(K.label(f, "", 0.031, Color(0.5, 1.0, 0.55), Vector3(-0.175, 0.165, 0.041), Vector3.ZERO, 1.5))
+	K.cyl(g, 0.03, 0.012, steel, Vector3(0.21, 0.16, 0.032), Vector3(90, 0, 0), -1, 14)
+	K.box(g, Vector3(0.007, 0.036, 0.004), black, Vector3(0.21, 0.16, 0.04))
 	# 왼쪽 아래 검은 배출구, 오른쪽 아래 거스름돈 구멍, 앞으로 나온 받침
-	K.box(f, Vector3(0.21, 0.155, 0.02), navy, Vector3(-0.13, -0.115, 0.03))
-	K.box(f, Vector3(0.18, 0.125, 0.02), black, Vector3(-0.13, -0.115, 0.036))
-	K.box(f, Vector3(0.18, 0.012, 0.03), K.flat(Color(0.12, 0.12, 0.15), 0.3, 0.3), Vector3(-0.13, -0.06, 0.045))
-	K.box(f, Vector3(0.085, 0.075, 0.012), steel, Vector3(0.14, -0.12, 0.032))
-	K.box(f, Vector3(0.055, 0.045, 0.012), black, Vector3(0.14, -0.115, 0.036))
+	K.box(g, Vector3(0.21, 0.155, 0.02), navy, Vector3(-0.13, -0.115, 0.03))
+	K.box(g, Vector3(0.18, 0.125, 0.02), black, Vector3(-0.13, -0.115, 0.036))
+	K.box(g, Vector3(0.18, 0.012, 0.03), K.flat(Color(0.12, 0.12, 0.15), 0.3, 0.3), Vector3(-0.13, -0.06, 0.045))
+	K.box(g, Vector3(0.085, 0.075, 0.012), steel, Vector3(0.14, -0.12, 0.032))
+	K.box(g, Vector3(0.055, 0.045, 0.012), black, Vector3(0.14, -0.115, 0.036))
 	_round(n, Vector3(0.54, 0.04, 0.24), 0.06, white, Vector3(0, 0.255, 0.18))
-	capsule = K.ball(n, 0.055, K.glow(Color(1, 0.75, 0.3), 1.0), Vector3(-0.13, 0.33, 0.2))
+	for q in g.get_children(): # 앞판을 몸통에 합친다
+		g.remove_child(q)
+		q.transform = f.transform * q.transform
+		n.add_child(q)
+	if body == null:
+		body = K.bake(n)
+	else:
+		for q in n.get_children():
+			if q.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				q.free()
+		var i := MeshInstance3D.new()
+		i.mesh = body
+		n.add_child(i)
+	top.add_child(n)
+	K.bake(knob)
+	var capsule := K.ball(top, 0.055, K.glow(Color(1, 0.75, 0.3), 1.0), Vector3(-0.13, 0.33, 0.2))
 	capsule.visible = false
-	K.spot(n, "gacha", Vector3(0.54, 1.0, 0.56), Vector3(0, 0.5, 0.03))
+	capsules.append(capsule)
+	K.spot(top, "gacha%d" % id, Vector3(0.54, 1.0, 0.56), Vector3(0, 0.5, 0.03))
+	return body
 
 
 func _seller() -> void:
 	var n := Node3D.new()
 	n.position = SIDE.seller
-	n.rotation_degrees.y = -24
+	n.rotation_degrees.y = -26
+	n.scale = Vector3(1.25, 1.02, 1.1)
 	add_child(n)
 	node.seller = n
 	var p := K.tex("green", 1.2, 0.35, 0.7)
 	K.box(n, Vector3(0.6, 0.6, 0.46), p, Vector3(0, 0.3, 0))
+	# 돈이 쏟아져 나오는 입
+	K.box(n, Vector3(0.36, 0.2, 0.03), K.tex("rust", 2.0, 0.5), Vector3(0, 0.27, 0.225))
+	K.box(n, Vector3(0.3, 0.14, 0.03), K.flat(Color(0.01, 0.01, 0.01)), Vector3(0, 0.27, 0.23))
+	K.box(n, Vector3(0.34, 0.02, 0.12), K.flat(Color(0.6, 0.6, 0.62), 0.7, 0.35), Vector3(0, 0.185, 0.28), Vector3(18, 0, 0))
 	var f := Node3D.new() # 앉은 사람 쪽으로 누운 앞판
 	f.position = Vector3(0, 0.67, 0.06)
 	f.rotation_degrees.x = -42
@@ -301,11 +372,13 @@ func _seller() -> void:
 	var kinds := [["cash", Color(1.0, 0.5, 0.3), "행운"], ["stock", Color(0.35, 0.7, 1.0), "주식"], ["mach", Color(0.75, 0.5, 1.0), "기계"]]
 	for i in 3:
 		var x := (i - 1) * 0.18
-		K.box(f, Vector3(0.16, 0.13, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, 0.02, 0.03))
+		buys[kinds[i][0]] = K.box(f, Vector3(0.16, 0.13, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, 0.02, 0.03)).material_override
 		K.label(f, kinds[i][2], 0.075, Color(0.05, 0.03, 0.03), Vector3(x, 0.02, 0.048))
 		K.spot(f, "buy_" + kinds[i][0], Vector3(0.17, 0.14, 0.3), Vector3(x, 0.02, 0.15))
 	K.box(f, Vector3(0.46, 0.09, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.14, 0.02))
 	K.box(f, Vector3(0.4, 0.025, 0.02), K.glow(Color(0.3, 1.0, 0.5), 1.6), Vector3(0, -0.125, 0.035))
+	inlet.position = Vector3(0, -0.125, 0.05)
+	f.add_child(inlet)
 	K.label(f, "긁은 복권 넣는 곳", 0.045, Color(0.8, 1.0, 0.85), Vector3(0, -0.165, 0.038))
 	var o := OmniLight3D.new()
 	o.position = Vector3(0, 1.1, 0.3)
@@ -319,6 +392,11 @@ func _seller() -> void:
 ## 돈이 튀어나오는 자리
 func mouth(m: String) -> Vector3:
 	return node[m].to_global(Vector3(-0.22, 0.42, 0.42))
+
+
+## 판매기에서 돈이 나오는 자리와 방향
+func chute() -> Array:
+	return [node.seller.to_global(Vector3(0, 0.27, 0.3)), Vector3(0.75, 0, 0.62)] # 테이블에 가리지 않는 오른쪽 앞으로
 
 
 func hit(m: String, k := 1.0) -> void:
@@ -348,18 +426,26 @@ func _process(dt: float) -> void:
 		info[m].text = "" if not open else "상금 x%.2f" % game.bonus(m)
 	for tb in tubes:
 		tb.visible = s.lv.feed > 0
-	info.gacha.text = D.won(game.gacha_cost()) if s.on.has("gacha") else D.won(D.M.gacha.c)
+	var once: String = D.won(game.gacha_cost())
+	info.gacha.text = "한 번 " + once if s.on.has("gacha") else "여는 값\n" + D.won(D.M.gacha.c)
+	for l in info.lcd:
+		l.text = once if s.on.has("gacha") else "잠김"
+	buys.mach.emission_energy_multiplier = 0.55 if s.lv.kind > 0 else 0.06
+	buys.stock.emission_energy_multiplier = 0.55 if s.lv.kind > 1 else 0.06
+	jolt = maxf(0.0, jolt - dt * 2.5)
+	node.seller.rotation.z = sin(t * 60.0) * 0.012 * jolt
 	info.seller.text = "한 장 " + D.won(game.price())
 	_draw_push(s)
 	_draw_plinko()
 	_draw_wheel()
 	_draw_slot(dt)
-	if not game.cap.is_empty():
-		knob.rotation.z = -game.cap.t * 5.0
-		capsule.visible = game.cap.t > 0.7
-		capsule.position = Vector3(-0.13, 0.33, 0.2 + (game.cap.t - 0.7) * 0.1)
-	else:
-		capsule.visible = not s.item.is_empty()
+	for i in capsules.size():
+		var mine: bool = not game.cap.is_empty() and game.cap.at == i
+		if mine:
+			last_draw = i
+			knobs[i].rotation.z = -game.cap.t * 5.0
+			capsules[i].position = Vector3(-0.13, 0.33, 0.2 + maxf(0.0, game.cap.t - 0.7) * 0.1)
+		capsules[i].visible = (mine and game.cap.t > 0.7) or (last_draw == i and not s.item.is_empty())
 
 
 func _draw_push(s: Dictionary) -> void:

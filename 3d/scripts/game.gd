@@ -11,6 +11,7 @@ signal earned(where: String, v: float) ## 돈더미로 바로 들어온 돈
 signal boomed(flash: float, shake: float)
 signal ticket_changed ## 테이블 위 복권이 바뀜
 signal pile_changed
+signal sold(list: Array, v: float) ## 복권을 판매기에 넣음 (여러 장이면 묶음)
 signal game_opened(i: int)
 signal item_ready
 signal shelf_changed
@@ -42,6 +43,7 @@ var fell := true ## 지난번 동전을 넣은 뒤 떨어진 동전이 있었는
 var push_wait := 0.0
 var cap := {}
 var hold_pile := false ## 더미의 복권을 손으로 끄는 동안 쥐를 멈춘다
+var hand := [] ## 더미에서 집어 손에 들고 있는 복권
 var rat := {} ## {t}
 var crane := {x = 0.0, dir = 1.0} ## 복도 위 위치 0~1
 var quick := false ## 시험용: 동전 밀기를 평균값으로 빠르게 계산
@@ -59,7 +61,7 @@ static func fresh() -> Dictionary:
 		px.append(100.0)
 	return {
 		v = 1, cash = D.START, floor = 0.0, t = 0.0, on = {},
-		lv = {brush = 0, tier = 0, rat = 0, crane = 0, feed = 0, bot = 0},
+		lv = {brush = 0, tier = 0, band = 0, kind = 0, rat = 0, crane = 0, feed = 0, bot = 0},
 		mlv = {push = 0, plinko = 0, wheel = 0, slot = 0},
 		tier = 0, n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		gauge = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
@@ -85,6 +87,7 @@ func reset() -> void:
 	balls = []
 	drops = []
 	hold_pile = false
+	hand = []
 	fell = true
 	push_wait = 0.0
 	ticket_changed.emit()
@@ -99,6 +102,18 @@ func price() -> int:
 
 func cost(u: Dictionary) -> int:
 	return u.cost[s.lv[u.id]] if s.lv[u.id] < u.cost.size() else -1
+
+
+## 아직 살 수 없는 까닭. 살 수 있으면 ""
+func locked(id: String) -> String:
+	if id == "bot" and not s.on.has("stock"):
+		return "주식 모니터를 먼저 켜야 해요"
+	if id == "kind":
+		if s.lv.kind == 0 and open_machines().is_empty():
+			return "기계를 하나 열면 살 수 있어요"
+		if s.lv.kind == 1 and not s.on.has("stock"):
+			return "주식 모니터를 먼저 켜야 해요"
+	return ""
 
 
 func up_cost(m: String) -> int:
@@ -238,12 +253,12 @@ func buy(k: String) -> bool:
 	if s.won:
 		return false
 	var p := price()
-	if k == "stock" and not s.on.has("stock"):
-		_say("주식 모니터를 먼저 켜요")
+	if k == "stock" and s.lv.kind < 2:
+		_say("주식 복권은 오른쪽 상점에서 들여와요")
 		sfx.emit("no")
 		return false
-	if k == "mach" and open_machines().is_empty():
-		_say("기계를 하나 열면 살 수 있어요")
+	if k == "mach" and s.lv.kind < 1:
+		_say("기계 복권은 오른쪽 상점에서 들여와요")
 		sfx.emit("no")
 		return false
 	if s.q.size() + (0 if s.cur.is_empty() else 1) >= 10:
@@ -320,18 +335,42 @@ func open_game(i: int) -> void:
 			_say("꽝 복권 10장! 다음 복권은 황금 복권이에요", 5)
 
 
-## 긁은 복권 한 장을 판매기에 넣는다
-func sell(t: Dictionary) -> void:
-	var v := ticket_value(t)
-	s.sold += 1
-	if v > 0:
-		popped.emit("+" + D.won(v), "seller", true)
-		sfx.emit("cash")
-		s.cash += v
-		earned.emit("seller", v)
-	else:
-		sfx.emit("blank")
+## 긁은 복권을 판매기에 넣는다. 여러 장이면 한 묶음으로 판다
+func sell(list: Array) -> void:
+	if list.is_empty():
+		return
+	var v := 0.0
+	for t in list:
+		v += ticket_value(t)
+	s.sold += list.size()
+	s.cash += v
+	sold.emit(list, v)
 	pile_changed.emit()
+
+
+## 더미에서 복권을 집는다. 고무줄이 있으면 더미를 통째로 집는다
+func grab() -> void:
+	if not hand.is_empty() or s.pile.is_empty():
+		return
+	if s.lv.band:
+		hand = s.pile
+		s.pile = []
+	else:
+		hand = [s.pile.pop_back()]
+	hold_pile = true
+	pile_changed.emit()
+
+
+## 손에 든 복권을 판매기에 넣거나(sell_it) 더미에 되돌린다
+func let_go(sell_it: bool) -> void:
+	var list := hand
+	hand = []
+	hold_pile = false
+	if sell_it:
+		sell(list)
+	else:
+		s.pile.append_array(list)
+		pile_changed.emit()
 
 
 func sell_current() -> void:
@@ -339,13 +378,13 @@ func sell_current() -> void:
 		return
 	var t: Dictionary = s.cur
 	s.cur = {}
-	sell(t)
+	sell([t])
 	next_ticket()
 
 
 func sell_top() -> void:
-	if not s.pile.is_empty():
-		sell(s.pile.pop_back())
+	grab()
+	let_go(true)
 
 
 # ───────── 돈 ─────────
@@ -388,6 +427,10 @@ func upgrade(u: Dictionary) -> bool:
 	var c := cost(u)
 	if c < 0:
 		return false
+	if locked(u.id) != "":
+		_say(locked(u.id))
+		sfx.emit("no")
+		return false
 	if s.cash < c:
 		_say("돈이 모자라요")
 		sfx.emit("no")
@@ -397,7 +440,7 @@ func upgrade(u: Dictionary) -> bool:
 	if u.id == "tier":
 		s.tier = s.lv.tier
 	sfx.emit("big")
-	_say(u.n + "! 이제 판돈이 %s이에요" % D.won(price()) if u.id == "tier" else (D.BRUSH_NAME[s.lv.brush] + "(으)로 바꿨어요" if u.id == "brush" else u.n + " 설치!"))
+	_say("새 복권이 들어왔어요! 판매기에서 살 수 있어요" if u.id == "kind" else u.n + "! 이제 판돈이 %s이에요" % D.won(price()) if u.id == "tier" else (D.BRUSH_NAME[s.lv.brush] + "(으)로 바꿨어요" if u.id == "brush" else u.n + " 설치!"))
 	bought.emit(u.id)
 	return true
 
@@ -803,7 +846,7 @@ func gacha_cost() -> int:
 	return price() * 3
 
 
-func draw_capsule() -> void:
+func draw_capsule(at := 0) -> void:
 	if not s.on.has("gacha") or not cap.is_empty() or not s.item.is_empty():
 		return
 	var c := gacha_cost()
@@ -815,7 +858,7 @@ func draw_capsule() -> void:
 	var r := randf()
 	var g := 0 if r < 0.6 else 1 if r < 0.92 else 2
 	var pool := range(D.DECO.size()).filter(func(i): return D.DECO[i].g == g)
-	cap = {t = 0.0, it = {i = pool.pick_random(), v = price() * D.DECO_VALUE[g]}}
+	cap = {t = 0.0, at = at, it = {i = pool.pick_random(), v = price() * D.DECO_VALUE[g]}}
 	sfx.emit("coin")
 	sfx.emit("stop")
 
@@ -975,7 +1018,7 @@ func _step_rat(dt: float) -> void:
 		rat.card = s.pile.pop_back()
 		pile_changed.emit()
 	if rat.t >= 1.0:
-		sell(rat.card)
+		sell([rat.card])
 		rat = {}
 
 
@@ -1003,7 +1046,7 @@ func _step_hot(dt: float) -> void:
 
 ## 빈털터리가 되면 가장 싼 복권 한 장 값을 줍는다
 func _step_broke(dt: float) -> void:
-	var busy: bool = not s.cur.is_empty() or not s.q.is_empty() or not s.pile.is_empty() or not rat.is_empty() or s.sh > 0 \
+	var busy: bool = not s.cur.is_empty() or not s.q.is_empty() or not s.pile.is_empty() or not hand.is_empty() or not rat.is_empty() or s.sh > 0 \
 		or not spin.is_empty() or not slot_q.is_empty() or not wheel.is_empty() or not wheel_q.is_empty() or not balls.is_empty() \
 		or not drops.is_empty() or s.floor >= 1 or push_wait > 0
 	if s.cash >= price() or busy or s.pot.mach >= price() or s.pot.stock >= price():
@@ -1040,6 +1083,7 @@ func snapshot() -> Dictionary:
 	c.cash += back
 	if not cap.is_empty():
 		c.item = cap.it
+	c.pile.append_array(hand.duplicate(true))
 	if not rat.is_empty() and not rat.card.is_empty():
 		c.pile.append(rat.card)
 	return c
@@ -1047,7 +1091,7 @@ func snapshot() -> Dictionary:
 
 ## 저장본을 불러온다. 모양이 다르면 false를 돌려주고 새 게임을 유지한다
 func restore(d: Variant) -> bool:
-	if not d is Dictionary:
+	if not d is Dictionary or not d.get("lv") is Dictionary:
 		return false
 	var f := fresh()
 	for k in f:
@@ -1057,6 +1101,10 @@ func restore(d: Variant) -> bool:
 			f[k] = d[k]
 	for k in ["lv", "mlv", "n", "first", "gauge", "ratio", "pot"]:
 		f[k].merge(fresh()[k])
+	if not d.lv.has("kind"): # 상점이 생기기 전 저장본: 쓰던 복권은 그대로 쓴다
+		f.lv.kind = 2 if f.on.has("stock") else 1 if D.PLAY.any(func(m): return f.on.has(m)) else 0
+	for u in D.UP: # 예전 저장본의 긁개 단계는 지금 있는 단계까지만
+		f.lv[u.id] = clampi(int(f.lv[u.id]), 0, u.cost.size())
 	reset()
 	s = f
 	ticket_changed.emit()

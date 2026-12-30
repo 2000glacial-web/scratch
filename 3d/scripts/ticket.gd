@@ -22,6 +22,7 @@ var icons: Texture2D = preload("res://art/icons.png")
 var big: Font = preload("res://fonts/Galmuri14.ttf")
 var small: Font = preload("res://fonts/Galmuri11.ttf")
 var drop := 0.0
+var dusty := 0.0 ## 가루가 더 날 시간
 var wet := 0 ## 인쇄면을 다시 그릴 남은 프레임
 
 
@@ -169,6 +170,7 @@ func scratch(a: Vector3, b: Vector3, r_px: float) -> int:
 		mask_tex.update(mask)
 		dust.global_position = b
 		dust.emitting = true
+		dusty = 0.12
 	for i in 6:
 		if not t.open[i] and left[i] < 95 * 30 * (1.0 - NEED):
 			mask.fill_rect(Rect2i((i / 3) * 95, (i % 3) * 30, 95, 30), Color.BLACK)
@@ -182,6 +184,9 @@ func scratch(a: Vector3, b: Vector3, r_px: float) -> int:
 
 
 func _process(dt: float) -> void:
+	dusty -= dt
+	if dusty <= 0: # 긁는 동안에만 가루가 난다
+		dust.emitting = false
 	if wet > 0:
 		wet -= 1
 		face.queue_redraw()

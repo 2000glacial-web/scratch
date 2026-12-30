@@ -8,15 +8,18 @@ const PRICE: Array[int] = [10, 25, 60, 150, 400, 1000, 2500, 6000] ## 판돈 단
 
 ## 강화. cost는 단계별 가격
 const UP := [
-	{id = "brush", n = "긁개", d = "더 넓게 긁어요", cost = [150, 1200, 12000, 80000]},
+	{id = "brush", n = "긁개", d = "더 넓게 긁어요", cost = [120, 9000]},
 	{id = "tier", n = "판돈 올리기", d = "복권과 기계의 판돈이 커져요", cost = [500, 3500, 15000, 60000, 200000, 600000, 1500000]},
+	{id = "band", n = "고무줄", d = "쌓아 둔 복권을 한 묶음으로 팔아요", cost = [250]},
+	{id = "kind", n = "새 복권", d = "살 수 있는 복권 종류가 늘어요", cost = [250, 5000]},
 	{id = "rat", n = "생쥐", d = "긁은 복권을 물어 가서 팔아요", cost = [700, 6000, 50000]},
 	{id = "crane", n = "꼬마 크레인", d = "바닥에 떨어진 돈을 쓸어 와요", cost = [1800, 12000, 90000]},
 	{id = "feed", n = "동전 투입기", d = "기계에 저절로 돈을 넣어요", cost = [5000, 30000, 150000, 600000]},
 	{id = "bot", n = "자동 매매기", d = "주식을 알아서 사고팔아요", cost = [60000]},
 ]
-const BRUSH_NAME: Array[String] = ["동전", "큰 동전", "주걱", "넓은 주걱", "대패"]
-const BRUSH: Array[float] = [9.0, 13.0, 19.0, 28.0, 44.0] ## 긁개 단계별 반지름 (복권 그림의 점 단위)
+const BRUSH_NAME: Array[String] = ["동전", "껌 스크래퍼", "대왕 스크래퍼"]
+const BRUSH_NOTE: Array[String] = ["", "두 번 밀면 한 장이 다 긁혀요", "한 번만 밀면 한 장이 다 긁혀요"]
+const BRUSH: Array[float] = [9.0, 50.0, 100.0] ## 긁개 단계별 반지름 (복권 그림의 점 단위)
 const RAT_TIME: Array[float] = [0.0, 7.0, 4.0, 2.2] ## 쥐가 한 장 파는 데 걸리는 시간
 const CRANE_TIME: Array[float] = [0.0, 9.0, 6.0, 3.6] ## 크레인이 복도를 한 번 지나는 시간
 const FEED_TIME: Array[float] = [0.0, 1.6, 1.0, 0.6, 0.38] ## 투입기가 한 번 넣는 간격
@@ -94,6 +97,7 @@ const DECO := [
 ]
 const DECO_VALUE: Array[float] = [1.0, 2.8, 9.0] ## 희귀도별 판매가 (판돈의 몇 배)
 const SHELF := 6
+const GACHAS := 9 ## 왼쪽 벽의 뽑기 기계 수
 const DECO_TARGET := {ticket = "복권", stock = "주식", plinko = "구슬", push = "동전 밀기", slot = "슬롯", wheel = "룰렛", all = "모든 수입"}
 
 ## 바닥에 떨어지는 돈의 모양과 값

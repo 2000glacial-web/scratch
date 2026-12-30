@@ -100,6 +100,26 @@ static func plane(p: Node3D, size: Vector2, mat: Material, at: Vector3, rot := V
 	return mesh(p, q, mat, at, rot)
 
 
+## 움직이지 않는 부품들을 재질별로 한 덩어리로 합친다 (그리는 횟수를 줄인다)
+static func bake(root: Node3D) -> ArrayMesh:
+	var by := {}
+	for c in root.get_children():
+		if c is MeshInstance3D and c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			if not by.has(c.material_override):
+				by[c.material_override] = SurfaceTool.new()
+			by[c.material_override].append_from(c.mesh, 0, c.transform)
+			root.remove_child(c)
+			c.free()
+	var out := ArrayMesh.new()
+	for m in by:
+		by[m].commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, m)
+	var i := MeshInstance3D.new()
+	i.mesh = out
+	root.add_child(i)
+	return out
+
+
 ## 3D 글씨. e가 1보다 크면 빛나며 번진다
 static func label(p: Node3D, text: String, px: float, c: Color, at: Vector3, rot := Vector3.ZERO, e := 1.0) -> Label3D:
 	var l := Label3D.new()
@@ -135,9 +155,9 @@ static func spot(p: Node3D, id: String, size: Vector3, at: Vector3, rot := Vecto
 
 
 ## 돈이 부딪히는 보이지 않는 벽
-static func wall(p: Node3D, size: Vector3, at: Vector3) -> void:
+static func wall(p: Node3D, size: Vector3, at: Vector3, layer := 1) -> void:
 	var b := StaticBody3D.new()
-	b.collision_layer = 1
+	b.collision_layer = layer
 	b.collision_mask = 0
 	var s := CollisionShape3D.new()
 	var x := BoxShape3D.new()

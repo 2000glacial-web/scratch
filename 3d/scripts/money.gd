@@ -4,7 +4,7 @@ extends Node3D
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const MAX := 170 ## 바닥에 굴러다니는 돈의 최대 개수
-const PILE := Vector3(2.75, 0.0, -2.1) ## 돈더미가 있는 구석
+const PILE := Vector3(2.95, 0.0, -2.1) ## 돈더미가 있는 구석
 const ZONE_X := 2.2 ## 이 선을 넘으면 모은 돈
 
 signal got(v: float)
@@ -15,6 +15,7 @@ var meshes := []
 var shapes := []
 var bodies: Array[RigidBody3D] = []
 var flying := []
+var gifts := [] ## 판매기에서 쏟아진 돈: [물체, 시간, 자리]
 var heap: Array[MultiMesh] = []
 var spots := [[], [], [], [], [], [], []]
 var shown := -1
@@ -168,7 +169,7 @@ func spill(from: Vector3, v: float, big := false) -> void:
 			i += 1
 
 
-func _drop(k: int, at: Vector3, wait: float) -> void:
+func _body(k: int) -> RigidBody3D:
 	var b := RigidBody3D.new()
 	b.collision_layer = 4
 	b.collision_mask = 1 | 4
@@ -186,8 +187,14 @@ func _drop(k: int, at: Vector3, wait: float) -> void:
 	var s := CollisionShape3D.new()
 	s.shape = shapes[k]
 	b.add_child(s)
-	b.position = at
 	b.rotation = Vector3(randf() * 3, randf() * 3, randf() * 3)
+	b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-6, 6), randf_range(-12, 12))
+	return b
+
+
+func _drop(k: int, at: Vector3, wait: float) -> void:
+	var b := _body(k)
+	b.position = at
 	b.set_meta("v", float(D.MONEY[k]))
 	b.set_meta("k", k)
 	bodies.append(b)
@@ -220,6 +227,48 @@ func sweep(p: Vector3, vel: Vector3, r := 0.3) -> int:
 	return n
 
 
+## 판매기에서 쏟아지는 돈. 이미 받은 돈이라 보여 주기만 하고, 잠시 뒤 돈더미로 날아간다
+func burst(from: Vector3, dir: Vector3, v: float) -> void:
+	var c := split(v, 34)
+	c[0] = maxi(c[0], mini(int(v), 26)) # 큰돈이어도 동전이 함께 쏟아진다
+	var i := 0
+	for k in range(6, -1, -1):
+		for j in c[k]:
+			if gifts.size() >= 60:
+				return
+			var b := _body(k)
+			b.collision_layer = 8
+			b.collision_mask = 8
+			b.position = from + Vector3(randf_range(-0.12, 0.12), randf_range(-0.03, 0.03), 0)
+			b.process_mode = Node.PROCESS_MODE_DISABLED
+			b.visible = false
+			add_child(b)
+			b.linear_velocity = dir * randf_range(0.8, 2.3) + Vector3(randf_range(-0.35, 0.35), randf_range(0.5, 1.3), 0)
+			gifts.append([b, -i * 0.03, b.position])
+			i += 1
+
+
+func _step_gifts(dt: float) -> void:
+	for i in range(gifts.size() - 1, -1, -1):
+		var g: Array = gifts[i]
+		var b: RigidBody3D = g[0]
+		g[1] += dt
+		if g[1] >= 0 and not b.visible:
+			b.visible = true
+			b.process_mode = Node.PROCESS_MODE_INHERIT
+		if g[1] < 1.5:
+			g[2] = b.position
+			continue
+		b.freeze = true
+		b.collision_layer = 0
+		b.collision_mask = 0
+		var u: float = minf(1.0, (g[1] - 1.5) * 2.2)
+		b.position = g[2].lerp(PILE + Vector3(0, 0.2, 0.1), u) + Vector3(0, sin(u * PI) * 0.9, 0)
+		if u >= 1.0:
+			b.queue_free()
+			gifts.remove_at(i)
+
+
 func _take(b: RigidBody3D) -> void:
 	bodies.erase(b)
 	b.freeze = true
@@ -230,12 +279,14 @@ func _take(b: RigidBody3D) -> void:
 
 func _physics_process(dt: float) -> void:
 	clink_t -= dt
+	_step_gifts(dt)
 	for i in range(bodies.size() - 1, -1, -1):
 		var b := bodies[i]
 		if not b.visible:
 			continue
-		# 뽑기와 모니터 뒤는 안 보이니, 들어간 돈은 기계 앞의 보이는 바닥으로 굴러 나온다
-		if b.position.y < 0.3 and b.position.x < -0.6 and b.position.z > (-2.45 if b.position.x < -2.0 else -2.3):
+		# 모니터와 판매기 뒤는 안 보이니, 들어간 돈은 기계 앞의 보이는 바닥으로 굴러 나온다
+		var x := b.position.x
+		if b.position.y < 0.3 and ((x > -1.9 and x < -0.5 and b.position.z > -2.3) or (x > 0.7 and b.position.z > -2.05)):
 			b.sleeping = false
 			b.linear_velocity.z = minf(b.linear_velocity.z, -0.9)
 		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > 0.0 or b.position.z < -4.0:
@@ -263,5 +314,8 @@ func clear() -> void:
 		b.queue_free()
 	for f in flying:
 		f[0].queue_free()
+	for g in gifts:
+		g[0].queue_free()
+	gifts = []
 	bodies = []
 	flying = []

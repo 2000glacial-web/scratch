@@ -33,6 +33,7 @@ func rich() -> void:
 	s.cash = 23457.0
 	s.tier = 3
 	s.lv.tier = 3
+	s.lv.kind = 2
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
 	s.mlv = {push = 4, plinko = 3, wheel = 2, slot = 5}
 
@@ -77,7 +78,7 @@ func run() -> void:
 				s.lv.rat = 2
 				s.lv.crane = 1
 				s.lv.feed = 2
-				s.lv.brush = 3
+				s.lv.brush = 1
 				main._make_tool()
 				s.pot.mach = 9999.0
 				s.deco = [{i = 4, v = 9.0}, {i = 2, v = 9.0}, {i = 7, v = 9.0}, {i = 3, v = 1.0}, {i = 6, v = 1.0}, {i = 1, v = 1.0}]
@@ -91,6 +92,23 @@ func run() -> void:
 				main.game.pay("plinko", 340)
 				main.game.crane.x = 0.25
 				await wait(40)
+			"left", "right", "right0", "sell":
+				if w != "right0": rich()
+				main.game.s.on.erase("x")
+				if w == "sell":
+					main.game.s.lv.band = 1
+					main.game.s.lv.kind = 2
+					for i in 6:
+						main.game.s.pile.append({k = "cash", p = 150, gold = false, open = [true, true, true, true, true, true], games = main.game._make_games("cash", 150, true)})
+					main.game.buy("cash")
+					main._draw_cards()
+					main.game.sell_top()
+					for k in 5:
+						await wait([14, 24, 40, 25, 45][k])
+						await shot("sell_%d" % k)
+				else:
+					main.view = -1 if w == "left" else 1
+					await wait(90)
 			_:
 				rich()
 				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all

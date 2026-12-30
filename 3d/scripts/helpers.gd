@@ -16,8 +16,9 @@ var arm: Node3D
 var wheels: Array[MeshInstance3D] = []
 var beacon: StandardMaterial3D
 var t := 0.0
-## 쥐가 지나는 길: 쥐구멍 → 복권 더미 → 판매기 → 쥐구멍
-var path: Array[Vector3] = [Vector3(0.9, 0.76, -0.42), Vector3(0.62, 0.765, -0.2), Vector3(0.66, 0.765, 0.02), Vector3(0.9, 0.765, -0.12), Vector3(1.14, 0.78, -0.12)]
+## 쥐가 지나는 길: 테이블 모서리 → 복권 더미 → 널빤지 다리 → 판매기. 끝점은 main이 판매기 자리에 맞춘다
+var path: Array[Vector3] = [Vector3(0.9, 0.76, -0.42), Vector3(0.62, 0.765, -0.2), Vector3(0.66, 0.765, 0.02), Vector3(0.9, 0.765, -0.36), Vector3(1.14, 0.78, -0.12)]
+var plank := Node3D.new()
 
 
 func _ready() -> void:
@@ -33,6 +34,10 @@ func _ready() -> void:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	card = K.plane(rat, Vector2(0.24, 0.15), m, Vector3(0, 0.05, -0.15), Vector3(-70, 0, 0))
 	rat.visible = false
+	add_child(plank) # 쥐가 건너는 널빤지
+	plank.position = (path[3] + path[4]) / 2.0 + Vector3(0, -0.012, 0)
+	plank.look_at_from_position(plank.position, path[4] + Vector3(0, -0.012, 0))
+	K.box(plank, Vector3(0.1, 0.015, path[3].distance_to(path[4]) + 0.12), K.tex("wood", 2.0, 0.0, 0.8), Vector3.ZERO)
 
 	add_child(crane)
 	var y := K.tex("amber", 2.0, 0.4, 0.6)
@@ -63,6 +68,7 @@ func _process(dt: float) -> void:
 func _draw_rat() -> void:
 	var r: Dictionary = game.rat
 	rat.visible = not r.is_empty()
+	plank.visible = game.s.lv.rat > 0
 	if r.is_empty():
 		return
 	var u: float = clampf(r.t, 0.0, 1.0)
@@ -73,6 +79,7 @@ func _draw_rat() -> void:
 	var busy := u < 0.44 or u > 0.5
 	rat.position = at + Vector3(0, absf(sin(t * 22.0)) * 0.008 if busy else 0.0, 0)
 	rat.rotation.y = lerp_angle(rat.rotation.y, atan2(-to.x, -to.z), 0.25)
+	rat.rotation.x = lerpf(rat.rotation.x, atan2(to.y, Vector2(to.x, to.z).length()), 0.25)
 	rat.scale = Vector3.ONE * 1.35
 	for k in legs.size():
 		var a := t * 26.0 + (0.0 if k in [0, 3] else PI) # 대각선 다리끼리 함께 뛴다
