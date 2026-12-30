@@ -121,6 +121,8 @@ func run() -> void:
 	main.saving = false
 	root.add_child(main)
 	await wait(5)
+	check("새 게임은 차용증부터", main.ui.open == "intro" and s.clock < 0.01)
+	await press_button("시작하기")
 	var a := OS.get_cmdline_user_args()
 	if a.size() and a[0] == "scaled": # 큰 화면에서도 누른 자리가 맞는지
 		root.size = Vector2i(2560, 1080)
@@ -224,7 +226,6 @@ func basic() -> void:
 	await wait(5)
 	for i in 12: # 게이지가 차서 저절로 큰 당첨이 나오는 길도 밟아 본다
 		var g = main.Game.new()
-		g.s.on.plinko = true
 		g.s.n.plinko = 99
 		g.s.cash = 1e6
 		g.s.gauge.plinko = 60.0
@@ -235,10 +236,8 @@ func basic() -> void:
 		if won[0] != g.price() * g.way().b[0]:
 			check("구슬 게이지가 차면 끝 칸", false, str(won[0]))
 	await click(find("push"))
-	check("잠긴 기계 창", main.ui.open == "unlock")
-	await wait(3)
-	await press_button("100원")
-	check("동전 밀기 열기", s.on.has("push") and s.cash == 400 and main.ui.open == "")
+	check("머신은 처음부터 열려 있음", main.ui.open == "machine" and D.M.keys().all(func(m): return s.on.has(m)), main.ui.open)
+	main.ui.close()
 	for i in 10:
 		await drag(find("heap"), find("push"), 12)
 		await wait(35)
@@ -262,14 +261,6 @@ func basic() -> void:
 	await wait(60)
 	check("쓸어서 구석에 모으기", s.floor < floor0 * 0.35 and s.cash > cash, "바닥 %d원에서 %d원으로, 내 돈 +%d원" % [floor0, s.floor, s.cash - cash])
 	s.cash = 200000.0
-	for m in ["slot", "plinko", "wheel", "stock", "gacha"]:
-		if m == "gacha": await key(KEY_LEFT)
-		await click(find(m if m != "gacha" else "gacha4"))
-		await wait(3)
-		await press_button(D.won(D.M[m].c))
-		check("열기: " + m, s.on.has(m))
-		main.ui.close()
-	await key(KEY_RIGHT)
 	await click(find("slot"))
 	await wait(3)
 	var lv: int = s.mlv.slot
@@ -295,7 +286,6 @@ func basic() -> void:
 	main.ui.close()
 	# 규칙이 기준표와 맞는지
 	var g = main.Game.new()
-	g.s.on.wheel = true
 	g.s.n.wheel = 99
 	g.s.cash = 1e9
 	var got := [0.0]
@@ -328,7 +318,6 @@ func basic() -> void:
 	# 구슬 판 키우기와 옛 저장본
 	g = main.Game.new()
 	check("구슬 판은 3칸으로 시작", g.way().b.size() == 3)
-	g.s.on.plinko = true
 	g.s.cash = 1e6
 	for k in [5, 7, 9]:
 		g.upgrade(D.UP.filter(func(u): return u.id == "pins")[0])
@@ -340,7 +329,6 @@ func basic() -> void:
 	check("옛 저장본은 9칸과 위험도 그대로", g.restore(old) and g.s.lv.pins == 4 and g.s.risk == 2 and g.way().b.size() == 9)
 	# 릴 붙잡기와 도깨비 게이지
 	g = main.Game.new()
-	g.s.on.slot = true
 	g.s.n.slot = 99
 	g.s.cash = 1e6
 	g.s.lv.s_hold = 1
@@ -372,11 +360,7 @@ func basic() -> void:
 	check("창에서 돈 넣기", s.n.slot == 1)
 	main.ui.close()
 	await key(KEY_LEFT)
-	await click(find("gacha7"))
-	await wait(120)
-	check("뽑기", not s.item.is_empty() and main.ui.open == "item")
-	await press_button("선반에 놓기")
-	check("선반에 진열", s.deco.size() == 1 and main.deco.items.get_child_count() == 1)
+	await food_and_deco()
 	await key(KEY_RIGHT)
 	await click(find("stock"))
 	await press_button("절반")
@@ -398,12 +382,12 @@ func basic() -> void:
 	check("상점의 기계 강화 창", main.ui.open == "mups")
 	main.ui.close()
 	await key(KEY_LEFT)
-	s.cash = 1e7
+	s.cash = 1e9
 	for u in D.UP:
 		while main.game.upgrade(u): pass
 	check("모두 사기", D.UP.all(func(u): return main.game.cost(u) < 0))
 	main.ui.close()
-	for id in ["tier", "mups", "reel", "ratio", "shelf", "cmd", "menu", "reset", "door", "win"]:
+	for id in ["tier", "mups", "reel", "ratio", "shelf", "cmd", "menu", "reset", "door", "win", "debt", "intro", "lost", "pawn"]:
 		main.ui.show_panel(id)
 		await wait(3)
 		var r: Rect2 = main.ui.panel.get_global_rect()
@@ -412,21 +396,170 @@ func basic() -> void:
 	# 저장하고 다시 불러오기
 	var snap: Dictionary = bytes_to_var(var_to_bytes(main.game.snapshot()))
 	main.game.reset()
-	check("저장본 불러오기", main.game.restore(snap) and s.on.size() == 6 and s.deco.size() == 1)
+	check("저장본 불러오기", main.game.restore(snap) and s.on.size() == 6 and s.deco.size() == main.deco.items.get_child_count() and s.deco.size() > 0)
 	main._begin()
-	s.cash = D.GOAL + 5
-	await key(KEY_RIGHT)
-	await click(find("door"))
-	await press_button(D.won(D.GOAL))
-	check("탈출", s.won and s.cash == 5)
+	await debt()
 	await wait(200)
 	check("탈출 화면", main.ui.open == "win")
 
 
+func food_and_deco() -> void:
+	s.cash = 1e5
+	s.full = 50.0
+	for q in [["gacha0", "food"], ["gacha4", "drink"]]:
+		await click(find(q[0]))
+		await wait(120)
+		check("뽑기: " + q[1], s.item.has("f") and D.food(s.item.f).k == q[1] and main.ui.open == "item", str(s.item))
+		await press_button("챙기기")
+	check("음식 칸에 챙기기", s.bag.size() == 2 and main.ui.open == "", str(s.bag))
+	s.bag = ["rice", "coffee"]
+	await key(KEY_1)
+	check("숫자 키로 먹기", s.bag == ["coffee"] and s.full > 60 and s.fx.is_empty(), str(s.full))
+	await wait(5)
+	await click(main.ui.slots[0].get_global_rect().get_center())
+	check("칸을 눌러 먹기", s.bag.is_empty() and main.game.fx("coffee") == 1 and main.game.reach() == 1.5)
+	main.game.eat("milk")
+	check("셋을 한꺼번에 먹으면 기절", s.faints == 1 and main.game.dark > 0 and s.fx.is_empty())
+	await wait(260)
+	check("기절에서 깨어남", main.game.dark <= 0)
+	s.floor = 0.0
+	main.money.clear()
+	s.full = 0.05
+	var c0: float = s.clock
+	await wait(70)
+	check("굶으면 기절하고 시간이 지남", s.faints == 2 and s.clock - c0 >= D.FAINT_SKIP and s.full > 40)
+	await wait(260)
+	s.full = 20.0
+	check("배고프면 손이 느려짐", main.game.reach() < 1.0)
+	main.game.eat("energy")
+	check("에너지 음료: 빨라짐", main.game.pace() > 1.0)
+	s.fx.energy.t = 0.01
+	await wait(5)
+	check("약발이 떨어지면 느려짐", main.game.pace() < 1.0)
+	s.fx.clear()
+	s.ate.clear()
+	# 장신구
+	await click(find("gacha7"))
+	await wait(120)
+	check("장신구 뽑기", s.item.has("i") and main.ui.open == "item")
+	await press_button("선반에 놓기")
+	check("선반에 진열", s.deco.size() == 1 and main.deco.items.get_child_count() == 1)
+	for i in [2, 4, 7]:
+		s.item = {i = i, v = 30.0}
+		main.game.keep_item()
+	await wait(5)
+	check("동물 세트", main.game.has_set("animal"))
+	var hit := 0
+	for i in 4:
+		var p := find("deco%d" % i)
+		if p.x >= 0:
+			await click(p)
+			hit += 1
+	check("장신구를 누르면 반응", hit == 4, str(hit))
+	await key(KEY_RIGHT)
+	await key(KEY_RIGHT)
+	for id in ["bread", "water"]:
+		var c: float = s.cash
+		await click(find("shop_" + id))
+		check("상점에서 사기: " + id, s.bag.has(id) and s.cash == c - main.game.food_price(id))
+	await click(find("shop_pawn"))
+	await wait(3)
+	var c1: float = s.cash
+	var v: float = s.deco[1].v
+	var n: int = s.deco.size()
+	check("장신구 매입 창", main.ui.open == "pawn")
+	main.game.sell_shelf(1)
+	check("장신구 팔기", s.deco.size() == n - 1 and s.cash == c1 + v)
+	main.ui.close()
+	await key(KEY_LEFT)
+	await key(KEY_LEFT)
+
+
+func debt() -> void:
+	var g = main.game
+	s.clock = 60.0
+	s.due = D.TERM * D.DAY
+	s.cash = 1e5
+	await wait(5)
+	await key(KEY_RIGHT)
+	await click(find("door"))
+	check("빚이 있으면 문이 안 열림", main.ui.open == "debt" and not s.won)
+	main.ui.close()
+	await click(find("hole"))
+	await wait(3)
+	var off: float = g.discount()
+	await press_button("돈 구멍에 넣고 갚기")
+	check("미리 갚고 깎아 받기", s.paid == [1] and off > 0 and s.cash == 1e5 - D.DEBT[0] + off, "%d원 할인" % off)
+	check("다음 몫은 아직 못 갚음", not g.can_pay() and not g.pay_debt())
+	main.ui.close()
+	s.clock = s.due - 0.02
+	await wait(10)
+	check("빚쟁이가 옴", g.guest.get("mood") == "wait")
+	var lv: int = s.lv.rat
+	var c: float = s.cash
+	await click(find("shop_bread"))
+	check("빚쟁이가 있으면 못 삼", s.cash == c and s.lv.rat == lv)
+	await click(find("hole"))
+	await wait(3)
+	await press_button("하루만 봐주세요")
+	check("하루 미루기", s.delayed and s.due > s.clock + D.DAY * 0.9 and g.due_sum() > D.DEBT[1])
+	await wait(260)
+	check("빚쟁이가 돌아감", g.guest.is_empty())
+	s.clock = s.due - 0.02
+	await wait(10)
+	check("두 번은 못 미룸", not g.beg())
+	var n: int = s.deco.size()
+	g.guest.t = 0.01
+	await wait(5)
+	check("첫 번째 못 갚음: 장신구 하나", s.strikes == 1 and s.deco.size() == n - 1 and s.late > 0 and s.tag == "")
+	await wait(340)
+	s.clock = s.due - 0.02
+	await wait(10)
+	g.guest.t = 0.01
+	await wait(5)
+	var tag: String = s.tag
+	check("두 번째 못 갚음: 빨간 딱지", s.strikes == 2 and tag != "" and not g.feed(tag), tag)
+	await wait(340)
+	s.cash = s.late + 7
+	await click(find("hole"))
+	await wait(3)
+	await press_button("밀린 돈 갚기")
+	check("밀린 돈을 갚으면 딱지를 뗌", s.tag == "" and s.late == 0 and s.cash == 7, str(s.cash))
+	main.ui.close()
+	var snap: Dictionary = bytes_to_var(var_to_bytes(g.snapshot()))
+	# 세 번째: 게임 오버
+	s.clock = s.due - 0.02
+	await wait(10)
+	g.guest.t = 0.01
+	await wait(340)
+	check("세 번째 못 갚음: 게임 오버", s.lost and main.ui.open == "lost", main.ui.open)
+	n = s.deco.size()
+	var nest: float = D.NEST * (g.day() - 1)
+	await press_button("처음부터 다시 하기")
+	check("새 판에는 장신구와 비상금만 남음", s.deco.size() == n and s.cash == D.START + nest and s.strikes == 0 and s.lv.tier == 0 and s.clock < 1 and main.ui.open == "intro", "%d원" % s.cash)
+	await press_button("시작하기")
+	check("새 판 시작", main.ui.open == "")
+	# 마지막 몫을 갚고 나가기
+	g.restore(snap)
+	main._begin()
+	main.ui.close()
+	s.clock = g.opens() + 5
+	s.cash = 1e7
+	await key(KEY_RIGHT)
+	await click(find("hole"))
+	await wait(3)
+	await press_button("돈 구멍에 넣고 갚기")
+	check("빚을 다 갚음", g.free_now() and g.debt_left() == 0)
+	main.ui.close()
+	await wait(260)
+	await click(find("door"))
+	await press_button("문을 열고 나가기")
+	check("탈출", s.won)
+
+
 ## 자동화를 켜 두고 10분: 돈이 새지 않고 바닥이 막히지 않는지
 func soak() -> void:
-	for m in D.M:
-		s.on[m] = true
+	s.paid = [1, 1, 1, 1]
 	s.lv.merge({brush = 2, tier = 5, band = 1, kind = 2, rat = 3, crane = 2, feed = 4, bot = 1, pins = 4, s_swap = 5, s_wild = 3, s_hold = 3, s_combo = 2, s_devil = 3}, true)
 	s.tier = 5
 	s.mlv = {push = 8, plinko = 8, wheel = 8, slot = 8}

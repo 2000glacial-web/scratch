@@ -4,6 +4,7 @@ extends Node3D
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const Pusher := preload("res://scripts/pusher.gd")
+const Deco := preload("res://scripts/deco.gd")
 const W := 1.6
 const WIN := 1.52 ## 유리창 높이
 const MID := 1.34 ## 유리창 가운데 높이
@@ -131,15 +132,20 @@ func _cab(m: String, paint: String) -> Node3D:
 	flood[m] = 0.0
 	run[m] = 0.0
 	flash[m] = 0.0
-	# 잠겨 있을 때 덮는 셔터
+	# 압류 딱지: 두 번 못 갚으면 유리에 붙는다
 	var sh := Node3D.new()
 	n.add_child(sh)
-	for i in 14:
-		K.box(sh, Vector3(W - 0.18, 0.11, 0.03), K.tex("gray", 1.2, 0.5, 0.8, Color(0.7, 0.72, 0.7)), Vector3(0, 0.64 + i * 0.109, 0.33), Vector3(-9, 0, 0))
-	K.box(sh, Vector3(0.74, 0.34, 0.03), K.tex("amber", 1.0, 0.3), Vector3(0, MID, 0.37), Vector3(0, 0, -3))
-	K.bake(sh)
-	var lk := K.label(sh, "", 0.13, Color(0.09, 0.05, 0.03), Vector3(0, MID, 0.39), Vector3(0, 0, -3))
-	lock[m] = [sh, lk]
+	for tag in [[Vector2(0, 0), -6.0, 1.0], [Vector2(-0.42, 0.42), 9.0, 0.5], [Vector2(0.44, -0.4), 4.0, 0.5], [Vector2(0.4, 0.48), -12.0, 0.42]]:
+		var pp := Node3D.new()
+		pp.position = Vector3(tag[0].x, MID + tag[0].y, 0.4 + tag[2] * 0.02)
+		pp.rotation_degrees.z = tag[1]
+		pp.scale = Vector3.ONE * tag[2]
+		sh.add_child(pp)
+		K.box(pp, Vector3(0.62, 0.86, 0.004), K.flat(Color(0.72, 0.03, 0.03), 0.0, 0.8), Vector3.ZERO)
+		K.box(pp, Vector3(0.54, 0.78, 0.005), K.flat(Color(0.85, 0.08, 0.05), 0.0, 0.8), Vector3.ZERO)
+		K.label(pp, "압류", 0.24, Color(1.0, 0.9, 0.7), Vector3(0, 0.12, 0.006))
+		K.label(pp, "손대지 마시오", 0.08, Color(1.0, 0.9, 0.7), Vector3(0, -0.18, 0.006))
+	lock[m] = sh
 	# 투입기 관 (사면 나타난다)
 	var tb := Node3D.new()
 	n.add_child(tb)
@@ -344,32 +350,15 @@ func _slot() -> void:
 ## 도깨비 얼굴: 외뿔, 부리부리한 눈, 주먹코, 씩 웃는 입. 옆에 도깨비방망이와 도깨비불이 있다.
 ## 눈은 꽝 게이지를 보여 준다
 func _goblin(set_: Node3D, n: Node3D) -> void:
-	var at := Vector3(0, 1.905, 0.4)
-	var skin := K.flat(Color(0.16, 0.42, 0.4), 0.0, 0.6)
-	var nose := K.flat(Color(0.22, 0.52, 0.47), 0.0, 0.55)
-	var hair := K.flat(Color(0.06, 0.045, 0.05), 0.0, 0.9)
-	var bone := K.flat(Color(0.88, 0.8, 0.62), 0.0, 0.6)
+	var at := Vector3(0, 1.735, 0.36)
+	var face_ := Deco.model("dokkaebi")
+	face_.position = at
+	face_.rotation_degrees.x = 4
+	face_.scale = Vector3.ONE * 1.2
+	n.add_child(face_)
 	var club := K.tex("wood", 3.0, 0.0, 0.7)
-	K.ball(set_, 0.15, skin, at, Vector3(1.22, 0.96, 0.85), 16)
-	K.ball(set_, 0.11, skin, at + Vector3(0, -0.075, 0.03), Vector3(1.35, 0.75, 0.9), 14) # 턱
-	K.ball(set_, 0.042, nose, at + Vector3(0, -0.01, 0.135), Vector3(1.25, 0.85, 0.9), 12) # 주먹코
-	for x in [-1, 1]:
-		K.ball(set_, 0.024, nose, at + Vector3(x * 0.045, -0.018, 0.125), Vector3.ONE, 8)
-		K.ball(set_, 0.045, skin, at + Vector3(x * 0.185, 0.0, 0.0), Vector3(0.6, 1.2, 0.6), 8) # 귀
-		K.ball(set_, 0.044, K.flat(Color(0.9, 0.86, 0.74)), at + Vector3(x * 0.075, 0.045, 0.096), Vector3(1, 1, 0.6), 12) # 눈 흰자
-		for k in 3: # 치켜 올라간 짙은 눈썹
-			K.ball(set_, 0.024, hair, at + Vector3(x * (0.038 + k * 0.034), 0.085 + k * 0.015, 0.118 - k * 0.014), Vector3(1.2, 0.8, 0.8), 6)
-		K.cyl(set_, 0.013, 0.045, bone, at + Vector3(x * 0.072, -0.07, 0.128), Vector3(0, 0, x * -10), 0.002, 6) # 송곳니
-	K.box(set_, Vector3(0.18, 0.034, 0.02), K.flat(Color(0.16, 0.02, 0.03)), at + Vector3(0, -0.088, 0.118)) # 씩 웃는 입
-	for k in 4:
-		K.box(set_, Vector3(0.026, 0.018, 0.012), bone, at + Vector3((k - 1.5) * 0.03, -0.08, 0.128))
-	for k in 9: # 더벅머리
-		var a := deg_to_rad(-80 + k * 20)
-		K.ball(set_, 0.045, hair, at + Vector3(sin(a) * 0.165, 0.045 + cos(a) * 0.095, 0.02), Vector3(1, 1, 1.2), 7)
-	K.cyl(set_, 0.034, 0.1, bone, at + Vector3(0, 0.185, 0.05), Vector3(8, 0, 0), 0.006, 10) # 외뿔
-	K.cyl(set_, 0.036, 0.022, hair, at + Vector3(0, 0.138, 0.045), Vector3(8, 0, 0), -1, 10)
 	# 도깨비방망이: 왼쪽 위로 비스듬히
-	var c := at + Vector3(-0.33, 0.03, -0.01)
+	var c := at + Vector3(-0.31, 0.2, 0.0)
 	var dir := Vector3(0, 1, 0).rotated(Vector3(0, 0, 1), deg_to_rad(38))
 	K.cyl(set_, 0.026, 0.34, club, c, Vector3(0, 0, 38), 0.058, 10)
 	K.ball(set_, 0.058, club, c + dir * 0.17, Vector3.ONE, 10)
@@ -377,14 +366,14 @@ func _goblin(set_: Node3D, n: Node3D) -> void:
 		var side := Vector3(cos(k * 2.4), 0, absf(sin(k * 2.4)) + 0.3).normalized().rotated(Vector3(0, 0, 1), deg_to_rad(38))
 		K.ball(set_, 0.014, club, c + dir * (0.0 + k * 0.021) + side * (0.043 + k * 0.0017), Vector3.ONE, 6)
 	eyes = K.glow(Color(1.0, 0.45, 0.1), 0.6)
-	for x in [-1, 1]:
-		K.ball(n, 0.02, eyes, at + Vector3(x * 0.071, 0.043, 0.117), Vector3(1, 1, 0.6), 10)
-	flame = K.ball(n, 0.022, K.glow(Color(0.1, 0.5, 1.0), 1.5), at + Vector3(0.3, 0.06, 0.05), Vector3(1, 1.7, 1), 10) # 도깨비불
+	for x in [-1, 1]: # 움푹한 눈구멍 안의 눈빛
+		K.ball(face_, 0.0125, eyes, Vector3(x * 0.028, 0.1375, 0.036), Vector3(1.25, 0.62, 0.6), 10).rotation_degrees.z = x * 16
+	flame = K.ball(n, 0.022, K.glow(Color(0.1, 0.5, 1.0), 1.5), at + Vector3(0.3, 0.23, 0.09), Vector3(1, 1.7, 1), 10) # 도깨비불
 	candle = OmniLight3D.new()
 	candle.light_color = Color(0.35, 0.8, 1.0)
 	candle.omni_range = 0.7
 	candle.light_energy = 0.4
-	candle.position = at + Vector3(0.3, 0.1, 0.32)
+	candle.position = at + Vector3(0.3, 0.27, 0.36)
 	n.add_child(candle)
 
 
@@ -422,7 +411,8 @@ func _gacha() -> void:
 	K.box(rack, Vector3(0.55, 0.79, 0.02), K.flat(Color(0.98, 0.6, 0.68), 0.0, 0.7), Vector3(-1.62, 1.55, -0.175))
 	K.bake(rack)
 	K.label(wall, "뽑기", 0.2, Color(0.55, 0.08, 0.15), Vector3(-1.62, 1.78, -0.155))
-	info.gacha = K.label(wall, "", 0.085, Color(0.3, 0.06, 0.12), Vector3(-1.62, 1.45, -0.155))
+	K.label(wall, "윗줄 음식\n가운데 음료\n아랫줄 장신구", 0.075, Color(0.3, 0.06, 0.12), Vector3(-1.62, 1.5, -0.155))
+	K.label(wall, "오른쪽일수록 비싸고\n좋은 것이 나와요", 0.05, Color(0.55, 0.08, 0.15), Vector3(-1.62, 1.26, -0.155))
 	info.lcd = []
 	var made := [null, null]
 	for i in D.GACHAS:
@@ -470,12 +460,16 @@ func _capsule_machine(top: Node3D, id: int, body: Variant) -> ArrayMesh:
 	# 통 앞에 끼운 안내 종이
 	K.box(n, Vector3(0.27, 0.225, 0.004), K.flat(Color(0.98, 0.6, 0.68), 0.0, 0.6), Vector3(0.03, 0.825, 0.14))
 	K.box(n, Vector3(0.27, 0.075, 0.003), K.flat(Color(1.0, 0.85, 0.3), 0.0, 0.6), Vector3(0.03, 0.9, 0.142))
-	K.label(top, "뽑기", 0.075, Color(0.55, 0.08, 0.15), Vector3(0.03, 0.9, 0.152))
-	for i in 3: # 우리 게임 장신구 그림
+	K.label(top, D.ROW_NAME[id / 3], 0.075, Color(0.55, 0.08, 0.15), Vector3(0.03, 0.9, 0.152))
+	for i in 3: # 나오는 것 그림
 		var pic := Sprite3D.new()
-		pic.texture = load("res://art/icons.png")
 		pic.region_enabled = true
-		pic.region_rect = [Rect2(64, 64, 64, 64), Rect2(192, 0, 64, 64), Rect2(384, 0, 64, 64)][i]
+		if id < 6: # 비싼 기계일수록 효과 있는 음식 그림이 많다
+			pic.texture = load("res://art/food.png")
+			pic.region_rect = Rect2([[0, 1, 2], [0, 3, 2], [3, 0, 3], [4, 5, 6], [4, 8, 6], [6, 7, 8]][id][i] * 64, 0, 64, 64)
+		else:
+			pic.texture = load("res://art/icons.png")
+			pic.region_rect = [Rect2(64, 64, 64, 64), Rect2(192, 0, 64, 64), Rect2(384, 0, 64, 64)][i]
 		pic.pixel_size = 0.0013
 		pic.position = Vector3(-0.052 + i * 0.082, 0.785, 0.152)
 		top.add_child(pic)
@@ -654,10 +648,8 @@ func _process(dt: float) -> void:
 	t += dt
 	var s: Dictionary = game.s
 	for m in D.PLAY:
-		var open: bool = s.on.has(m)
-		lock[m][0].visible = not open
-		if not open:
-			lock[m][1].text = D.won(D.M[m].c)
+		var open: bool = s.tag != m
+		lock[m].visible = not open
 		flash[m] = maxf(0.0, flash[m] - dt * 0.8)
 		flood[m] = maxf(0.0, flood[m] - dt * 0.45)
 		var on: bool = open and (_busy(m) or flash[m] > 0.0)
@@ -680,10 +672,8 @@ func _process(dt: float) -> void:
 		info[m].text = "" if not open else ("%d단계" % s.mlv[m] if m == "plinko" else "상금 x%.2f" % game.bonus(m))
 	for tb in tubes:
 		tb.visible = s.lv.feed > 0
-	var once: String = D.won(game.gacha_cost())
-	info.gacha.text = "한 번 " + once if s.on.has("gacha") else "여는 값\n" + D.won(D.M.gacha.c)
-	for l in info.lcd:
-		l.text = once if s.on.has("gacha") else "잠김"
+	for i in info.lcd.size():
+		info.lcd[i].text = D.won(game.gacha_cost(i))
 	buys.mach.emission_energy_multiplier = 0.55 if s.lv.kind > 0 else 0.06
 	buys.stock.emission_energy_multiplier = 0.55 if s.lv.kind > 1 else 0.06
 	jolt = maxf(0.0, jolt - dt * 2.5)
@@ -696,11 +686,10 @@ func _process(dt: float) -> void:
 	var full: float = s.gauge.slot / D.GAUGE.slot # 도깨비의 눈
 	var mad: bool = s.devil > 0
 	eyes.emission = Color(1.0, 0.55, 0.15).lerp(Color(1.0, 0.06, 0.03), 1.0 if mad else full)
-	eyes.emission_energy_multiplier = (0.4 + full * 2.4 if s.on.has("slot") else 0.1) if not mad else 3.4 + 1.6 * sin(t * 9.0)
-	flame.visible = s.on.has("slot")
+	eyes.emission_energy_multiplier = (0.4 + full * 2.4) if not mad else 3.4 + 1.6 * sin(t * 9.0)
 	flame.scale = Vector3(1, 1.9 + 0.25 * sin(t * 11.0) + 0.15 * sin(t * 23.0), 1)
-	candle.light_energy = (0.22 + 0.04 * sin(t * 13.0) + flood.slot * 0.4) if flame.visible else 0.0
-	var show: bool = s.on.has("push") and seen
+	candle.light_energy = 0.22 + 0.04 * sin(t * 13.0) + flood.slot * 0.4
+	var show: bool = seen
 	pane.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show else SubViewport.UPDATE_DISABLED
 	pane_mat.emission_energy_multiplier = lerpf(0.55, 1.15, run.push)
 	press.position.y = 0.61 if game.pusher.q > 0 else 0.63

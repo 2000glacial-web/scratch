@@ -27,14 +27,16 @@ func shot(n: String) -> void:
 
 func rich() -> void:
 	var s: Dictionary = main.game.s
-	for m in ["push", "plinko", "wheel", "slot", "gacha", "stock"]:
-		s.on[m] = true
 	s.cash = 23457.0
 	s.tier = 3
 	s.lv.tier = 3
 	s.lv.kind = 2
 	s.lv.merge({pins = 4, s_swap = 2, s_wild = 2, s_hold = 1, s_combo = 1, s_devil = 1}, true)
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
+	s.bag = ["ramen", "coffee"]
+	s.fx = {coffee = {t = 84.0, n = 1}}
+	s.full = 62.0
+	s.clock = 1530.0 if s.clock < 1530.0 else s.clock
 	s.mlv = {push = 4, plinko = 3, wheel = 2, slot = 5}
 
 
@@ -81,7 +83,7 @@ func run() -> void:
 				s.lv.brush = 1
 				main._make_tool()
 				s.pot.mach = 9999.0
-				s.deco = [{i = 4, v = 9.0}, {i = 2, v = 9.0}, {i = 7, v = 9.0}, {i = 3, v = 1.0}, {i = 6, v = 1.0}, {i = 1, v = 1.0}]
+				s.deco = range(8).map(func(i): return {i = i, v = 9.0})
 				main.deco.refresh()
 				main.game.buy("stock")
 				main.game.buy("mach")
@@ -109,6 +111,9 @@ func run() -> void:
 				await wait(20)
 			"left", "right", "right0", "sell", "shopbuy":
 				if w != "right0": rich()
+				if w == "left":
+					main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
+					main.deco.refresh()
 				main.game.s.on.erase("x")
 				if w == "sell":
 					main.game.s.lv.band = 1
@@ -123,7 +128,8 @@ func run() -> void:
 						await shot("sell_%d" % k)
 				else:
 					main.view = -1 if w == "left" else 1
-					await wait(90)
+					main.yaw = main.view * -90.0
+					await wait(20)
 				if w == "shopbuy": # 돈이 들어가고 물건이 나오는 움직임
 					main._shop_buy("rat")
 					for k in 3:
@@ -143,6 +149,44 @@ func run() -> void:
 					main.game.s.item = {i = int(w.substr(4)), v = 1200.0}
 					main.ui.show_panel("item")
 					await wait(20)
+				elif w.begins_with("food"):
+					main.game.s.item = {f = w.substr(4)}
+					main.ui.show_panel("item")
+					await wait(20)
+				elif w in ["guest", "guest0", "debt1"]:
+					main.game.s.clock = 3000.0
+					main.game.s.cash = 5000.0
+					if w != "guest0":
+						main.look(1)
+					await wait(75 if w != "guest" else 50)
+					if w == "debt1":
+						main.ui.show_panel("debt")
+				elif w == "drunk":
+					main.game.s.fx = {soju = {t = 90.0, n = 2}}
+					main.tipsy = 1.0
+					await wait(10)
+				elif w == "sleepy":
+					main.game.s.fx = {ramen = {t = 90.0, n = 2}}
+					main.sleepy = 1.0
+					await wait(10)
+				elif w == "tag":
+					main.game.s.strikes = 1
+					main.game.s.paid = [0]
+					main.game.s.late = 4000.0
+					main.game.s.round = 1
+					main.game.s.due = 0.0
+					main.game.guest = {mood = "wait", t = 0.05}
+					await wait(20)
+				elif w == "faint":
+					main.game.faint("너무 많이 먹어서")
+					await wait(60)
+				elif w == "rat":
+					main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
+					main.game.s.lv.rat = 1
+					main.game.s.lv.crane = 1
+					main.deco.refresh()
+					main.game.s.pile = [{k = "cash", p = 10, open = [], games = []}, {k = "cash", p = 10, open = [], games = []}]
+					await wait(160)
 				elif ":" in w:
 					main.ui.show_panel(w.get_slice(":", 0), w.get_slice(":", 1))
 				await wait(12)

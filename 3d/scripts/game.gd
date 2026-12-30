@@ -17,6 +17,11 @@ signal item_ready
 signal shelf_changed
 signal bought(id: String)
 signal escaped
+signal visited ## 빚쟁이가 옴
+signal debt_paid(v: float)
+signal lost_game
+signal ate(id: String)
+signal fainted(why: String, lost: float)
 
 var s := {} ## 저장되는 상태
 
@@ -48,6 +53,13 @@ var rat := {} ## {t}
 var crane := {x = 0.0, dir = 1.0} ## 복도 위 위치 0~1
 var quick := false ## 시험용: 동전 밀기를 평균값으로 빠르게 계산
 var quick_rtp := 1.0
+var guest := {} ## 카운터 너머의 빚쟁이: mood(wait 기다림, happy 받음, grumpy 봐줌, angry 못 받음), t 남은 시간
+var spent := 0.0 ## 강화, 뽑기, 음식, 빚에 쓴 돈 (버는 빠르기를 잴 때 더한다)
+var last_wealth := -1.0
+var rate := 0.0 ## 1초에 버는 돈
+var pulse := 0.0
+var dark := 0.0 ## 기절해 있는 남은 시간. 그동안 게임이 멈춘다
+var was_hungry := false
 var quiet := {} ## 자동으로 넣은 판은 소리를 줄인다
 
 
@@ -60,7 +72,7 @@ static func fresh() -> Dictionary:
 	for i in 90:
 		px.append(100.0)
 	return {
-		v = 1, cash = D.START, floor = 0.0, t = 0.0, on = {},
+		v = 1, cash = D.START, floor = 0.0, t = 0.0, on = {push = true, plinko = true, wheel = true, slot = true, gacha = true, stock = true},
 		lv = {brush = 0, tier = 0, band = 0, kind = 0, rat = 0, crane = 0, feed = 0, bot = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
 		mlv = {push = 0, plinko = 0, wheel = 0, slot = 0},
 		tier = 0, n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
@@ -68,6 +80,8 @@ static func fresh() -> Dictionary:
 		ratio = {mach = 40, stock = 0}, pot = {mach = 0.0, stock = 0.0}, off = {},
 		q = [], cur = {}, pile = [], made = 0, dry = 0, shard = 0, buff = {}, up = 0, up_t = 0.0, px = px, lp = 0.0, sh = 0.0, inv = 0.0,
 		won = false, plays = 0, sold = 0, best = 0.0, broke = 0.0, deco = [], deck = {}, hold_n = 0, devil = 0, wager = Array(D.RED), risk = 1, item = {},
+		full = 80.0, bag = [], fx = {}, ate = [], meals = 0, faints = 0,
+		clock = 0.0, due = D.DAY * D.TERM, round = 0, paid = [], late = 0.0, delayed = false, strikes = 0, tag = "", lost = false, runs = 0,
 	}
 
 
@@ -90,6 +104,13 @@ func reset() -> void:
 	hold_pile = false
 	hand = []
 	push_wait = 0.0
+	dark = 0.0
+	guest = {}
+	spent = 0.0
+	last_wealth = -1.0
+	rate = 0.0
+	pulse = 0.0
+	was_hungry = false
 	ticket_changed.emit()
 	pile_changed.emit()
 	shelf_changed.emit()
@@ -106,17 +127,8 @@ func cost(u: Dictionary) -> int:
 
 ## 아직 살 수 없는 까닭. 살 수 있으면 ""
 func locked(id: String) -> String:
-	if id == "bot" and not s.on.has("stock"):
-		return "주식 모니터를 먼저 켜야 해요"
-	if id == "kind":
-		if s.lv.kind == 0 and open_machines().is_empty():
-			return "기계를 하나 열면 살 수 있어요"
-		if s.lv.kind == 1 and not s.on.has("stock"):
-			return "주식 모니터를 먼저 켜야 해요"
-	if id.begins_with("s_") and not s.on.has("slot"):
-		return "슬롯머신을 먼저 열어야 해요"
-	if id == "pins" and not s.on.has("plinko"):
-		return "구슬 배수를 먼저 열어야 해요"
+	if not guest.is_empty():
+		return "빚쟁이가 있는 동안은 살 수 없어요"
 	return ""
 
 
@@ -143,10 +155,6 @@ func stock() -> float:
 
 func bonus(m: String) -> float:
 	var a := 1.0
-	for d in s.deco:
-		var k: Dictionary = D.DECO[d.i]
-		if k.m == m or k.m == "all":
-			a += k.b
 	if s.mlv.has(m):
 		a *= D.level_mult(s.mlv[m])
 	return a
@@ -168,7 +176,7 @@ func _take_buff(m: String) -> float:
 
 
 func open_machines() -> Array:
-	return D.PLAY.filter(func(m): return s.on.has(m))
+	return D.PLAY.filter(func(m): return s.tag != m)
 
 
 func ticket_done(t: Dictionary = s.cur) -> bool:
@@ -192,7 +200,7 @@ func _prize(p: int, least := 0) -> float:
 	while true:
 		var r := randf()
 		for z in D.PRIZE:
-			r -= z[1]
+			r -= z[1] * (2.0 if z[0] >= 5 and fx("soju") else 1.0) # 소주: 큰 상금이 두 배로 자주
 			if r < 0:
 				if z[0] >= least:
 					return z[0] * p
@@ -210,7 +218,7 @@ func _make_games(k: String, p: int, gold: bool) -> Array:
 			v = p * 2.0
 		elif s.made == 2:
 			v = p * 5.0
-		if v == 0 and s.dry >= (1 if s.on.is_empty() else 3): # 꽝은 세 장까지만, 첫 기계를 열기 전에는 한 장까지만 이어진다
+		if v == 0 and s.dry >= (1 if s.made < 15 else 3): # 꽝은 세 장까지만, 처음 15장은 한 장까지만 이어진다
 			v = p * 1.0 if randf() < 0.6 else p * 2.0
 		s.dry = 0 if v > 0 else s.dry + 1
 		if v > 0:
@@ -449,6 +457,7 @@ func upgrade(u: Dictionary) -> bool:
 		sfx.emit("no")
 		return false
 	s.cash -= c
+	spent += c
 	s.lv[u.id] += 1
 	if u.id == "tier":
 		s.tier = s.lv.tier
@@ -465,13 +474,14 @@ func set_tier(d: int) -> void:
 
 func upgrade_machine(m: String) -> bool:
 	var c := up_cost(m)
-	if c < 0 or not s.on.has(m):
+	if c < 0:
 		return false
 	if s.cash < c:
 		_say("돈이 모자라요")
 		sfx.emit("no")
 		return false
 	s.cash -= c
+	spent += c
 	s.mlv[m] += 1
 	var big: bool = s.mlv[m] % 5 == 0
 	sfx.emit("jack" if big else "big")
@@ -481,32 +491,221 @@ func upgrade_machine(m: String) -> bool:
 	return true
 
 
-func unlock(m: String) -> bool:
-	if s.on.has(m):
+# ───────── 빚 ─────────
+## 지금이 며칠째인지 (1부터)
+func day() -> int:
+	return int(s.clock / D.DAY) + 1
+
+
+## 다음에 갚을 날까지 남은 시간(초). 다 갚았거나 와 있으면 0
+func left() -> float:
+	return maxf(0.0, s.due - s.clock) if guest.is_empty() else 0.0
+
+
+## 이번에 갚을 돈. 네 번이 다 지났으면 밀린 돈만 남는다
+func due_sum() -> float:
+	return (D.DEBT[s.paid.size()] * (1.0 + (D.LATE if s.delayed else 0.0))) if s.paid.size() < D.DEBT.size() else 0.0
+
+
+## 일찍 갚으면 깎아 주는 돈
+func discount() -> float:
+	if not can_pay() or s.paid.size() >= D.DEBT.size() or not guest.is_empty() or s.delayed:
+		return 0.0
+	return floorf(due_sum() * D.EARLY * int(left() / D.DAY))
+
+
+func debt_left() -> float:
+	var v: float = s.late
+	for i in range(s.paid.size(), D.DEBT.size()):
+		v += D.DEBT[i]
+	return v
+
+
+func free_now() -> bool:
+	return s.paid.size() >= D.DEBT.size() and s.late <= 0
+
+
+## 다음 몫은 앞의 갚는 날이 지나야 미리 갚을 수 있다
+func can_pay() -> bool:
+	return s.paid.size() < D.DEBT.size() and s.clock >= opens()
+
+
+func opens() -> float:
+	return s.round * D.TERM * D.DAY
+
+
+## 이번 몫 갚기
+func pay_debt() -> bool:
+	if not can_pay():
 		return false
-	var c: int = D.M[m].c
-	if s.cash < c:
-		_say("%s: %s 모으면 열려요" % [D.M[m].n, D.won(c)])
+	var v := due_sum() - discount()
+	if s.cash < v:
+		_say("돈이 모자라요")
 		sfx.emit("no")
 		return false
-	s.cash -= c
-	s.on[m] = true
-	sfx.emit("jack")
-	boomed.emit(0.8, 0.0)
-	_say("손잡이를 눌러 뽑아요" if m == "gacha" else "모니터를 누르면 크게 보여요" if m == "stock" else "돈더미에서 돈을 집어 %s에 넣어 봐요!" % D.M[m].n, 6)
-	bought.emit(m)
+	s.cash -= v
+	s.paid.append(1)
+	_next_due()
+	_paid(v)
 	return true
+
+
+## 밀린 돈 갚기: 빨간 딱지를 떼 준다
+func pay_late() -> bool:
+	if s.late <= 0 or s.cash < s.late:
+		_say("돈이 모자라요")
+		sfx.emit("no")
+		return false
+	var v: float = s.late
+	s.cash -= v
+	s.late = 0.0
+	if s.tag != "":
+		_say("%s의 빨간 딱지를 뗐어요. 다시 쓸 수 있어요" % D.M[s.tag].n, 6)
+		s.tag = ""
+	if s.paid.size() >= D.DEBT.size():
+		s.due = 0.0
+	_paid(v)
+	return true
+
+
+func _paid(v: float) -> void:
+	spent += v
+	sfx.emit("cash")
+	debt_paid.emit(v)
+	if free_now():
+		sfx.emit("jack")
+		boomed.emit(1.0, 0.0)
+		_say("빚을 모두 갚았어요! 오른쪽 탈출문으로 당당히 나가요", 12)
+	if not guest.is_empty() and guest.mood == "wait" and not (s.paid.size() >= D.DEBT.size() and s.late > 0):
+		guest = {mood = "happy", t = 3.5}
+
+
+## 다음 갚을 날. 하루 미뤘어도 그다음 날짜는 그대로다
+func _next_due() -> void:
+	s.delayed = false
+	s.round += 1
+	s.due = D.DAY * D.TERM * (s.round + 1)
+
+
+## 하루만 봐주세요: 한 번 갚을 때마다 한 번, 이자가 붙는다
+func beg() -> bool:
+	if s.delayed or s.paid.size() >= D.DEBT.size() or guest.get("mood", "") != "wait":
+		return false
+	s.delayed = true
+	s.due += D.DAY
+	guest = {mood = "grumpy", t = 3.5}
+	_say("내일 다시 온대요. 이자가 붙어서 %s이에요" % D.won(due_sum()), 6)
+	sfx.emit("down")
+	return true
+
+
+## 시간 안에 못 갚았다: 장신구 → 빨간 딱지 → 게임 오버
+func _miss() -> void:
+	if s.paid.size() < D.DEBT.size():
+		s.late += due_sum()
+		s.paid.append(0)
+	_next_due()
+	s.strikes += 1
+	guest = {mood = "angry", t = 5.0}
+	sfx.emit("down")
+	boomed.emit(0.0, 0.6)
+	if s.strikes >= D.STRIKES:
+		guest.over = true
+		_say("빚쟁이가 더는 못 기다린대요...", 6)
+		return
+	if s.strikes == 1:
+		if s.deco.is_empty():
+			_say("첫 번째 경고예요. 빈손으로 돌아갔지만 다음에는 기계에 딱지를 붙인대요", 8)
+		else:
+			var k := 0
+			for i in s.deco.size():
+				if s.deco[i].v > s.deco[k].v:
+					k = i
+			var d: Dictionary = s.deco.pop_at(k)
+			shelf_changed.emit()
+			_say("첫 번째 경고예요. 빚쟁이가 %s을(를) 가져갔어요" % D.DECO[d.i].n, 8)
+	else:
+		var m := "push"
+		for q in D.PLAY:
+			if s.mlv[q] > s.mlv[m]:
+				m = q
+		s.tag = m
+		_say("두 번째 경고예요. %s에 빨간 딱지가 붙었어요. 밀린 돈을 갚으면 떼 줘요" % D.M[m].n, 9)
+
+
+func _step_debt(dt: float) -> void:
+	if free_now():
+		if not guest.is_empty():
+			guest.t -= dt
+			if guest.t <= 0:
+				guest = {}
+		return
+	s.clock += dt
+	if guest.is_empty():
+		if s.clock >= s.due:
+			guest = {mood = "wait", t = D.VISIT}
+			sfx.emit("knock")
+			_say("쾅쾅쾅! 빚쟁이가 왔어요. 오른쪽을 봐요", 8)
+			visited.emit()
+	else:
+		var old: float = guest.t
+		guest.t -= dt
+		if guest.mood == "wait" and int(old / 20.0) != int(guest.t / 20.0) and guest.t > 1:
+			sfx.emit("knock")
+		if guest.t <= 0:
+			if guest.mood == "wait":
+				_miss()
+			elif guest.has("over"):
+				s.lost = true
+				lost_game.emit()
+			else:
+				guest = {}
+	# 버는 빠르기: 1분마다 재서 이대로면 갚을 수 있는지 어림한다
+	pulse -= dt
+	if pulse <= 0:
+		pulse = 60.0
+		var w := wealth() + spent
+		if last_wealth >= 0:
+			rate = lerpf(rate, (w - last_wealth) / 60.0, 0.3 if rate > 0 else 1.0)
+		last_wealth = w
+
+
+func wealth() -> float:
+	var v: float = s.cash + s.floor + s.pot.mach + s.pot.stock + (s.sh * stock() if s.sh > 0 else 0.0)
+	return v
+
+
+## 이대로면 못 갚는지. 갚을 날이 이틀 안으로 다가오면 달력에 빨갛게 보여 준다
+func in_danger() -> bool:
+	if free_now():
+		return false
+	if not guest.is_empty():
+		return guest.mood != "happy" and s.cash < (due_sum() if due_sum() > 0 else s.late)
+	return left() < D.DAY * 2 and wealth() + maxf(0.0, rate) * left() < due_sum() + (s.late if s.paid.size() >= D.DEBT.size() else 0.0)
+
+
+## 게임 오버 뒤 새 판: 장신구와 비상금만 남는다
+func again() -> void:
+	var keep: Array = s.deco
+	var nest: float = D.NEST * (day() - 1)
+	var runs: int = s.runs + 1
+	for d in keep: # 값은 첫 판돈 기준으로 되돌린다. 비싼 장신구를 팔아 새 판을 건너뛰지 않게
+		d.v = minf(d.v, roundf(D.PRICE[0] * D.DECO_VALUE[D.DECO[d.i].g]))
+	reset()
+	s.deco = keep
+	s.cash += nest
+	s.runs = runs
+	shelf_changed.emit()
 
 
 ## 탈출문을 연다
 func escape() -> bool:
 	if s.won:
 		return false
-	if s.cash < D.GOAL:
-		_say("탈출하려면 %s이 필요해요" % D.won(D.GOAL), 5)
+	if not free_now():
+		_say("빚을 다 갚아야 나갈 수 있어요. 남은 빚 %s" % D.won(debt_left()), 5)
 		sfx.emit("no")
 		return false
-	s.cash -= D.GOAL
 	s.won = true
 	sfx.emit("jack")
 	boomed.emit(2.0, 0.0)
@@ -527,7 +726,7 @@ func has_room(m: String) -> bool:
 ## at은 동전 밀기에서 동전을 넣은 가로 자리(0~160). 안 주면 아무 데나 떨어진다
 func feed(m: String, auto := false, at := -1.0) -> bool:
 	var p := price()
-	if not s.on.has(m) or not has_room(m):
+	if s.tag == m or not has_room(m):
 		return false
 	if auto:
 		if s.pot.mach < p:
@@ -545,7 +744,7 @@ func feed(m: String, auto := false, at := -1.0) -> bool:
 	match m:
 		"push":
 			pusher.q += 1
-			s.gauge.push += 1.0
+			s.gauge.push += fill()
 			if s.gauge.push >= D.GAUGE.push:
 				s.gauge.push = 0.0
 				if not quick:
@@ -567,7 +766,7 @@ func feed(m: String, auto := false, at := -1.0) -> bool:
 				k = path[0] * rows
 				m_ = w.b[k]
 			elif m_ < 1.0:
-				s.gauge.plinko += w.g
+				s.gauge.plinko += w.g * fill()
 			_note("plinko", m_)
 			b.merge({path = path, t = 0.0, row = 0, k = k, m = m_, lack = maxf(0.0, D.FIRST_SUM - s.first.plinko) if s.n.plinko == D.FIRST else 0.0})
 			balls.append(b)
@@ -584,10 +783,17 @@ func feed(m: String, auto := false, at := -1.0) -> bool:
 ## 게이지가 가득 찼으면 비우고 큰 당첨을 준다
 func _full(m: String) -> bool:
 	if s.gauge[m] < D.GAUGE[m]:
-		return false
-	s.gauge[m] = 0.0
+		if not fx("soju") or randf() >= D.LUCKY:
+			return false
+	else:
+		s.gauge[m] = 0.0
 	_big(m)
 	return true
+
+
+## 꽝 한 번에 차는 게이지. 컵라면을 먹으면 두 배
+func fill() -> float:
+	return 2.0 if fx("ramen") else 1.0
 
 
 func _big(m: String) -> void:
@@ -627,8 +833,6 @@ func coins_fell(n: int) -> void:
 
 
 func _step_push(dt: float) -> void:
-	if not s.on.has("push"):
-		return
 	if push_wait > 0 and pusher.q == 0:
 		push_wait -= dt
 		if push_wait <= 0 and s.first.push < D.FIRST_SUM: # 첫 10번 보장
@@ -698,7 +902,7 @@ func _step_wheel(dt: float) -> void:
 			num = b.bet.pick_random()
 			m = maxf(bm, 10.0) if b.big else maxf(bm, D.FIRST_SUM - s.first.wheel if s.n.wheel == D.FIRST else 5.0)
 		elif m < 1.0: # 어디에 걸어도 게이지의 값어치가 비슷하게
-			s.gauge.wheel += 4.6 / (maxf(bm, 10.0) * (1.0 - b.bet.size() / 37.0))
+			s.gauge.wheel += fill() * 4.6 / (maxf(bm, 10.0) * (1.0 - b.bet.size() / 37.0))
 		_note("wheel", m)
 		b.merge({num = num, m = m, t = 0.0, from = ball_a})
 		wheel = b
@@ -818,7 +1022,7 @@ func _step_slot(dt: float) -> void:
 			popped.emit("첫 손님 보너스!", "slot", true)
 			pay("slot", w.p * (D.FIRST_SUM - s.first.slot))
 		if m == 0:
-			s.gauge.slot += 1.0
+			s.gauge.slot += fill()
 			return
 		if r.hit.size() > 1 and s.lv.s_combo:
 			popped.emit("%d줄! %d배" % [r.hit.size(), mini(r.hit.size(), D.COMBO[s.lv.s_combo])], "slot", true)
@@ -849,43 +1053,191 @@ func _step_slot(dt: float) -> void:
 		sfx.emit("spin")
 
 
-# ───────── 뽑기와 장신구 ─────────
-func gacha_cost() -> int:
-	return price() * 3
+# ───────── 뽑기 ─────────
+func gacha_cost(at := 0) -> int:
+	return price() * D.CAP_COST[at % 3]
 
 
 func draw_capsule(at := 0) -> void:
-	if not s.on.has("gacha") or not cap.is_empty() or not s.item.is_empty():
+	if not cap.is_empty() or not s.item.is_empty():
 		return
-	var c := gacha_cost()
+	var c := gacha_cost(at)
 	if s.cash < c:
-		_say("뽑기는 한 번에 %s이에요" % D.won(c))
+		_say("이 뽑기는 한 번에 %s이에요" % D.won(c))
 		sfx.emit("no")
 		return
 	s.cash -= c
-	var r := randf()
-	var g := 0 if r < 0.6 else 1 if r < 0.92 else 2
-	var pool := range(D.DECO.size()).filter(func(i): return D.DECO[i].g == g)
-	cap = {t = 0.0, at = at, it = {i = pool.pick_random(), v = price() * D.DECO_VALUE[g]}}
+	spent += c
+	cap = {t = 0.0, at = at, it = _capsule(D.ROW[at / 3], at % 3)}
 	sfx.emit("coin")
 	sfx.emit("stop")
 
 
+func _capsule(row: String, col: int) -> Dictionary:
+	if row == "deco":
+		var r := randf()
+		var g := 0
+		while g < 2 and r >= D.CAP_RARE[col][g]:
+			r -= D.CAP_RARE[col][g]
+			g += 1
+		var pool := range(D.DECO.size()).filter(func(i): return D.DECO[i].g == g)
+		return {i = pool.pick_random(), v = roundf(price() * D.DECO_VALUE[g])}
+	var good := randf() < D.CAP_FX[col]
+	return {f = D.FOOD.filter(func(q): return q.k == row and (q.fx != "") == good).pick_random().id}
+
+
+# ───────── 음식과 배고픔 ─────────
+func food_price(id: String) -> int:
+	return price() * D.SHOP_FOOD[id]
+
+
+## 상점의 빵과 생수: 산 것은 음식 칸으로 간다
+func buy_food(id: String) -> bool:
+	if not guest.is_empty():
+		_say(locked(id))
+	elif s.bag.size() >= D.BAG:
+		_say("음식 칸이 가득 찼어요. 하나 먹고 사요")
+	elif s.cash < food_price(id):
+		_say("돈이 모자라요")
+	else:
+		s.cash -= food_price(id)
+		spent += food_price(id)
+		s.bag.append(id)
+		bought.emit(id)
+		return true
+	sfx.emit("no")
+	return false
+
+
+func keep_food() -> bool:
+	if s.bag.size() >= D.BAG:
+		_say("음식 칸이 가득 찼어요")
+		return false
+	s.bag.append(s.item.f)
+	s.item = {}
+	sfx.emit("buy")
+	return true
+
+
+func eat_item() -> void:
+	var id: String = s.item.f
+	s.item = {}
+	eat(id)
+
+
+func eat_bag(i: int) -> void:
+	if i < s.bag.size() and dark <= 0:
+		eat(s.bag.pop_at(i))
+
+
+## 최근에 먹은 개수. 하나 더 먹으면 기절하는지 알려 줄 때도 쓴다
+func eaten() -> int:
+	s.ate = s.ate.filter(func(a): return s.t - a < D.GORGE_T)
+	return s.ate.size()
+
+
+func eat(id: String) -> void:
+	var f := D.food(id)
+	s.full = minf(D.FULL, s.full + f.full)
+	s.meals += 1
+	s.ate.append(s.t)
+	sfx.emit("gulp" if f.k == "drink" or id == "water" else "bite")
+	ate.emit(id)
+	if eaten() >= D.GORGE:
+		faint("너무 많이 먹어서")
+		return
+	if f.fx == "":
+		_say("%s, 배가 찼어요" % f.n if eaten() < D.GORGE - 1 else "배가 빵빵해요! 1분 안에 하나 더 먹으면 기절해요", 4)
+		return
+	var x: Dictionary = D.FX[f.fx]
+	if f.fx == "energy":
+		s.fx.erase("tired")
+	var n: int = s.fx[f.fx].n + 1 if s.fx.has(f.fx) else 1
+	s.fx[f.fx] = {t = x.t, n = n}
+	_say("%s! %s" % [f.n, x.good if n == 1 else x.bad] + ("" if eaten() < D.GORGE - 1 else "\n1분 안에 하나 더 먹으면 기절해요"), 5)
+
+
+## 효과가 있으면 1, 겹쳐 먹어서 부작용까지 있으면 2
+func fx(id: String) -> int:
+	return mini(2, s.fx[id].n) if s.fx.has(id) else 0
+
+
+func hungry() -> bool:
+	return s.full < D.HUNGRY
+
+
+## 긁는 너비: 배고프면 좁아지고 커피를 마시면 넓어진다
+func reach() -> float:
+	return (0.6 if hungry() else 1.0) * (1.5 if fx("coffee") else 1.0)
+
+
+## 기계가 도는 빠르기
+func pace() -> float:
+	return 1.6 if fx("energy") else 0.6 if s.fx.has("tired") else 1.0
+
+
+## 기절: 시간이 훌쩍 지나고 바닥 돈이 조금 없어진다
+func faint(why: String) -> void:
+	if dark > 0:
+		return
+	dark = 4.0
+	s.faints += 1
+	s.t += D.FAINT_SKIP
+	if not free_now():
+		s.clock += D.FAINT_SKIP
+	s.fx = {}
+	s.ate = []
+	s.full = 45.0
+	var lost := floorf(s.floor * D.FAINT_LOSS)
+	s.floor -= lost
+	sfx.emit("down")
+	fainted.emit(why, lost)
+
+
+func _step_food(dt: float) -> void:
+	s.full -= D.HUNGER * dt
+	if s.full <= 0:
+		faint("너무 배가 고파서")
+		return
+	var h := hungry()
+	if h and not was_hungry:
+		_say("배가 고파서 손에 힘이 없어요. 무엇이든 먹어야 해요", 6)
+		sfx.emit("growl")
+	was_hungry = h
+	for k in s.fx.keys():
+		s.fx[k].t -= dt
+		if s.fx[k].t <= 0:
+			s.fx.erase(k)
+			if k == "energy":
+				s.fx.tired = {t = D.TIRED, n = 1}
+				_say("약발이 떨어졌어요. 한동안 기계가 느려요", 4)
+
+
+# ───────── 장신구 ─────────
 func keep_item() -> bool:
 	if s.item.is_empty():
 		return true
 	if s.deco.size() >= D.SHELF:
 		_say("선반이 가득 찼어요. 하나 팔고 놓아요")
 		return false
+	var had := D.SETS.keys().filter(has_set)
 	s.deco.append(s.item)
 	s.item = {}
 	sfx.emit("up")
 	shelf_changed.emit()
+	for k in D.SETS:
+		if has_set(k) and k not in had:
+			sfx.emit("jack")
+			_say("%s 완성! %s" % [D.SETS[k].n, D.SETS[k].d], 7)
 	return true
 
 
+## 세트에 드는 장신구가 모두 선반에 있는지
+func has_set(k: String) -> bool:
+	return D.SETS[k].has.all(func(i): return s.deco.any(func(d): return d.i == i))
+
+
 func _sell_deco(it: Dictionary) -> void:
-	popped.emit("+" + D.won(it.v), "gacha", true)
 	sfx.emit("cash")
 	s.cash += it.v
 	earned.emit("gacha", it.v)
@@ -905,8 +1257,6 @@ func sell_shelf(i: int) -> void:
 
 # ───────── 주식 ─────────
 func buy_stock(part := 1.0, auto := false) -> void:
-	if not s.on.has("stock"):
-		return
 	var p := price()
 	var room: float = p * 40.0 - s.inv
 	var a := minf(room, s.pot.stock if auto else floorf(s.cash * part))
@@ -952,8 +1302,6 @@ func _step_stock(dt: float) -> void:
 		s.up_t -= dt
 		if s.up_t <= 0:
 			s.up = 0
-	if not s.on.has("stock"):
-		return
 	stock_t += dt
 	if stock_t <= 0.5:
 		return
@@ -974,13 +1322,21 @@ func _step_stock(dt: float) -> void:
 
 # ───────── 시간 흐름 ─────────
 func step(dt: float) -> void:
-	if s.won:
+	if s.won or s.lost:
+		return
+	if dark > 0:
+		dark -= dt
 		return
 	s.t += dt
+	_step_food(dt)
+	if dark > 0:
+		return
+	_step_debt(dt)
 	_step_hot(dt)
 	_step_stock(dt)
+	var fast := dt * pace()
 	if s.lv.feed:
-		feed_t -= dt
+		feed_t -= fast
 		if feed_t <= 0:
 			feed_t = D.FEED_TIME[s.lv.feed]
 			var o := open_machines().filter(func(m): return not s.off.has(m))
@@ -989,9 +1345,9 @@ func step(dt: float) -> void:
 				if feed(o[turn % o.size()], true):
 					break
 	_step_push(dt)
-	_step_balls(dt)
-	_step_wheel(dt)
-	_step_slot(dt)
+	_step_balls(fast)
+	_step_wheel(fast)
+	_step_slot(fast)
 	_step_rat(dt)
 	if s.lv.crane:
 		crane.x += (1.0 if crane.dir > 0 else -2.2) * dt / D.CRANE_TIME[s.lv.crane] # 돌아올 때는 빠르게
@@ -1003,7 +1359,7 @@ func step(dt: float) -> void:
 		if cap.t > 1.3:
 			s.item = cap.it
 			cap = {}
-			sfx.emit("jack" if D.DECO[s.item.i].g == 2 else "big")
+			sfx.emit(("jack" if D.DECO[s.item.i].g == 2 else "big") if s.item.has("i") else "big" if D.food(s.item.f).fx != "" else "hit")
 			item_ready.emit()
 	_step_broke(dt)
 
@@ -1041,7 +1397,7 @@ func _step_hot(dt: float) -> void:
 	next_hot -= dt
 	if next_hot <= 0:
 		var o: Array = s.buff.keys()
-		if s.on.has("stock"):
+		if s.sh > 0:
 			o.append("stock")
 		if o.is_empty():
 			next_hot = 15.0
@@ -1116,6 +1472,7 @@ func restore(d: Variant) -> bool:
 		f.lv.kind = 2 if f.on.has("stock") else 1 if D.PLAY.any(func(m): return f.on.has(m)) else 0
 	for u in D.UP: # 예전 저장본의 긁개 단계는 지금 있는 단계까지만
 		f.lv[u.id] = clampi(int(f.lv[u.id]), 0, u.cost.size())
+	f.on = fresh().on # 이제 모든 기계는 처음부터 열려 있다
 	reset()
 	s = f
 	ticket_changed.emit()

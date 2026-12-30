@@ -257,7 +257,7 @@ func _park() -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if game == null or not game.s.on.has("push"):
+	if game == null:
 		return
 	var p: Dictionary = game.pusher
 	_cool -= dt
@@ -280,7 +280,7 @@ func _physics_process(dt: float) -> void:
 
 ## 한 걸음: 밀판을 움직이고(더미는 물리 엔진이 민다), 넘어간 걸 세고, 보상을 내린다
 func step(delta: float) -> void:
-	pt = fmod(pt + delta, PUSH_T)
+	pt = fmod(pt + delta * lerpf(1.0, game.pace() if game else 1.0, 0.5), PUSH_T)
 	_push.position.z = _face()
 	_since_drop += delta
 	_fx_t -= delta
@@ -792,7 +792,7 @@ func _capsule() -> Node3D:
 
 
 func _process(dt: float) -> void:
-	if game == null or not game.s.on.has("push"):
+	if game == null:
 		return
 	spout.position = Vector3(drop_x(), DROP_Y, DROP_Z)
 	beam.visible = game.pusher.live

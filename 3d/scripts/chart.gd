@@ -16,10 +16,6 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("0b2030"))
 	var s: Dictionary = game.s
 	var f := int(size.y / 7.5)
-	if not s.on.has("stock"):
-		draw_string(font, Vector2(0, size.y * 0.45), "주식", HORIZONTAL_ALIGNMENT_CENTER, size.x, f * 2, Color("62c4ea"))
-		draw_string(font, Vector2(0, size.y * 0.72), "켜는 값 " + D.won(D.M.stock.c), HORIZONTAL_ALIGNMENT_CENTER, size.x, f + 2, Color("e2cba0"))
-		return
 	for i in range(1, 5):
 		draw_line(Vector2(0, size.y * i / 5), Vector2(size.x, size.y * i / 5), Color("17405c"))
 	var lo := 1e9

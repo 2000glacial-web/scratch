@@ -2,19 +2,28 @@ extends RefCounted
 ## 게임의 숫자와 이름을 모아 둔 곳. 돈의 단위는 원이고, 동전 하나가 1원이다.
 ## 숫자를 바꾸면 tests/bot.gd로 클리어 시간을 다시 재 보세요.
 
-const GOAL := 5000000.0 ## 탈출문을 여는 데 필요한 돈
+const GOAL := 5000000.0 ## 갚아야 할 도박 빚
+## 빚: 하루 10분, 5일마다 모두 네 번. DEBT를 합치면 GOAL이다
+const DAY := 600.0
+const TERM := 5
+const DEBT: Array[int] = [1000, 10000, 120000, 4869000]
+const EARLY := 0.02 ## 하루 일찍 갚을 때마다 깎아 주는 비율
+const LATE := 0.1 ## 하루 미룰 때 붙는 이자
+const VISIT := 90.0 ## 빚쟁이가 기다려 주는 시간(초)
+const STRIKES := 3 ## 이만큼 못 갚으면 게임 오버
+const NEST := 40 ## 게임 오버 뒤 다음 판에 남는 비상금: 버틴 날마다
 const START := 60.0 ## 처음 가진 돈
 const PRICE: Array[int] = [10, 25, 60, 150, 400, 1000, 2500, 6000] ## 판돈 단계: 복권 한 장 값이자 기계에 한 번 넣는 돈
 
 ## 강화. cost는 단계별 가격
 const UP := [
 	{id = "brush", n = "긁개", d = "더 넓게 긁어요", cost = [120, 9000]},
-	{id = "tier", n = "판돈 올리기", d = "복권과 기계의 판돈이 커져요", cost = [450, 3300, 14000, 55000, 200000, 600000, 1500000]},
+	{id = "tier", n = "판돈 올리기", d = "복권과 기계의 판돈이 커져요", cost = [300, 2400, 14000, 90000, 600000, 2000000, 5000000]},
 	{id = "band", n = "고무줄", d = "쌓아 둔 복권을 한 묶음으로 팔아요", cost = [250]},
 	{id = "kind", n = "새 복권", d = "살 수 있는 복권 종류가 늘어요", cost = [250, 5000]},
 	{id = "rat", n = "생쥐", d = "긁은 복권을 물어 가서 팔아요", cost = [700, 6000, 50000]},
 	{id = "crane", n = "꼬마 크레인", d = "바닥에 떨어진 돈을 쓸어 와요", cost = [1800, 12000, 90000]},
-	{id = "feed", n = "동전 투입기", d = "기계에 저절로 돈을 넣어요", cost = [4500, 28000, 150000, 600000]},
+	{id = "feed", n = "동전 투입기", d = "기계에 저절로 돈을 넣어요", cost = [4500, 40000, 450000, 2500000]},
 	{id = "pins", n = "구슬 판", d = "", cost = [2500, 7000, 18000, 30000]},
 	{id = "s_swap", n = "그림 바꾸기", d = "", cost = [400, 1500, 6000, 25000, 90000]},
 	{id = "s_devil", n = "도깨비 게이지", d = "", cost = [700, 7000, 45000]},
@@ -30,14 +39,14 @@ const RAT_TIME: Array[float] = [0.0, 7.0, 4.0, 2.2] ## 쥐가 한 장 파는 데
 const CRANE_TIME: Array[float] = [0.0, 9.0, 6.0, 3.6] ## 크레인이 복도를 한 번 지나는 시간
 const FEED_TIME: Array[float] = [0.0, 1.6, 1.0, 0.6, 0.38] ## 투입기가 한 번 넣는 간격
 
-## 기계: 이름, 여는 값, 강화 첫 가격
+## 기계: 이름, 강화 첫 가격. 모든 기계는 처음부터 쓸 수 있다
 const M := {
-	push = {n = "동전 밀기", c = 100, up = 80},
-	slot = {n = "슬롯머신", c = 400, up = 250},
-	plinko = {n = "구슬 배수", c = 2000, up = 1200},
-	wheel = {n = "룰렛", c = 7500, up = 3500},
-	gacha = {n = "뽑기", c = 1000, up = 0},
-	stock = {n = "주식", c = 4000, up = 0},
+	push = {n = "동전 밀기", up = 80},
+	slot = {n = "슬롯머신", up = 250},
+	plinko = {n = "구슬 배수", up = 1200},
+	wheel = {n = "룰렛", up = 3500},
+	gacha = {n = "뽑기", up = 0},
+	stock = {n = "주식", up = 0},
 }
 const PLAY: Array[String] = ["push", "plinko", "wheel", "slot"] ## 돈을 넣는 기계 (왼쪽부터)
 
@@ -157,17 +166,70 @@ const PICS := {
 	mach = [16, 17, 18, 19, 20, 21, 22, 23],
 }
 
-## 장신구: m은 효과를 받는 곳, b는 효과 크기, g는 희귀도(0 흔함, 1 좋음, 2 희귀)
-const DECO := [
-	{n = "돌멩이", m = "", b = 0.0, g = 0}, {n = "선인장", m = "stock", b = 0.08, g = 0},
-	{n = "오리 인형", m = "plinko", b = 0.08, g = 0}, {n = "버섯 램프", m = "push", b = 0.08, g = 0},
-	{n = "고양이상", m = "ticket", b = 0.12, g = 1}, {n = "네잎 화분", m = "slot", b = 0.15, g = 1},
-	{n = "지구본", m = "wheel", b = 0.15, g = 1}, {n = "황금 돼지", m = "all", b = 0.15, g = 2},
+## 음식: k는 나오는 곳(food 음식 뽑기, drink 음료 뽑기, shop 상점), full은 배를 채우는 양, fx는 효과
+const FOOD := [
+	{id = "rice", n = "주먹밥", k = "food", full = 45, fx = ""},
+	{id = "egg", n = "삶은 달걀", k = "food", full = 40, fx = ""},
+	{id = "bun", n = "단팥빵", k = "food", full = 45, fx = ""},
+	{id = "ramen", n = "컵라면", k = "food", full = 55, fx = "ramen"},
+	{id = "tea", n = "보리차", k = "drink", full = 25, fx = ""},
+	{id = "milk", n = "흰 우유", k = "drink", full = 30, fx = ""},
+	{id = "coffee", n = "캔커피", k = "drink", full = 20, fx = "coffee"},
+	{id = "soju", n = "소주", k = "drink", full = 20, fx = "soju"},
+	{id = "energy", n = "에너지 음료", k = "drink", full = 20, fx = "energy"},
+	{id = "bread", n = "식빵", k = "shop", full = 40, fx = ""},
+	{id = "water", n = "생수", k = "shop", full = 20, fx = ""},
 ]
-const DECO_VALUE: Array[float] = [1.0, 2.8, 9.0] ## 희귀도별 판매가 (판돈의 몇 배)
-const SHELF := 6
-const GACHAS := 9 ## 왼쪽 벽의 뽑기 기계 수
-const DECO_TARGET := {ticket = "복권", stock = "주식", plinko = "구슬", push = "동전 밀기", slot = "슬롯", wheel = "룰렛", all = "모든 수입"}
+const FX := { ## 효과: 몇 초 동안, 무엇이 좋은지, 끝나기 전에 또 먹으면 어떻게 되는지
+	coffee = {t = 120.0, good = "긁개가 1.5배 넓게 긁어요", bad = "손이 떨려요"},
+	soju = {t = 120.0, good = "큰 당첨이 더 잘 나와요", bad = "눈앞이 흔들려요"},
+	ramen = {t = 120.0, good = "꽝 게이지가 2배로 차요", bad = "졸려서 눈이 감겨요"},
+	energy = {t = 60.0, good = "모든 기계가 빨라져요", bad = "약발이 떨어지면 한동안 느려져요"},
+}
+const TIRED := 40.0 ## 에너지 음료가 끝난 뒤 느려지는 시간
+const LUCKY := 0.012 ## 소주: 기계 한 판이 큰 당첨이 될 확률
+const FULL := 100.0
+const HUNGER := 4.5 / 60.0 ## 1초에 줄어드는 배. 한 끼로 10분쯤 버틴다
+const HUNGRY := 25.0 ## 이보다 배가 고프면 긁는 손이 느려진다
+const BAG := 3 ## 음식을 넣어 둘 칸
+const GORGE := 3 ## GORGE_T초 안에 이만큼 먹으면 기절한다
+const GORGE_T := 60.0
+const FAINT_SKIP := 180.0 ## 기절하면 훌쩍 지나가는 시간(초)
+const FAINT_LOSS := 0.2 ## 기절하는 동안 없어지는 바닥 돈
+const SHOP_FOOD := {bread = 2, water = 1} ## 상점 음식 값 (판돈의 몇 배)
+
+## 뽑기 9대: 윗줄 음식, 가운데 줄 음료, 아랫줄 장신구. 오른쪽일수록 비싸고 좋은 것이 잘 나온다
+const GACHAS := 9
+const ROW: Array[String] = ["food", "drink", "deco"]
+const ROW_NAME: Array[String] = ["음식", "음료", "장신구"]
+const CAP_COST: Array[int] = [2, 4, 8] ## 한 번 값 (판돈의 몇 배)
+const CAP_FX: Array[float] = [0.25, 0.5, 0.8] ## 효과 있는 음식이 나올 확률
+const CAP_RARE := [[0.75, 0.22, 0.03], [0.5, 0.42, 0.08], [0.2, 0.6, 0.2]] ## 장신구 희귀도별 확률
+
+## 장신구: 돈을 더 벌어 주지는 않는다. g는 희귀도(0 흔함, 1 좋음, 2 희귀), d는 방에 놓았을 때
+const DECO := [
+	{n = "돌멩이", g = 0, d = "아무 일도 하지 않아요. 그래도 듬직해요"}, {n = "선인장", g = 0, d = "누르면 부르르 떨어요"},
+	{n = "오리 인형", g = 0, d = "누르면 꽥 하고 울어요"}, {n = "버섯 램프", g = 0, d = "놓은 자리가 밝아져요. 누르면 끄고 켜요"},
+	{n = "고양이상", g = 1, d = "누르면 야옹 하고 인사해요"}, {n = "네잎 화분", g = 1, d = "누르면 잎이 살랑거려요"},
+	{n = "지구본", g = 1, d = "천천히 돌아요. 누르면 쌩쌩 돌아요"}, {n = "황금 돼지", g = 2, d = "혼자 반짝여요. 누르면 꿀꿀거려요"},
+]
+const RARE_NAME: Array[String] = ["흔함", "좋음", "희귀"]
+const DECO_VALUE: Array[float] = [0.6, 3.0, 15.0] ## 희귀도별 판매가 (뽑을 때 판돈의 몇 배)
+const SHELF := 8
+## 세트: 선반에 함께 있으면 겉모습이 바뀐다
+const SETS := {
+	animal = {n = "동물 세트", has = [2, 4, 7], d = "생쥐가 모자를 써요"},
+	plant = {n = "식물 세트", has = [1, 3, 5], d = "꼬마 크레인에 꽃이 피어요"},
+	trip = {n = "여행 세트", has = [0, 6], d = "뽑기 벽에 깃발 장식이 걸려요"},
+}
+
+
+static func food(id: String) -> Dictionary:
+	for f in FOOD:
+		if f.id == id:
+			return f
+	return {}
+
 
 ## 바닥에 떨어지는 돈의 모양과 값
 const MONEY: Array[int] = [1, 10, 100, 1000, 10000, 100000, 1000000]

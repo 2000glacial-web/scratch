@@ -313,6 +313,16 @@ func _physics_process(dt: float) -> void:
 			got.emit(v)
 
 
+## 바닥 돈이 v만큼 없어진다 (기절)
+func lose(v: float) -> void:
+	for i in range(bodies.size() - 1, -1, -1):
+		var w: float = bodies[i].get_meta("v")
+		if w <= v:
+			v -= w
+			bodies[i].queue_free()
+			bodies.remove_at(i)
+
+
 func clear() -> void:
 	for b in bodies:
 		b.queue_free()

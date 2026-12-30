@@ -16,6 +16,8 @@ var arm: Node3D
 var wheels: Array[MeshInstance3D] = []
 var beacon: StandardMaterial3D
 var t := 0.0
+var hat := Node3D.new() ## 동물 세트
+var flowers := Node3D.new() ## 식물 세트
 ## 쥐가 지나는 길: 테이블 모서리 → 복권 더미 → 널빤지 다리 → 판매기. 끝점은 main이 판매기 자리에 맞춘다
 var path: Array[Vector3] = [Vector3(0.9, 0.76, -0.42), Vector3(0.62, 0.765, -0.2), Vector3(0.66, 0.765, 0.02), Vector3(0.9, 0.765, -0.36), Vector3(1.14, 0.78, -0.12)]
 var plank := Node3D.new()
@@ -25,6 +27,11 @@ func _ready() -> void:
 	add_child(rat)
 	var body := Deco.dress(preload("res://art/models/rat.glb").instantiate())
 	rat.add_child(body)
+	rat.add_child(hat)
+	hat.add_child(Deco.model("hat"))
+	hat.position = Vector3(0, 0.083, -0.062)
+	hat.rotation_degrees = Vector3(14, 0, 9)
+	hat.scale = Vector3.ONE * 1.35
 	for i in 4:
 		legs.append(body.find_child("leg%d" % i, true, false))
 	for i in 9: # 꼬리 마디는 앞 마디에 매달려 있다
@@ -57,11 +64,20 @@ func _ready() -> void:
 	K.box(arm, Vector3(0.03, 0.17, 1.2), K.tex("red", 1.5, 0.5), Vector3(0.18, -0.055, 0), Vector3(0, 0, 8))
 	beacon = K.glow(Color(1.0, 0.5, 0.1), 2.0)
 	K.cyl(crane, 0.022, 0.04, beacon, Vector3(-0.1, 0.345, 0))
+	crane.add_child(flowers)
+	for i in 13: # 지붕과 옆구리의 꽃
+		var a := Vector3(-0.1 + cos(i * 2.4) * 0.09, 0.33, sin(i * 2.4) * 0.1) if i < 7 else Vector3(-0.05 + (i - 9.5) * 0.055, 0.185, -0.155)
+		K.ball(flowers, 0.017, K.flat(Color(0.95, 0.75, 0.2)), a + Vector3(0, 0.012, 0), Vector3.ONE, 6)
+		for k in 5:
+			K.ball(flowers, 0.02, K.flat([Color(0.9, 0.3, 0.45), Color(0.95, 0.9, 0.85), Color(0.55, 0.4, 0.85)][i % 3], 0.0, 0.7), a + Vector3(cos(k * TAU / 5) * 0.028, 0.004, sin(k * TAU / 5) * 0.028), Vector3(1, 0.5, 1), 6)
+	K.bake(flowers)
 	crane.visible = false
 
 
 func _process(dt: float) -> void:
 	t += dt
+	hat.visible = game.has_set("animal")
+	flowers.visible = game.has_set("plant")
 	_draw_rat()
 	_draw_crane()
 

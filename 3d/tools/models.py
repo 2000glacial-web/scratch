@@ -471,6 +471,267 @@ def rat():
     return out
 
 
+# ───────── 음식 ─────────
+def cyl(r, z0, z1, seg=26, bev=0.02):
+    return lathe([(r - bev, z0), (r, z0 + bev), (r, z1 - bev), (r - bev, z1), (0.005, z1)], seg)
+
+
+def band(c, bands, base):
+    """높이마다 다른 색: [(아래, 위, 색)]"""
+    for a, b, k in bands:
+        if a <= c.z <= b:
+            return k
+    return base
+
+
+def rings(r, zs, seg=26):
+    """색 경계가 또렷하게 층을 나눈 통"""
+    prof = [(r - 0.02, zs[0])]
+    for a, b in zip(zs, zs[1:]):
+        prof += [(r, a + 0.004), (r, b - 0.004)]
+    return lathe(prof + [(r - 0.02, zs[-1]), (0.005, zs[-1])], seg)
+
+
+def rice():
+    o = clay([ell((0, 0, 0.42), (0.52, 0.24, 0.36)), ell((0, 0, 0.62), (0.3, 0.23, 0.32)), ell((-0.34, 0, 0.26), (0.24, 0.24, 0.24)), ell((0.34, 0, 0.26), (0.24, 0.24, 0.24))], 0.03, 14, 1800)
+    for v in o.data.vertices:
+        v.co += v.normal * noise.noise(v.co * 16) * 0.018
+    out = [paint(o, (0.9, 0.88, 0.8), "rough", 0.1)]
+    n = new(bpy.ops.mesh.primitive_cube_add, (0, 0, 0.21), (0.3, 0.262, 0.21), size=2)
+    out.append(paint(n, (0.025, 0.045, 0.03), "rough", 0.2))
+    for x, z in ((-0.1, 0.66), (0.08, 0.76), (0.02, 0.56), (0.18, 0.6)):
+        out.append(paint(ell((x, -0.225, z), (0.022, 0.012, 0.03), sub=1), (0.05, 0.04, 0.03), "rough", 0))
+    return out
+
+
+def egg():
+    prof = [(0.005, 0)] + [(0.34 * math.sin(a) * (1 + 0.12 * math.cos(a)), 0.42 - 0.42 * math.cos(a)) for a in [i * math.pi / 14 for i in range(1, 14)]] + [(0.005, 0.84)]
+    a = paint(lathe(prof, 24), (0.86, 0.6, 0.42), "glaze", 0.05)
+    a.data.transform(Matrix.Translation((-0.3, 0.1, 0.02)) @ Matrix.Rotation(0.25, 4, "Y"))
+    h = lathe([(r, z) for r, z in prof if z <= 0.43] + [(0.005, 0.43)], 24)
+    paint(h, lambda c, n: (0.98, 0.62, 0.08) if n.z > 0.5 and math.hypot(c.x, c.y) < 0.2 else (0.93, 0.92, 0.87), "glaze", 0.02)
+    y = paint(ell((0, 0, 0.425), (0.19, 0.19, 0.05), sub=3), (0.98, 0.55, 0.06), "glaze", 0.03)
+    for q in (h, y):
+        q.data.transform(Matrix.Translation((0.36, -0.3, 0.34)) @ Matrix.Rotation(1.25, 4, "X"))
+    d = paint(lathe([(0.5, 0), (0.75, 0.03), (0.78, 0.06), (0.72, 0.06), (0.005, 0.03)], 28), (0.35, 0.5, 0.55), "glaze", 0.02)
+    return [a, h, y, d]
+
+
+def bun():
+    o = lathe([(0.45, 0), (0.62, 0.08), (0.66, 0.2), (0.58, 0.36), (0.38, 0.47), (0.005, 0.5)], 34, lambda t, z: 1 + 0.012 * math.cos(5 * t))
+    out = [paint(o, lambda c, n: mix((0.9, 0.62, 0.3), (0.5, 0.2, 0.05), c.z * 2.0), "glaze", 0.08)]
+    rnd = random.Random(2)
+    for i in range(26):
+        t, r = rnd.random() * math.tau, rnd.random() * 0.2
+        out.append(paint(ell((r * math.cos(t), r * math.sin(t), 0.497), (0.02, 0.013, 0.012), (0, 0, rnd.random() * 180), 1), (0.05, 0.04, 0.03), "rough", 0))
+    return out
+
+
+def bread():
+    out = []
+    for i, x in enumerate((-0.12, 0.14)):
+        o = clay([new(bpy.ops.mesh.primitive_cube_add, (0, 0, 0.4), (0.46, 0.09, 0.4), size=2), ell((-0.24, 0, 0.82), (0.3, 0.1, 0.2)), ell((0.24, 0, 0.82), (0.3, 0.1, 0.2)), ell((0, 0, 0.8), (0.3, 0.1, 0.2))], 0.026, 6, 1500)
+        paint(o, lambda c, n: (0.55, 0.27, 0.09) if abs(n.y) < 0.75 else (0.93, 0.83, 0.62), "rough", 0.12)
+        o.data.transform(Matrix.Translation((x, i * 0.26 - 0.1, 0.0)) @ Matrix.Rotation(-0.16 * i, 4, "X"))
+        out.append(o)
+    return out
+
+
+def ramen():
+    R, W = (0.78, 0.09, 0.04), (0.92, 0.88, 0.78)
+    zs = [0.0, 0.14, 0.2, 0.62, 0.68, 0.86]
+    cs = [W, R, R, W, W]
+    out = []
+    for (a, b), c in zip(zip(zs, zs[1:]), cs):
+        r = lambda z: 0.36 + 0.17 * z / 0.86
+        out.append(paint(lathe([(r(a), a), (r(b), b), (0.005, b)], 28), c, "rough", 0.03))
+    out.append(paint(torus((0, 0, 0.86), 0.53, 0.025), W, "rough", 0))
+    out.append(paint(lathe([(0.5, 0.80), (0.005, 0.80)][::-1] + [(0.5, 0.82), (0.005, 0.825)], 24), (0.62, 0.2, 0.04), "glaze", 0.1)) # 국물
+    rnd = random.Random(4)
+    for i in range(16): # 면
+        t = rnd.random() * math.tau
+        p = [(0.36 * math.cos(t + k * 0.7) * (0.4 + 0.6 * rnd.random()), 0.36 * math.sin(t + k * 0.7) * (0.4 + 0.6 * rnd.random()), 0.83 + 0.03 * (k % 2)) for k in range(6)]
+        out.append(paint(tube(p, 0.024, 0.024, 6), (0.95, 0.76, 0.36), "glaze", 0.02))
+    for i in range(7):
+        t = i * 2.4
+        out.append(paint(torus((0.25 * math.cos(t), 0.25 * math.sin(t), 0.87), 0.04, 0.014, (20, 10, 0), 10), (0.2, 0.5, 0.12), "rough", 0))
+    lid = lathe([(0.52, 0), (0.52, 0.012), (0.005, 0.012)], 24)
+    paint(lid, (0.85, 0.72, 0.42), "glaze", 0.05)
+    lid.data.transform(Matrix.Translation((0, 0.5, 1.28)) @ Matrix.Rotation(-1.25, 4, "X"))
+    out.append(lid)
+    for x in (0.12, 0.2): # 젓가락
+        out.append(paint(tube([(x, -0.1, 0.8), (x + 0.42, -0.42, 1.35)], 0.02, 0.026, 6), (0.75, 0.5, 0.25), "rough", 0.05))
+    return out
+
+
+def canned(body, stripe, dot, tall=1.15, r=0.31):
+    zs = [0, 0.07, 0.36, 0.44, tall - 0.3, tall - 0.22, tall - 0.06]
+    cs = [(0.6, 0.6, 0.6), body, stripe, body, stripe, body]
+    out = [paint(lathe([(r - 0.05, a) if a == 0 else (r, a), (r, b), (0.005, b)], 26), c, "gold" if i == 0 else "glaze", 0) for i, ((a, b), c) in enumerate(zip(zip(zs, zs[1:]), cs))]
+    out.append(paint(lathe([(r, tall - 0.06), (r - 0.05, tall), (r - 0.07, tall), (r - 0.08, tall - 0.03), (0.005, tall - 0.03)], 26), (0.72, 0.72, 0.72), "gold", 0))
+    out.append(paint(ell((0, -0.08, tall - 0.01), (0.07, 0.11, 0.012), sub=2), (0.8, 0.8, 0.8), "gold", 0))
+    out += dot
+    return out
+
+
+def coffee():
+    bean = [paint(ell((x, -0.3, z), (0.075, 0.035, 0.1), (0, a, 0), 3), (0.93, 0.8, 0.55), "glaze", 0) for x, z, a in ((-0.07, 0.62, 25), (0.08, 0.7, -20))]
+    return canned((0.2, 0.09, 0.04), (0.85, 0.62, 0.25), bean, 1.15)
+
+
+def energy():
+    z = raw([(0.05, -0.345, 0.88), (-0.13, -0.345, 0.6), (-0.01, -0.345, 0.6), (-0.06, -0.345, 0.42), (0.13, -0.345, 0.7), (0.01, -0.345, 0.7),
+             (0.05, -0.28, 0.88), (-0.13, -0.28, 0.6), (-0.01, -0.28, 0.6), (-0.06, -0.28, 0.42), (0.13, -0.28, 0.7), (0.01, -0.28, 0.7)],
+            [(0, 1, 2, 5), (2, 3, 4, 5), (11, 8, 7, 6), (11, 10, 9, 8)] + [(i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6) for i in range(6)])
+    return canned((0.04, 0.06, 0.16), (0.1, 0.75, 0.4), [paint(z, (0.95, 0.9, 0.1), "glaze", 0)], 1.4, 0.26)
+
+
+def bottle(glass, label, cap, r=0.27, h=1.0, neck=0.1, kind="shiny"):
+    top = h + 0.5
+    out = [paint(lathe([(r * 0.85, 0), (r, 0.04), (r, h), (r * 0.8, h + 0.13), (neck, h + 0.28), (neck, top), (0.005, top)], 26), glass, kind, 0)]
+    out.append(paint(lathe([(r + 0.006, h * 0.32), (r + 0.006, h * 0.8)], 26), label, "rough", 0.03))
+    out.append(paint(cyl(neck + 0.025, top - 0.1, top + 0.03, 16), cap, "glaze", 0))
+    return out
+
+
+def soju():
+    leaf = [paint(ell((x, -0.275, 0.6 + z), (0.035, 0.012, 0.09), (0, a, 0), 2), (0.05, 0.4, 0.2), "rough", 0) for x, z, a in ((-0.05, 0, -30), (0.05, 0, 30), (0, 0.06, 0))]
+    return bottle((0.03, 0.3, 0.12), (0.86, 0.9, 0.82), (0.1, 0.5, 0.25)) + leaf
+
+
+def water():
+    return bottle((0.45, 0.72, 0.85), (0.1, 0.32, 0.7), (0.9, 0.93, 0.95), 0.27, 0.95, 0.12, "glaze")
+
+
+def tea():
+    return bottle((0.45, 0.2, 0.05), (0.9, 0.78, 0.45), (0.85, 0.65, 0.2), 0.27, 0.95, 0.12, "glaze")
+
+
+def milk():
+    W, B = (0.93, 0.93, 0.9), (0.15, 0.4, 0.75)
+    out = [paint(new(bpy.ops.mesh.primitive_cube_add, (0, 0, 0.4), (0.3, 0.3, 0.4), size=2), W, "rough", 0),
+           paint(new(bpy.ops.mesh.primitive_cube_add, (0, 0, 0.2), (0.305, 0.305, 0.12), size=2), B, "rough", 0),
+           paint(raw([(-0.3, -0.3, 0.8), (0.3, -0.3, 0.8), (0.3, 0.3, 0.8), (-0.3, 0.3, 0.8), (-0.3, 0, 1.08), (0.3, 0, 1.08)], [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (3, 2, 1, 0)]), B, "rough", 0),
+           paint(new(bpy.ops.mesh.primitive_cube_add, (0, 0, 1.12), (0.3, 0.02, 0.07), size=2), W, "rough", 0)]
+    for x, z, a, b in ((-0.16, 0.66, 0.11, 0.07), (0.17, 0.52, 0.09, 0.12), (-0.08, 0.42, 0.07, 0.05)): # 젖소 무늬
+        out.append(paint(ell((x, -0.3, z), (a, 0.008, b), sub=2), (0.06, 0.05, 0.05), "rough", 0))
+    return turn(out, 28)
+
+
+# ───────── 도깨비와 빚쟁이 ─────────
+def dokkaebi():
+    """붉은 나무 가면: 길게 솟은 두 뿔, 움푹한 눈, 드러난 이, 뾰족한 턱. 눈구멍 안의 불빛은 게임이 켠다"""
+    R, D_, K_ = (0.62, 0.035, 0.02), (0.2, 0.01, 0.012), (0.012, 0.008, 0.01)
+    parts = [ell((0, 0.05, 1.45), (0.72, 0.5, 0.75)), ell((0, -0.16, 0.95), (0.6, 0.42, 0.45)), ell((0, -0.26, 0.5), (0.3, 0.27, 0.32)), cone((0, -0.36, 0.16), 0.2, 0.02, 0.45, (180 + 14, 0, 0), 14)]
+    for s in (-1, 1):
+        parts += [ell((s * 0.47, -0.27, 1.02), (0.2, 0.2, 0.15), (0, s * 25, 0)), # 광대
+                  ell((s * 0.33, -0.43, 1.66), (0.34, 0.12, 0.11), (0, s * 24, s * 14)), # 찌푸린 눈썹뼈
+                  ell((s * 0.13, -0.54, 1.03), (0.1, 0.1, 0.08))] # 콧방울
+    parts += [ell((0, -0.52, 1.28), (0.09, 0.12, 0.3), (-14, 0, 0)), ell((0, -0.62, 1.07), (0.13, 0.13, 0.1))]
+    o = clay(parts, 0.034, 6, 5200)
+    eye = [Vector((s * 0.29, -0.43, 1.39)) for s in (-1, 1)]
+    for v in o.data.vertices: # 눈과 입을 판다
+        for e in eye:
+            q = v.co - e
+            d = math.sqrt((q.x / 0.21) ** 2 + ((q.z - abs(v.co.x) * 0.28 + 0.08) / 0.115) ** 2)
+            if d < 1.25 and v.co.y < 0:
+                v.co.y += 0.2 * min(1, (1.25 - d) * 2)
+        w = abs(v.co.x) / 0.42
+        m = 0.68 + 0.13 * w * w
+        if w < 1 and abs(v.co.z - m) < 0.13 * (1.1 - w * 0.6) and v.co.y < 0:
+            v.co.y += 0.13
+    def skin(c, n):
+        for e in eye:
+            q = c - e
+            if (q.x / 0.225) ** 2 + ((q.z - abs(c.x) * 0.28 + 0.08) / 0.135) ** 2 < 1.15 and c.y < 0:
+                return K_
+        w = abs(c.x) / 0.43
+        if w < 1 and abs(c.z - 0.68 - 0.13 * w * w) < 0.14 * (1.1 - w * 0.6) and c.y < -0.1:
+            return (0.05, 0.004, 0.006)
+        k = mix(D_, R, 0.45 + 0.75 * -n.y + 0.25 * n.z)
+        return mix(k, D_, (math.sin(c.z * 26 - abs(c.x) * 16) - 0.72) * 3) if c.z > 1.8 or (abs(c.x) > 0.42 and c.z < 1.3) else k # 이마와 뺨의 주름
+    out = [paint(o, skin, "glaze", 0.12)]
+    for s in (-1, 1):
+        base, tip = Vector((s * 0.4, -0.02, 1.98)), None
+        P = [base + Vector((s * (0.02 + 0.30 * t + 0.10 * math.sin(t * 3.1)), -0.12 * math.sin(t * 2.6), 1.45 * t)) for t in [i / 11 for i in range(12)]]
+        h = tube(P, 0.165, 0.012, 14)
+        out.append(paint(h, lambda c, n: mix((0.05, 0.035, 0.03), (0.86, 0.72, 0.45), (c.z - 2.35) * 1.1) if math.sin(c.z * 24) < 0.8 else (0.04, 0.025, 0.02), "glaze", 0.08))
+        out.append(paint(torus((s * 0.415, -0.02, 2.05), 0.17, 0.045, (0, s * 14, 0), 18), (0.8, 0.5, 0.12), "gold", 0)) # 뿔 밑의 놋쇠 고리
+        for k in range(4): # 숯검정 눈썹 털
+            a = Vector((s * (0.12 + k * 0.13), -0.56 + k * 0.035, 1.6 + k * 0.075))
+            out.append(paint(tube([a, a + Vector((s * 0.1, -0.05, 0.1)), a + Vector((s * 0.2, 0.0, 0.2 + k * 0.02))], 0.05, 0.004, 6), K_, "rough", 0.1))
+        e = ell((s * 0.62, 0.05, 1.32), (0.07, 0.16, 0.24), (0, s * 22, 0), 3) # 뾰족 귀
+        out.append(paint(e, D_, "glaze", 0.05))
+        out.append(paint(tube([(s * 0.63, 0.05, 1.4), (s * 0.78, 0.08, 1.62), (s * 0.86, 0.12, 1.84)], 0.09, 0.008, 8), D_, "glaze", 0.05))
+        out.append(paint(tube([(s * 0.33, -0.45, 0.66), (s * 0.365, -0.6, 0.8), (s * 0.35, -0.6, 1.0)], 0.062, 0.006, 9), (0.9, 0.82, 0.6), "glaze", 0.04)) # 송곳니
+        for k in range(3): # 이
+            x = s * (0.045 + k * 0.088)
+            out.append(paint(ell((x, -0.5 + k * 0.03, 0.735 + k * 0.012), (0.04, 0.04, 0.055), sub=2), (0.86, 0.78, 0.55), "glaze", 0.05))
+            out.append(paint(ell((x, -0.485 + k * 0.03, 0.625 + k * 0.02), (0.037, 0.035, 0.05), sub=2), (0.8, 0.7, 0.47), "glaze", 0.05))
+    out.append(paint(lathe([(0.12, 0), (0.13, 0.03), (0.05, 0.05), (0.005, 0.05)], 20), (0.85, 0.55, 0.14), "gold", 0)) # 이마의 엽전
+    out[-1].data.transform(Matrix.Translation((0, -0.45, 1.86)) @ Matrix.Rotation(1.25, 4, "X"))
+    for i in range(9): # 뒤로 넘긴 갈기
+        t = (i - 4) / 4
+        a = Vector((t * 0.55, 0.18, 2.0 - t * t * 0.3))
+        out.append(paint(tube([a, a + Vector((t * 0.15, 0.1, 0.22)), a + Vector((t * 0.34, 0.25, 0.36))], 0.13, 0.01, 7), K_, "rough", 0.15))
+    return out
+
+
+def guest():
+    """빚쟁이: 검은 양복, 짧은 머리, 색안경, 금목걸이, 옆구리의 일수 가방. 허리 위만 보인다"""
+    S_, SK, SH = (0.022, 0.022, 0.03), (0.52, 0.3, 0.19), (0.32, 0.03, 0.04)
+    body = clay([ell((0, 0.1, 9.2), (2.0, 1.35, 3.2)), ell((0, 0, 12.0), (2.35, 1.45, 2.3)), ell((-2.0, 0.1, 13.2), (1.05, 1.0, 0.85)), ell((2.0, 0.1, 13.2), (1.05, 1.0, 0.85)), ell((0, 0.15, 13.7), (1.3, 0.95, 0.8)),
+                 ell((2.75, -0.1, 11.4), (0.8, 0.85, 1.9), (0, -8, 0)), ell((2.7, -1.1, 9.6), (0.75, 1.5, 0.7), (18, 0, 25))], 0.11, 14, 11000)
+    def suit(c, n):
+        w = 0.15 + (c.z - 10.5) * 0.24
+        if c.y < 0 and abs(c.x) < w and c.z > 10.5:
+            return SH if c.z < 13.9 else SK
+        if c.y < 0 and abs(abs(c.x) - w - 0.28) < 0.3 and c.z > 10.4:
+            return (0.045, 0.045, 0.06)
+        return S_
+    out = [paint(body, suit, "rough", 0.12)]
+    face = [ell((0, 0.05, 16.0), (0.92, 1.0, 1.25)), ell((0, -0.2, 15.2), (0.82, 0.8, 0.62)), ell((0, 0.2, 14.4), (0.72, 0.72, 0.9)), ell((0, -0.98, 15.85), (0.16, 0.2, 0.34)), ell((0, -1.06, 15.62), (0.24, 0.17, 0.14)), ell((0, -0.86, 16.42), (0.72, 0.2, 0.13)), ell((0, -0.88, 15.12), (0.42, 0.18, 0.1))]
+    face += [ell((s * 0.93, 0.12, 15.9), (0.12, 0.24, 0.34)) for s in (-1, 1)]
+    head = clay(face, 0.075, 5, 3400)
+    def skin(c, n):
+        if c.z > 16.72 + 0.35 * max(0, -c.y) or (c.y > 0.05 and c.z > 15.5 and abs(c.x) > 0.3) or (c.y > 0.5 and c.z > 15.0):
+            return (0.02, 0.018, 0.018)
+        if abs(c.z - 15.12) < 0.03 and c.y < -0.7: return (0.1, 0.03, 0.03)
+        k = mix((0.3, 0.15, 0.09), SK, 0.6 - n.y * 0.5)
+        return mix(k, (0.14, 0.1, 0.09), 0.55) if c.z < 15.35 and n.y < 0.4 and c.z > 14.7 else k # 까끌한 턱
+    out.append(paint(head, skin, "rough", 0.1))
+    for s in (-1, 1): # 색안경
+        g = new(bpy.ops.mesh.primitive_cube_add, (s * 0.42, -0.98, 16.08), (0.36, 0.05, 0.21), (0, s * 5, s * 12), size=2)
+        out.append(paint(g, (0.01, 0.008, 0.012), "shiny", 0))
+        out.append(paint(tube([(s * 0.78, -0.86, 16.2), (s * 0.98, 0.1, 16.15)], 0.035, 0.035, 5), (0.7, 0.5, 0.15), "gold", 0))
+    out.append(paint(tube([(-0.12, -1.05, 16.15), (0.12, -1.05, 16.15)], 0.04, 0.04, 5), (0.7, 0.5, 0.15), "gold", 0))
+    for i in range(15): # 금목걸이
+        t = math.pi * (i / 14)
+        out.append(paint(ell((-0.72 * math.cos(t), -0.62 - 0.75 * math.sin(t), 13.95 - 0.95 * math.sin(t)), 0.095, sub=1), (0.9, 0.62, 0.15), "gold", 0))
+    out.append(paint(tube([(0.3, -1.0, 16.75), (0.55, -0.95, 16.45), (0.62, -0.92, 15.9)], 0.02, 0.012, 5), (0.33, 0.12, 0.09), "rough", 0)) # 흉터
+    for q in out[1:]: # 머리를 조금 크게
+        if min(v.co.z for v in q.data.vertices) > 13.4:
+            q.data.transform(Matrix.Translation((0, 0, 14.0)) @ Matrix.Scale(1.2, 4) @ Matrix.Translation((0, 0, -14.0)))
+            q.data.update()
+    bag = new(bpy.ops.mesh.primitive_cube_add, (1.55, -1.75, 9.9), (1.15, 0.24, 0.75), (0, -6, 8), size=2)
+    out.append(paint(bag, (0.17, 0.075, 0.03), "glaze", 0.12))
+    out.append(paint(new(bpy.ops.mesh.primitive_cube_add, (1.5, -2.02, 10.45), (0.95, 0.03, 0.05), (0, -6, 8), size=2), (0.8, 0.6, 0.2), "gold", 0))
+    # 유리를 두드리는 손: 어깨가 원점인 팔
+    arm = [paint(clay([ell((0, 0, 0), (0.85, 0.85, 0.85)), ell((-0.15, -0.35, -1.2), (0.68, 0.7, 1.35), (-14, 0, 0)), ell((0, -1.4, -1.75), (0.55, 1.35, 0.55), (-28, 0, 0)), ell((0.02, -2.2, -1.25), (0.46, 0.6, 0.48), (-32, 0, 0))], 0.09, 6, 1300), S_, "rough", 0.1)]
+    arm.append(paint(clay([ell((0.03, -2.85, -0.85), (0.4, 0.42, 0.42))] + [ell((-0.26 + k * 0.19, -3.15, -0.68), (0.1, 0.17, 0.24), sub=3) for k in range(4)] + [ell((0.4, -2.95, -0.7), (0.12, 0.3, 0.13), (20, 0, 20), 3)], 0.05, 3, 1000), SK, "rough", 0.06))
+    arm.append(paint(ell((-0.07, -3.34, -0.6), (0.1, 0.05, 0.1), sub=2), (0.9, 0.62, 0.15), "gold", 0))
+    return {"body": out, "arm": (arm, (-2.35, -0.1, 13.0))}
+
+
+def hat():
+    """동물 세트의 생쥐 모자: 작은 중절모. 원점은 정수리"""
+    B = (0.42, 0.03, 0.05)
+    a = lathe([(0.3, 0.0), (0.33, 0.015), (0.3, 0.03), (0.2, 0.03), (0.185, 0.2), (0.15, 0.26), (0.005, 0.24)], 24)
+    out = [paint(a, B, "rough", 0.08), paint(lathe([(0.2, 0.035), (0.205, 0.085), (0.19, 0.09)], 24), (0.9, 0.65, 0.15), "gold", 0)]
+    out.append(paint(tube([(0.18, 0, 0.06), (0.25, 0.05, 0.24), (0.2, 0.14, 0.42)], 0.04, 0.005, 6), (0.9, 0.85, 0.7), "rough", 0.05))
+    return out
+
+
 def clear():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
@@ -488,7 +749,8 @@ def save(name, objs):
     print(name, n, "tris")
 
 
-ALL = [("stone", stone), ("cactus", cactus), ("duck", duck), ("mushroom", mushroom), ("cat", cat), ("clover", clover), ("globe", globe), ("pig", pig), ("rat", rat)]
+ALL = [("stone", stone), ("cactus", cactus), ("duck", duck), ("mushroom", mushroom), ("cat", cat), ("clover", clover), ("globe", globe), ("pig", pig), ("rat", rat), ("hat", hat), ("dokkaebi", dokkaebi), ("guest", guest),
+       ("rice", rice), ("egg", egg), ("bun", bun), ("ramen", ramen), ("tea", tea), ("milk", milk), ("coffee", coffee), ("soju", soju), ("energy", energy), ("bread", bread), ("water", water)]
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

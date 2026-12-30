@@ -6,6 +6,7 @@ const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
+const Calendar := preload("res://scripts/calendar.gd")
 ## 놓는 자리: 계산대 아래 유리 진열장 5개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
 const FRONT: Array[String] = ["brush", "band", "kind", "tier", "reel"]
 const REAR: Array[String] = ["mach", "pins", "rat", "crane", "feed", "bot"]
@@ -24,6 +25,12 @@ var goods := {}
 var lamp := SpotLight3D.new()
 var t := 0.0
 var shown_brush := -1
+const TOP: Array[String] = ["bread", "water", "pawn"] ## 유리 앞 상판: 빵, 생수, 장신구 매입
+var man := Node3D.new() ## 유리 너머의 빚쟁이
+var arm: Node3D
+var knock_t := 9.0
+var black := 0.0 ## 불이 꺼진 남은 시간. 그 사이에 나타나고 사라진다
+var here := false
 
 
 func _ready() -> void:
@@ -95,6 +102,32 @@ func _ready() -> void:
 		_place(FRONT[i], Vector3((i - 2) * 0.78, 0.31, -0.2))
 	for i in REAR.size():
 		_place(REAR[i], Vector3(SPOT[i].x, SPOT[i].y, -1.03))
+	for i in 3:
+		_place(TOP[i], Vector3([0.62, 0.95, 1.4][i], 0.92, -0.1))
+	K.spot(self, "hole", Vector3(0.95, 1.2, 0.3), Vector3(0, 1.52, -0.2))
+	add_child(man)
+	var m := Deco.model("guest")
+	man.add_child(m)
+	man.position = Vector3(0.02, 0.0, -0.8)
+	man.scale = Vector3.ONE * 1.1
+	man.visible = false
+	arm = m.find_child("arm", true, false)
+	var cal := SubViewport.new() # 벽에 건 빚 달력
+	cal.size = Vector2i(320, 440)
+	cal.disable_3d = true
+	cal.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(cal)
+	var c := Calendar.new()
+	c.game = game
+	c.size = Vector2(320, 440)
+	cal.add_child(c)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_texture = cal.get_texture()
+	cm.albedo_color = Color(0.85, 0.85, 0.85)
+	cm.roughness = 0.95
+	K.plane(self, Vector2(0.6, 0.825), cm, Vector3(-2.4, 1.62, -0.9), Vector3(0, 14, 0))
+	K.box(self, Vector3(0.62, 0.845, 0.02), K.tex("wood", 1.5), Vector3(-2.403, 1.62, -0.912), Vector3(0, 14, 0))
+	K.spot(self, "debt", Vector3(0.65, 0.88, 0.08), Vector3(-2.4, 1.62, -0.9), Vector3(0, 14, 0))
 	lamp.position = Vector3(0, 2.62, 1.5)
 	lamp.rotation_degrees = Vector3(-42, 0, 0)
 	lamp.light_color = Color(1.0, 0.93, 0.76)
@@ -234,8 +267,8 @@ func _stock(p: Node3D) -> void:
 	_jar(p, Vector3(-1.52, 0.92, -0.1), [Color(0.85, 0.45, 0.6), Color(0.9, 0.85, 0.75)])
 	for i in 5: # 오른쪽 기둥에 매단 과자
 		_bag(p, [1, 4, 2, 5, 3][i], Vector3(1.87, 1.86 - i * 0.2, -0.34), 3 - i)
-	# 빛바랜 광고와 달력 (양옆 벽)
-	for q in [["ad", Vector2(0.42, 0.58), Vector3(-2.3, 1.62, -1.2), 2.0], ["calendar", Vector2(0.27, 0.36), Vector3(2.16, 1.75, -1.2), 0.0]]:
+	# 빛바랜 광고
+	for q in [["ad", Vector2(0.3, 0.42), Vector3(2.18, 1.72, -1.2), 2.0]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load("res://art/%s.png" % q[0])
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
@@ -246,7 +279,7 @@ func _stock(p: Node3D) -> void:
 func sold(id: String) -> void:
 	if id.begins_with("s_"):
 		id = "reel"
-	if not goods.has(id) or not visible:
+	if (not goods.has(id) and id != "debt") or not visible:
 		return
 	for i in 3:
 		var b := Node3D.new()
@@ -261,6 +294,8 @@ func sold(id: String) -> void:
 		w.parallel().tween_property(b, "rotation_degrees", Vector3.ZERO, 0.24)
 		w.tween_property(b, "position", HOLE + Vector3(0, 0, -0.16), 0.12)
 		w.tween_callback(b.queue_free)
+	if id == "debt":
+		return
 	var g := Node3D.new()
 	add_child(g)
 	_model(id, g)
@@ -283,20 +318,28 @@ func _place(id: String, at: Vector3) -> void:
 	n.position = at
 	add_child(n)
 	var front := id in FRONT
+	var top := id in TOP
 	goods[id] = Node3D.new()
 	n.add_child(goods[id])
 	_model(id, goods[id])
-	goods[id].scale = Vector3.ONE * (1.15 if front else SIZE)
+	goods[id].scale = Vector3.ONE * size_of(id)
 	var f := Node3D.new()
-	f.position = Vector3(0, -0.13, 0.285) if front else Vector3(0, -0.085, 0.145)
-	f.rotation_degrees.x = -12 if front else 0
-	f.scale = Vector3.ONE * (1.1 if front else 0.98)
+	f.position = Vector3(0, 0.055, 0.155) if top else Vector3(0, -0.13, 0.285) if front else Vector3(0, -0.085, 0.145)
+	f.rotation_degrees.x = -28 if top else -12 if front else 0
+	f.scale = Vector3.ONE * (0.52 if top else 1.1 if front else 0.98)
 	n.add_child(f)
 	K.box(f, Vector3(0.61, 0.2, 0.012), K.flat(Color(0.84, 0.76, 0.56), 0.0, 0.9), Vector3.ZERO)
 	K.box(f, Vector3(0.63, 0.22, 0.008), K.flat(Color(0.62, 0.1, 0.06), 0.0, 0.7), Vector3(0, 0, -0.004))
 	tags[id] = [K.label(f, "", 0.078, Color(0.04, 0.07, 0.06), Vector3(0, 0.047, 0.012)), K.label(f, "", 0.086, Color(0.7, 0.06, 0.04), Vector3(0, -0.047, 0.012)), goods[id]]
 	gone[id] = _paper("품절", Vector2(0.26, 0.15), at + Vector3(0, 0.16, 0.02), -6.0, Color(0.7, 0.08, 0.05))
+	if top:
+		K.spot(n, "shop_" + id, Vector3(0.32 if id != "pawn" else 0.44, 0.34, 0.34), Vector3(0, 0.14, 0.05))
+		return
 	K.spot(n, "shop_" + id, Vector3(0.74, 0.56, 0.3) if front else Vector3(0.64, 0.52, 0.34), Vector3(0, 0.13, 0.14) if front else Vector3(0, 0.1, 0.0))
+
+
+func size_of(id: String) -> float:
+	return 1.35 if id in ["bread", "water"] else 1.0 if id == "pawn" else SIZE if id in REAR else 1.35 if id == "brush" and shown_brush > 0 else 1.15
 
 
 func _coins(p: Node3D, n: int, at: Vector3) -> void:
@@ -308,6 +351,15 @@ func _model(id: String, n: Node3D) -> void:
 	var steel := K.flat(Color(0.75, 0.77, 0.8), 0.7, 0.3)
 	var dark := K.tex("dark", 2.0, 0.5)
 	match id:
+		"bread", "water":
+			Deco.make(n, id)
+			n.rotation_degrees.y = -14
+		"pawn": # 물건을 달아 보는 저울
+			K.cyl(n, 0.12, 0.012, K.tex("amber", 2.0, 0.6, 0.4), Vector3(0, 0.17, 0), Vector3.ZERO, 0.15, 18)
+			K.cyl(n, 0.02, 0.06, steel, Vector3(0, 0.135, 0))
+			K.box(n, Vector3(0.24, 0.1, 0.17), K.tex("red", 2.0, 0.3), Vector3(0, 0.055, 0))
+			K.cyl(n, 0.04, 0.006, K.flat(Color(0.9, 0.86, 0.74)), Vector3(0, 0.06, 0.087), Vector3(90, 0, 0), -1, 14)
+			K.box(n, Vector3(0.004, 0.032, 0.003), K.flat(Color(0.7, 0.05, 0.03)), Vector3(0.006, 0.07, 0.092), Vector3(0, 0, -25))
 		"brush":
 			scraper(n, 0.2)
 			n.rotation_degrees = Vector3(-112, 0, 14)
@@ -413,12 +465,15 @@ static func scraper(n: Node3D, w: float) -> void:
 ## [이름, 값 글씨, 살 수 있는지, 설명]
 func info(id: String) -> Array:
 	var s: Dictionary = game.s
+	if id == "pawn":
+		return ["장신구 삽니다", "눌러서 팔기", true, "선반의 장신구를 팔아요. 급할 때 비상금이 돼요"]
+	if id in TOP:
+		var f := D.food(id)
+		return [f.n, D.won(game.food_price(id)), s.cash >= game.food_price(id), "배를 %d 채워요. 음식 칸 %d/%d" % [f.full, s.bag.size(), D.BAG]]
 	if id == "mach":
-		var o: Array = game.open_machines()
-		return ["기계 강화", "눌러서 보기" if not o.is_empty() else "잠김", not o.is_empty(), "기계 상금을 1.1배, 1.25배로 키워요" if not o.is_empty() else "기계를 하나 열면 쓸 수 있어요"]
+		return ["기계 강화", "눌러서 보기", true, "기계 상금을 1.1배, 1.25배로 키워요"]
 	if id == "reel":
-		var ok: bool = s.on.has("slot")
-		return ["슬롯 부품", "눌러서 보기" if ok else "잠김", ok, "그림, 만능 그림, 붙잡기, 겹줄, 도깨비 게이지" if ok else game.locked("s_swap")]
+		return ["슬롯 부품", "눌러서 보기", true, "그림, 만능 그림, 붙잡기, 겹줄, 도깨비 게이지"]
 	var u: Dictionary = D.UP.filter(func(q): return q.id == id)[0]
 	var lv: int = s.lv[id]
 	var c: int = game.cost(u)
@@ -446,7 +501,7 @@ func info(id: String) -> Array:
 		return [u.n, "다 샀어요", false, "더 살 것이 없어요"]
 	var why: String = game.locked(id)
 	if why != "":
-		return [name_, "잠김", false, why]
+		return [name_, "기다려요", false, why]
 	return [name_, D.won(c), s.cash >= c, note]
 
 
@@ -470,15 +525,25 @@ static func step(id: String, lv: int) -> Array:
 
 func _process(dt: float) -> void:
 	t += dt
+	_step_man(dt)
 	if not visible:
 		return
 	if shown_brush != game.s.lv.brush: # 큰 스크래퍼가 다음 물건이면 크게 보인다
 		shown_brush = game.s.lv.brush
 	var dip := 0.55 if fmod(t, 7.3) < 0.06 or absf(fmod(t, 7.3) - 0.17) < 0.03 else 1.0 # 형광등이 가끔 깜박인다
-	tubes[1].emission_energy_multiplier = 2.0 * dip
-	inner.light_energy = 1.5 * (0.6 + 0.4 * dip)
+	inner.light_energy = 1.5 * (0.6 + 0.4 * dip) * (0.42 if here else 1.0)
+	lamp.light_energy = 3.2 * (0.55 if here else 1.0)
+	for m in tubes:
+		m.emission_energy_multiplier = 2.0 * (0.35 if here else 1.0) * (dip if m == tubes[1] else 1.0)
+	if black > 0.0 and fmod(black, 0.16) < 0.12: # 형광등이 나갔다 들어온다
+		inner.light_energy = 0.0
+		lamp.light_energy = 0.1
+		for m in tubes:
+			m.emission_energy_multiplier = 0.0
 	for id in tags:
 		var i := info(id)
+		if not game.guest.is_empty(): # 빚쟁이가 있는 동안은 팔지 않는다
+			i = [i[0], "기다려요", false, ""]
 		tags[id][0].text = i[0]
 		tags[id][0].scale = Vector3.ONE * minf(1.0, 6.6 / maxf(1.0, i[0].length()))
 		tags[id][1].text = i[1]
@@ -486,7 +551,31 @@ func _process(dt: float) -> void:
 		var out: bool = i[1] == "다 샀어요"
 		gone[id].visible = out
 		goods[id].visible = not out
-		var size: float = SIZE if id in REAR else 1.35 if id == "brush" and shown_brush > 0 else 1.15
+		var size := size_of(id)
 		if get_parent().over == "shop_" + id:
 			size *= 1.14
 		goods[id].scale = goods[id].scale.lerp(Vector3.ONE * size, minf(1.0, dt * 12))
+
+
+## 빚쟁이: 불이 꺼졌다 켜지면 유리 너머에 서 있다. 기다리는 동안 유리를 두드린다
+func _step_man(dt: float) -> void:
+	var want: bool = not game.guest.is_empty()
+	black = maxf(0.0, black - dt)
+	if want != here and black <= 0.0 and not has_meta("turning"):
+		black = 0.7
+		set_meta("turning", true)
+	if has_meta("turning") and black < 0.35:
+		here = want
+		remove_meta("turning")
+	man.visible = here
+	if not here:
+		return
+	knock_t += dt
+	var mood: String = game.guest.get("mood", "")
+	var raise := clampf(knock_t * 6.0, 0, 1) * clampf((1.5 - knock_t) * 4.0, 0, 1) # 손을 들어 세 번 두드린다
+	arm.rotation.x = -0.9 * raise - (0.22 * absf(sin(knock_t * PI / 0.24)) if knock_t < 0.75 else 0.0) * raise
+	arm.rotation.z = -0.35 * raise
+	man.position.y = -0.03 + 0.006 * sin(t * 1.7)
+	man.rotation.x = 0.07 * maxf(0.0, sin(t * 7.0)) if mood == "happy" else 0.09 if mood == "angry" else 0.0
+	man.rotation.y = 0.06 * sin(t * 0.8) if mood == "wait" else 0.12 * sin(t * 9.0) if mood == "grumpy" else 0.0
+	man.position.z = lerpf(man.position.z, -0.66 if mood == "angry" else -0.8, 0.1)
