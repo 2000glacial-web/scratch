@@ -53,7 +53,7 @@ var food := "" ## FOOD=ramen|soju 를 주면 그 음식을 먹은 채로 잰다
 func rtp(m: String, n: int, way: Variant = null) -> float:
 	var g := Game.new()
 	g.s.cash = 1e12
-	g.s.paid = [1, 1, 1, 1]
+	g.s.paid = [1, 1, 1, 1, 1, 1]
 	food = OS.get_environment("FOOD")
 	g.s.n[m] = 100
 	if m == "plinko":
@@ -101,6 +101,13 @@ func play(only_ticket := false) -> void:
 	var curve := OS.get_environment("CURVE") != "" ## 빚 없이 얼마나 버는지만 본다
 	var mark := 1500.0
 	var strikes := 0
+	var end := OS.get_environment("END") ## 노리는 결말: pay(기본), tunnel, boss
+	var free_t := -1.0
+	var tun_t := -1.0
+	var dig_t := 0.0
+	var digging := false
+	var duels := 0
+	var all_t := -1.0
 	var limit := 3600.0 * (40 if only_ticket else 9)
 	while not g.s.won and g.s.t < limit:
 		g.step(dt)
@@ -123,16 +130,48 @@ func play(only_ticket := false) -> void:
 			s.clock = 10.0
 		if s.lost:
 			break
-		if g.free_now():
+		if g.free_now() and free_t < 0:
+			free_t = s.t
+		if end == "bet" and g.goblin() and g.stake() >= D.BET_MIN:
+			g.duel_start()
+			while s.duel.me < 2 and s.duel.it < 2: g.duel_guess(randi() % 2 == 0)
+			duels += 1
+			g.duel_end()
+			if s.won: break
+		if g.free_now() and (end != "boss" and end != "bet" or s.t > 330 * 60):
 			g.escape()
 			break
+		if g.guest.get("mood", "") == "me":
+			g.become()
+			break
+		# 땅굴: 빚쟁이가 없을 때 흙 자루가 빌 때마다 판다
+		if end == "tunnel" and s.tun.found:
+			if tun_t < 0:
+				tun_t = s.t
+			if s.tun.d >= D.DEPTH and g.sneak():
+				break
+			if s.tun.open and not g.guest.is_empty():
+				g.cover(true)
+				busy = 3.0
+				continue
+			if s.tun.d < D.DEPTH and s.tun.room > 3.0 and g.tool() != "" and s.full > 35 and g.guest.is_empty():
+				if not s.tun.open: g.cover(false)
+				digging = true
+			if digging:
+				if s.full > 30 and g.dig(dt):
+					dig_t += dt
+					continue
+				digging = false
+				g.cover(true)
+				busy = 3.0
+				continue
 		# 빚: 와 있으면 갚고, 넉넉하면 미리 갚는다
 		var due := g.due_sum() - g.discount()
 		if s.late > 0 and s.cash > s.late * 1.5:
 			g.pay_late()
 			busy = 3.0
 			continue
-		if not curve and g.can_pay() and s.cash >= due * (1.0 if s.paid.size() == 3 or g.guest.get("mood", "") == "wait" else 1.6):
+		if not curve and g.can_pay() and s.cash >= due * (1.0 if s.paid.size() == D.DEBT.size() - 1 or g.guest.get("mood", "") == "wait" else 1.6):
 			log_.append("%5.1f분 갚음 %d번째 %.0f (남은 돈 %.0f, %d일째)" % [s.t / 60.0, s.paid.size() + 1, due, s.cash - due, g.day()])
 			g.pay_debt()
 			busy = 6.0
@@ -153,8 +192,16 @@ func play(only_ticket := false) -> void:
 			elif not g.keep_food(): s.item = {}
 			busy = 2.0
 			continue
+		if s.item.has("tool"):
+			g.keep_tool()
+			busy = 2.0
+			continue
 		if s.item.has("i"):
-			if s.deco.size() < D.SHELF: g.keep_item()
+			if end == "bet":
+				if s.deco.any(func(q): return q.i == s.item.i): g.sell_item()
+				else: g.keep_item()
+				if s.deco.size() == 8 and all_t < 0: all_t = s.t
+			elif s.deco.size() < D.SHELF: g.keep_item()
 			else: g.sell_item()
 			busy = 2.0
 			continue
@@ -168,7 +215,7 @@ func play(only_ticket := false) -> void:
 				continue
 		if s.t > draw_t and s.cash > g.price() * 40:
 			draw_t = s.t + 240.0
-			g.draw_capsule([1, 4, 7][int(s.t / 240.0) % 3])
+			g.draw_capsule([7, 4, 7] [int(s.t / 240.0) % 3] if end == "tunnel" else [8, 4, 6][int(s.t / 240.0) % 3] if end == "bet" else [1, 4, 7][int(s.t / 240.0) % 3])
 			busy = 5.0
 			continue
 		if not s.lv.crane and s.floor > (g.price() * 6 if s.cash > g.price() * 2 else 0):
@@ -188,7 +235,7 @@ func play(only_ticket := false) -> void:
 		var did := ""
 		if not only_ticket:
 			# 이대로면 모자라거나 갚을 날이 하루 안이면 강화를 멈추고 모은다
-			var save: bool = not curve and (g.left() < D.DAY * 1.2 or s.paid.size() == 3 and g.in_danger() and g.left() < D.DAY * 2) and g.wealth() < g.due_sum() * 1.1
+			var save: bool = not curve and (g.left() < D.DAY * 1.2 or s.paid.size() == D.DEBT.size() - 1 and g.in_danger() and g.left() < D.DAY * 2) and g.wealth() < g.due_sum() * 1.1
 			if not save and g.guest.is_empty():
 				var best := ""
 				var bc := 1e18
@@ -218,7 +265,7 @@ func play(only_ticket := false) -> void:
 			continue
 		# 기계에 손으로 넣기와 복권 긁기를 번갈아 한다
 		var o := g.open_machines()
-		if not only_ticket and not o.is_empty() and s.cash > keep and (s.lv.feed < 2) and tick % 5 != 0:
+		if not only_ticket and not o.is_empty() and s.cash > keep and (s.lv.feed < 2 or s.pot.mach < g.price() * 4) and tick % 5 != 0:
 			# 강화를 가장 많이 한 기계에 주로 넣고, 가끔 다른 기계도 해 본다
 			var m: String = o.reduce(func(a, b): return b if s.mlv[b] > s.mlv[a] else a) if tick % 4 else o[(tick / 4) % o.size()]
 			g.feed(m)
@@ -236,6 +283,8 @@ func play(only_ticket := false) -> void:
 		else:
 			g.open_game(s.cur.open.find(false))
 			busy = [1.4, 0.45, 0.25][s.lv.brush] / g.reach()
-	print("escape=%s 못갚음 %d 기절 %d %.0f분, 복권 %d장, 판수 %d, cash %.0f, tier %d" % [g.s.won, g.s.strikes, g.s.faints, g.s.t / 60.0, g.s.sold, g.s.plays, g.s.cash, g.s.lv.tier])
+	print("결말 %s (다 갚음 %d분, 타일 %d분, 판 시간 %d분, 깊이 %d) 못갚음 %d 기절 %d %.0f분, 복권 %d장, 판수 %d, cash %.0f, tier %d" % ["없음" if g.s.end == "" else g.s.end, free_t / 60, tun_t / 60, dig_t / 60, g.s.tun.d, g.s.strikes, g.s.faints, g.s.t / 60.0, g.s.sold, g.s.plays, g.s.cash, g.s.lv.tier])
+	if end == "bet":
+		print("결말+ 장신구 다 모음 %d분, 내기 %d번" % [all_t / 60, duels])
 	if OS.get_cmdline_user_args().size() > 3:
 		print("\n".join(log_))

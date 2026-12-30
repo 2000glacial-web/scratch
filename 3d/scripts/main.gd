@@ -14,6 +14,7 @@ const UI := preload("res://scripts/ui.gd")
 const Chart := preload("res://scripts/chart.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Shop := preload("res://scripts/shop.gd")
+const Tunnel := preload("res://scripts/tunnel.gd")
 const Deco := preload("res://scripts/deco.gd")
 const SAVE := "user://save.dat"
 const REST := Vector3(0.6, 0.762, 0.36) ## 긁는 동전이 쉬는 자리
@@ -30,6 +31,7 @@ var money := Money.new()
 var helpers := Helpers.new()
 var deco := Deco.new()
 var shop := Shop.new()
+var tunnel := Tunnel.new()
 var view := 0 ## 보는 쪽: -1 왼쪽 뽑기, 0 정면, 1 오른쪽 상점
 var yaw := 0.0
 var feeding := [] ## 판매기로 들어가는 복권들
@@ -65,6 +67,8 @@ var idle := 0.0 ## 마지막으로 손을 댄 뒤 지난 시간
 var tipsy := 0.0 ## 소주를 겹쳐 마셨을 때 0~1
 var sleepy := 0.0 ## 컵라면을 겹쳐 먹었을 때 0~1
 var tool_w := 0.0
+var low := 0.0 ## 땅굴을 볼 때 고개를 더 숙이는 각도
+var me_t := 0.0 ## 카운터 너머의 나를 바라본 시간
 
 
 func _ready() -> void:
@@ -91,6 +95,8 @@ func _ready() -> void:
 	add_child(sound)
 	shop.game = game
 	add_child(shop)
+	tunnel.game = game
+	add_child(tunnel)
 	_props()
 	cam.position = CAM
 	cam.rotation_degrees.x = -22.0
@@ -380,7 +386,7 @@ func restart(keep := false) -> void:
 	if keep:
 		game.again()
 	else:
-		game.reset()
+		game.anew()
 	_begin()
 	store()
 	ui.show_panel("intro")
@@ -409,8 +415,16 @@ func _notification(what: int) -> void:
 
 
 func _win() -> void:
-	view = 1
+	if ui.open != "":
+		ui.close()
+	drag = {}
+	held = false
 	var tw := create_tween()
+	if game.s.end in ["tunnel", "boss", "bet"]:
+		tw.tween_interval(0.8)
+		tw.tween_callback(func(): ui.show_panel("win"))
+		return
+	view = 1
 	tw.tween_property(room.door_leaf, "rotation:y", -1.7, 2.2).set_trans(Tween.TRANS_QUAD)
 	tw.tween_interval(0.6)
 	tw.tween_callback(func(): ui.show_panel("win"))
@@ -545,6 +559,24 @@ func _press(p: Vector2) -> void:
 			ui.show_panel("stock")
 		"door":
 			ui.show_panel("door" if game.free_now() else "debt")
+		"tile":
+			if game.s.tun.d >= D.DEPTH and game.s.tun.open and game.guest.is_empty():
+				ui.show_panel("tunnel")
+			elif not game.s.tun.open:
+				var first: bool = not game.s.tun.seen
+				if game.cover(false) and first:
+					ui.say("타일 밑이 흙바닥이에요! 도구로 파면 나갈 수 있을지도 몰라요.\n빚쟁이가 오면 옆에 말아 둔 장판을 눌러 덮어요", 12)
+			elif not game.guest.is_empty():
+				game.cover(true)
+			elif game.cant_dig() != "":
+				ui.say(game.cant_dig())
+				sound.play("no")
+			else:
+				drag = {k = "dig"}
+		"mat":
+			game.cover(true)
+		"goblin":
+			ui.show_panel("duel")
 		"hole", "debt":
 			ui.show_panel("debt")
 		"press":
@@ -720,6 +752,8 @@ func _scratch(a: Vector3, b: Vector3) -> void:
 
 
 func hint() -> String:
+	if not drag.is_empty() and drag.k == "dig":
+		return dig_note()
 	if not drag.is_empty() or held or game.s.won:
 		return ""
 	match over:
@@ -730,6 +764,13 @@ func hint() -> String:
 		"heap": return "내 돈 %s, 끌어서 기계에 넣기" % D.won(game.s.cash)
 		"floor": return "누른 채 쓸어서 왼쪽 구석으로 모으기" if game.s.floor >= 1 else ""
 		"door": return "탈출문: 눌러서 나가기" if game.free_now() else "탈출문: 남은 빚 %s" % D.won(game.debt_left())
+		"tile":
+			if not game.s.tun.seen: return "흔들리는 타일: 눌러서 들춰 보기"
+			if not game.s.tun.open: return "장판: 눌러서 걷기"
+			if not game.guest.is_empty(): return "눌러서 장판 덮기!"
+			return "누르고 있으면 파요\n" + dig_note() if game.s.tun.d < D.DEPTH else "눌러서 도망가기"
+		"goblin": return "도깨비: 눌러서 말 걸기"
+		"mat": return "말아 둔 장판: 눌러서 덮기"
 		"hole": return "빚 갚기" if not game.free_now() else ""
 		"debt": return "빚 달력: 눌러서 장부 보기"
 		"stock": return "주식: 눌러서 크게 보기"
@@ -750,12 +791,18 @@ func hint() -> String:
 	return ""
 
 
+func dig_note() -> String:
+	var u: Dictionary = game.s.tun
+	var k := game.tool()
+	return "땅굴 %d%%   %s\n흙 자루 %d%% 참" % [int(u.d / D.DEPTH * 100), "도구 없음" if k == "" else D.TOOL[k].n + ("" if D.TOOL[k].dur == 0 else " (남은 힘 %d)" % ceili(game.s.tools[k])), int((1.0 - u.room / D.SOIL_MAX) * 100)]
+
+
 # ───────── 시간 흐름 ─────────
 func _physics_process(dt: float) -> void:
 	idle += dt
 	if idle > 240.0 and ui.open == "" and not game.s.won and drag.is_empty(): # 자리를 비우면 쉬게 한다
 		ui.show_panel("menu")
-	if ui.open not in ["menu", "reset", "intro", "lost"]: # 메뉴를 보는 동안은 시간이 멈춘다
+	if ui.open not in ["menu", "reset", "intro", "lost", "duel"]: # 메뉴를 보는 동안은 시간이 멈춘다
 		game.step(dt)
 	over = pick(mouse) if ui.open == "" else ""
 	if over == "press" and not drag.is_empty():
@@ -774,6 +821,12 @@ func _physics_process(dt: float) -> void:
 		money.broom.visible = true
 		money.broom.position = at
 		money.broom.rotation.z = lerpf(money.broom.rotation.z, clampf(-v.x * 0.12, -0.4, 0.4), 0.3)
+	elif not drag.is_empty() and drag.k == "dig":
+		if over == "tile" and game.dig(dt):
+			tunnel.digging = 0.15
+			speed = 0.35 + 0.3 * absf(sin(room.t * 6.0))
+		elif game.cant_dig() != "":
+			drag = {}
 	elif not drag.is_empty() and drag.k == "money" and over in D.PLAY:
 		hold_t -= dt # 기계 위에 대고 있으면 계속 넣는다
 		if hold_t <= 0:
@@ -781,6 +834,12 @@ func _physics_process(dt: float) -> void:
 			drag.fed = true
 			if game.s.tag != over and game.has_room(over) and game.s.cash >= game.price():
 				insert(over)
+	if game.guest.get("mood", "") == "me" and view == 1 and yaw < -88.0:
+		me_t += dt
+		if me_t > 3.2:
+			game.become()
+	else:
+		me_t = 0.0
 	# 물리 돈이 사라졌는데 바닥 돈이 남았으면 (반올림 등) 그대로 준다
 	if money.bodies.is_empty() and money.flying.is_empty() and game.s.floor > 0:
 		game.collect(game.s.floor)
@@ -804,8 +863,9 @@ func _process(dt: float) -> void:
 	var side := absf(yaw) / 90.0
 	tipsy = move_toward(tipsy, 1.0 if game.fx("soju") > 1 else 0.0, dt * 0.5)
 	sleepy = move_toward(sleepy, 1.0 if game.fx("ramen") > 1 else 0.0, dt * 0.4)
+	low = lerpf(low, 0.0 if view != -1 or not game.s.tun.found or game.s.won else 15.0 if game.s.tun.open or not game.s.tun.seen else 4.0, 1.0 - pow(0.02, dt))
 	var tt := room.t
-	cam.rotation_degrees = Vector3(lerpf(-22.0, -14.0, side) + tipsy * 1.1 * sin(tt * 0.9), yaw + tipsy * 1.6 * sin(tt * 0.7), tipsy * 2.6 * sin(tt * 1.2))
+	cam.rotation_degrees = Vector3(lerpf(-22.0, -14.0, side) - low + tipsy * 1.1 * sin(tt * 0.9), yaw + tipsy * 1.6 * sin(tt * 0.7), tipsy * 2.6 * sin(tt * 1.2))
 	post.material.set_shader_parameter("tipsy", tipsy)
 	post.material.set_shader_parameter("tt", tt)
 	post.material.set_shader_parameter("sleepy", sleepy * (0.55 + 0.45 * pow(maxf(0.0, sin(tt * 0.9)), 3.0)))

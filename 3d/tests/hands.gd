@@ -399,7 +399,7 @@ func basic() -> void:
 		while main.game.upgrade(u): pass
 	check("모두 사기", D.UP.all(func(u): return main.game.cost(u) < 0))
 	main.ui.close()
-	for id in ["tier", "mups", "reel", "ratio", "shelf", "cmd", "menu", "reset", "door", "win", "debt", "intro", "lost", "pawn"]:
+	for id in ["tier", "mups", "reel", "ratio", "shelf", "cmd", "menu", "reset", "door", "win", "debt", "intro", "lost", "pawn", "tunnel", "duel"]:
 		main.ui.show_panel(id)
 		await wait(3)
 		var r: Rect2 = main.ui.panel.get_global_rect()
@@ -413,6 +413,7 @@ func basic() -> void:
 	await debt()
 	await wait(200)
 	check("탈출 화면", main.ui.open == "win")
+	await ends()
 
 
 func food_and_deco() -> void:
@@ -555,6 +556,11 @@ func debt() -> void:
 	g.restore(snap)
 	main._begin()
 	main.ui.close()
+	while s.paid.size() < D.DEBT.size() - 1:
+		s.paid.append(1)
+	s.round = s.paid.size()
+	s.clock = D.TERM * D.DAY * s.round - 5
+	s.due = D.TERM * D.DAY * (s.round + 1)
 	s.clock = g.opens() + 5
 	s.cash = 1e7
 	await key(KEY_RIGHT)
@@ -566,7 +572,120 @@ func debt() -> void:
 	await wait(260)
 	await click(find("door"))
 	await press_button("문을 열고 나가기")
-	check("탈출", s.won)
+	check("탈출", s.won and s.end == "pay" and s.ends == ["pay"])
+
+
+## 땅굴, 빚쟁이 되기, 도깨비 내기
+func ends() -> void:
+	var g = main.game
+	main.restart()
+	main.ui.close()
+	check("새 판에도 본 결말은 남음", s.ends == ["pay"] and not s.won and s.deco.is_empty())
+	# 쥐가 타일을 찾는다
+	s.t = D.SNIFF_T
+	s.rats = D.SNIFF - 1
+	s.cash = 1e5
+	s.lv.rat = 1
+	s.pile.append({k = "cash", p = 10, gold = false, open = [true, true, true, true, true, true], games = g._make_games("cash", 10, true)})
+	for i in 40:
+		await wait(30)
+		if s.tun.found: break
+	check("쥐가 흔들리는 타일을 찾음", s.tun.found)
+	s.lv.rat = 0
+	await key(KEY_LEFT)
+	await wait(60)
+	s.item = {tool = "pick", v = 9.0}
+	main.ui.show_panel("item")
+	await wait(3)
+	await press_button("챙기기")
+	check("도구 챙기기", s.tools.pick == D.TOOL.pick.dur and s.item.is_empty())
+	await click(find("tile"))
+	await wait(90)
+	check("타일을 들추면 구멍", s.tun.open and s.tun.seen)
+	var p: Vector2 = find("tile")
+	await mouse(p, true)
+	await wait(120)
+	await mouse(p, false)
+	check("누르고 있으면 파임", s.tun.d > 1.0 and s.tun.d < 2.0 and s.tools.pick < D.TOOL.pick.dur, "%.2f" % s.tun.d)
+	var d0: float = s.tun.d
+	await wait(30)
+	check("떼면 멈춤", s.tun.d == d0)
+	s.tun.d = 50.0
+	s.clock = s.due - 0.02
+	await wait(10)
+	check("빚쟁이가 있으면 못 팜", not g.guest.is_empty() and not g.dig(0.1))
+	await click(find("mat"))
+	check("장판으로 덮기", not s.tun.open)
+	g.guest.peek = 0.01
+	await wait(5)
+	check("덮으면 안 들킴", s.fine == 0.0 and s.tun.d == 50.0)
+	s.tun.open = true
+	await wait(5)
+	check("열려 있으면 들킴", s.tun.d == 50.0 - D.CAUGHT_FILL and s.fine == floorf(D.DEBT[0] * D.CAUGHT_FINE) and not s.tun.open and s.strikes == 0)
+	check("벌금이 갚을 돈에 붙음", g.due_sum() == D.DEBT[0] * (1 + D.CAUGHT_FINE))
+	g.pay_debt()
+	check("갚으면 벌금이 사라짐", s.paid == [1] and s.fine == 0.0)
+	await wait(260)
+	s.tun.d = D.DEPTH
+	s.tun.open = true
+	await wait(60)
+	var snap: Dictionary = bytes_to_var(var_to_bytes(g.snapshot()))
+	await click(find("tile"))
+	check("땅굴 창", main.ui.open == "tunnel", main.ui.open)
+	await press_button("도망가기")
+	await wait(90)
+	check("땅굴 결말", s.won and s.end == "tunnel" and main.ui.open == "win" and s.ends == ["pay", "tunnel"])
+	# 빚쟁이 되기
+	main.ui.close()
+	g.restore(snap)
+	main._begin()
+	check("땅굴도 저장됨", s.tun.d == D.DEPTH and s.tools.pick > 0)
+	s.paid = [1, 1, 1, 1, 1, 1]
+	s.greed = D.GREED - 0.1
+	await wait(30)
+	check("도박을 안 하면 그대로", g.guest.is_empty() or s.greed >= D.GREED)
+	s.plays += 1
+	await wait(30)
+	check("카운터에 내가 나타남", g.guest.get("mood", "") == "me")
+	await key(KEY_RIGHT)
+	await wait(420)
+	check("빚쟁이 결말", s.won and s.end == "boss" and main.ui.open == "win", main.ui.open)
+	# 도깨비 내기
+	main.ui.close()
+	g.restore(snap)
+	main._begin()
+	s.deco = range(7).map(func(i): return {i = i, v = 1.0})
+	check("일곱 개로는 안 깨어남", not g.goblin())
+	s.deco.append({i = 7, v = 1.0})
+	await wait(5)
+	s.cash = 100.0
+	check("돈이 모자라면 못 검", g.goblin() and not g.duel_start())
+	s.cash = 3e6
+	await wait(30)
+	await click(find("goblin"))
+	check("도깨비 창", main.ui.open == "duel", main.ui.open)
+	await press_button("300만")
+	check("돈을 모두 검", s.cash < 1 and s.duel.v >= 3e6)
+	var mid: Dictionary = bytes_to_var(var_to_bytes(g.snapshot()))
+	s.duel.it = 2
+	g.duel_end()
+	check("지면 돈만 잃음", s.cash < 1 and s.duel.is_empty() and s.deco.size() == 8 and not s.won and not g.goblin())
+	g.restore(mid)
+	check("내기 중에 꺼도 이어짐", s.duel.v >= 3e6 and g.goblin())
+	s.duel.me = 2
+	main.ui.show_panel("duel")
+	await wait(3)
+	await press_button("도깨비가 껄껄")
+	await wait(90)
+	check("도깨비 결말", s.won and s.end == "bet" and main.ui.open == "win", main.ui.open)
+	# 네 번에 갚던 저장본
+	var old: Dictionary = g.fresh()
+	for k in ["split", "ends", "end", "fine", "greed", "tun", "tools", "duel", "duel_t", "rats", "dry_tool"]:
+		old.erase(k)
+	old.paid = [1, 0]
+	old.clock = D.DAY * 11.0
+	old.due = D.DAY * 15.0
+	check("예전 저장본 옮기기", g.restore(old) and s.paid == [1, 0] and s.due - s.clock == D.TERM * D.DAY and s.split == 6 and not s.tun.found, str(s.paid))
 
 
 ## 자동화를 켜 두고 10분: 돈이 새지 않고 바닥이 막히지 않는지

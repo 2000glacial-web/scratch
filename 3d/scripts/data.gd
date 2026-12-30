@@ -3,15 +3,39 @@ extends RefCounted
 ## 숫자를 바꾸면 tests/bot.gd로 클리어 시간을 다시 재 보세요.
 
 const GOAL := 5000000.0 ## 갚아야 할 도박 빚
-## 빚: 하루 10분, 5일마다 모두 네 번. DEBT를 합치면 GOAL이다
+## 빚: 하루 10분, 4일마다 모두 여섯 번. DEBT를 합치면 GOAL이다
 const DAY := 600.0
-const TERM := 5
-const DEBT: Array[int] = [1000, 10000, 120000, 4869000]
+const TERM := 4
+const DEBT: Array[int] = [500, 4500, 35000, 260000, 1200000, 3500000]
 const EARLY := 0.02 ## 하루 일찍 갚을 때마다 깎아 주는 비율
 const LATE := 0.1 ## 하루 미룰 때 붙는 이자
 const VISIT := 90.0 ## 빚쟁이가 기다려 주는 시간(초)
 const STRIKES := 3 ## 이만큼 못 갚으면 게임 오버
 const NEST := 40 ## 게임 오버 뒤 다음 판에 남는 비상금: 버틴 날마다
+
+## 땅굴: 생쥐가 왼쪽 벽 앞에서 흔들리는 타일을 찾는다. DEPTH까지 파면 도망갈 수 있다
+const DEPTH := 100.0
+const SNIFF := 12 ## 쥐가 복권을 이만큼 나르고
+const SNIFF_T := 4 * DAY ## 이만큼 지나면 타일을 찾는다
+const SOIL := 6.0 ## 하루에 몰래 버릴 수 있는 흙 (깊이로 잰다)
+const SOIL_MAX := 12.0 ## 흙 자루가 가득 차면 버릴 때까지 못 판다
+## 도구: rate는 1초에 파는 깊이, dur는 망가지기 전까지 파는 깊이(0이면 망가지지 않는다). 좋은 것부터 쓴다
+const TOOL := {
+	pick = {n = "곡괭이", g = 2, rate = 0.7, dur = 16.0, d = "순식간에 파지만 언젠가 부러져요"},
+	hoe = {n = "호미", g = 1, rate = 0.3, dur = 8.0, d = "제법 잘 파지만 언젠가 무뎌져요"},
+	spoon = {n = "숟가락", g = 0, rate = 0.1, dur = 0.0, d = "아주 느리지만 절대 망가지지 않아요"},
+}
+const TOOL_RATE := 0.3 ## 장신구 뽑기에서 도구가 나올 확률
+const TOOL_PITY := 4 ## 이만큼 잇달아 안 나오면 다음은 반드시 도구
+const PEEK := 15.0 ## 빚쟁이가 온 뒤 이 시간(초) 안에 장판으로 덮지 않으면 들킨다
+const CAUGHT_FILL := 20.0 ## 들키면 메워지는 깊이
+const CAUGHT_FINE := 0.1 ## 들키면 이번에 갚을 돈에 붙는 벌금
+## 빚쟁이가 되는 결말: 빚을 다 갚고도 이만큼 더 도박하면 (초)
+const GREED := 1200.0
+## 숨겨진 결말: 장신구 여덟 가지를 모두 선반에 놓으면 도깨비가 내기를 건다. 홀짝, 세 판 중 두 판
+const BET_MIN := 2000000.0 ## 이만큼은 가져야 내기를 받아 준다
+const BET_REST := 600.0 ## 지고 나서 다시 나타날 때까지 (초)
+const ENDS := {pay = "당당한 퇴장", tunnel = "한밤의 땅굴", boss = "새 빚쟁이", bet = "도깨비의 친구"}
 const START := 60.0 ## 처음 가진 돈
 const PRICE: Array[int] = [10, 25, 60, 150, 400, 1000, 2500, 6000] ## 판돈 단계: 복권 한 장 값이자 기계에 한 번 넣는 돈
 

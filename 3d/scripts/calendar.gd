@@ -32,7 +32,7 @@ func _cross(r: Rect2, c: Color, w: float) -> void:
 	draw_line(Vector2(q.end.x, q.position.y), Vector2(q.position.x, q.end.y), c, w)
 
 
-## 이번에 갚을 날까지 다섯 칸
+## 이번에 갚을 날까지 네 칸
 func _strip() -> void:
 	var from: int = game.s.round * D.TERM
 	var today: int = game.day() - 1
@@ -62,7 +62,7 @@ func _paper() -> void:
 	var bad: bool = game.in_danger()
 	var free: bool = game.free_now()
 	for row in D.DEBT.size():
-		var y := (70 + row * 72) * u
+		var y := (68 + row * 49) * u
 		var done: int = s.paid[row] if row < s.paid.size() else -1
 		for i in D.TERM:
 			var d := row * D.TERM + i + 1
@@ -75,14 +75,13 @@ func _paper() -> void:
 				_cross(r, Color(INK, 0.75), 3 * u)
 			if i == D.TERM - 1:
 				draw_arc(r.get_center(), 21 * u, 0, TAU, 20, RED, 3 * u)
-		var x := 208 * u
-		draw_string(font, Vector2(x, y + 22 * u), D.won(D.DEBT[row]), HORIZONTAL_ALIGNMENT_LEFT, w - x, int(20 * u), INK)
-		draw_string(font, Vector2(12 * u, y + 55 * u), "%d번째 갚는 날" % (row + 1), HORIZONTAL_ALIGNMENT_LEFT, w, int(15 * u), Color("8a7a60"))
+		var x := 172 * u
+		draw_string(font, Vector2(x, y + 15 * u), D.won(D.DEBT[row]), HORIZONTAL_ALIGNMENT_LEFT, w - x, int(17 * u), INK)
 		if done >= 0:
-			draw_string(big, Vector2(x, y + 50 * u), "갚음" if done else "못 갚음", HORIZONTAL_ALIGNMENT_LEFT, w - x, int(24 * u), Color("2d7a3c") if done else RED)
+			draw_string(big, Vector2(x, y + 36 * u), "갚음" if done else "못 갚음", HORIZONTAL_ALIGNMENT_LEFT, w - x, int(20 * u), Color("2d7a3c") if done else RED)
 		elif row == s.paid.size() and bad:
-			draw_string(font, Vector2(x, y + 50 * u), "이대로면 모자라요", HORIZONTAL_ALIGNMENT_LEFT, w - x, int(13 * u), RED)
-	var y := 372 * u
+			draw_string(font, Vector2(x, y + 35 * u), "이대로면 모자라요", HORIZONTAL_ALIGNMENT_LEFT, w - x, int(13 * u), RED)
+	var y := 380 * u
 	draw_line(Vector2(12 * u, y - 14 * u), Vector2(w - 12 * u, y - 14 * u), INK, 2 * u)
 	draw_string(font, Vector2(12 * u, y + 10 * u), "남은 빚", HORIZONTAL_ALIGNMENT_LEFT, w, int(18 * u), INK)
 	draw_string(big, Vector2(0, y + 12 * u), D.won(game.debt_left()), HORIZONTAL_ALIGNMENT_RIGHT, w - 12 * u, int(24 * u), RED if not free else Color("2d7a3c"))

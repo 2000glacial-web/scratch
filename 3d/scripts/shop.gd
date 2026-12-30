@@ -588,6 +588,7 @@ func _step_man(dt: float) -> void:
 	var f := 0
 	match mood:
 		"wait": f = (3 if fmod(knock_t, 0.25) < 0.12 else 2) if knock_t < 0.75 else 2 if knock_t < 1.3 else int(t * 1.6) % 2
+		"me": f = int(t * 0.8) % 2
 		"grumpy": f = 4 + int(t * 2.5) % 2
 		"angry": f = 6 + int(t * 7.0) % 2
 		"happy": f = 8 + int(t * 2.5) % 2

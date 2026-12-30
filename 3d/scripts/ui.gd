@@ -5,6 +5,7 @@ const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Chart := preload("res://scripts/chart.gd")
 const Table := preload("res://scripts/table.gd")
+const Tunnel := preload("res://scripts/tunnel.gd")
 const Calendar := preload("res://scripts/calendar.gd")
 const INK := Color("17120f")
 const AMBER := Color("ffb84a")
@@ -259,7 +260,7 @@ func _process(dt: float) -> void:
 	goal.visible = not s.won and not s.lost
 	var bad: bool = game.in_danger()
 	goal.get_child(0).visible = not game.free_now()
-	goal.get_child(0).custom_minimum_size.x = 132 if s.delayed else 110
+	goal.get_child(0).custom_minimum_size.x = 110 if s.delayed else 88
 	goal_text.add_theme_color_override("font_color", Color("ff7a5a") if bad else Color("e8d9b0") if not game.free_now() else Color("8fe0a4"))
 	if game.free_now():
 		goal_text.text = "빚을 다 갚았어요! 오른쪽 탈출문으로 ▶"
@@ -271,6 +272,10 @@ func _process(dt: float) -> void:
 	var call_: bool = game.guest.get("mood", "") == "wait" and main.view < 1
 	turns[1].modulate = Color(1.0, 0.45, 0.35) if call_ and fmod(toast_clock, 0.6) < 0.35 else Color.WHITE
 	toast_clock += dt
+	var peek: bool = game.guest.has("peek") and s.tun.open and main.view > -1
+	turns[0].modulate = Color(1.0, 0.45, 0.35) if peek and fmod(toast_clock, 0.6) < 0.35 else Color.WHITE
+	if peek and main.view == 0:
+		turns[0].text = "◀ 땅굴 %d초" % ceili(game.guest.peek)
 	if call_ and main.view == 0:
 		turns[1].text = "빚쟁이 ▶"
 	if open == "debt" and seen_guest != str(game.guest.get("mood", "")) + str(s.paid.size()) + str(s.late):
@@ -597,6 +602,20 @@ func _p_item() -> void:
 		r.add_child(button("버리기", func(): game.s.item = {}; close()))
 		body.add_child(r)
 		return
+	if it.has("tool"):
+		var q: Dictionary = D.TOOL[it.tool]
+		head(q.n, ["흔한 도구", "좋은 도구", "희귀한 도구!"][q.g])
+		body.add_child(_turntable(it.tool))
+		body.add_child(label(q.d, 22, AMBER))
+		var more: bool = game.s.tools[it.tool] > 0
+		if more:
+			body.add_child(label("이미 하나 있어요." if q.dur == 0 else "이미 있어요. 챙기면 더 오래 쓸 수 있어요.", 18, DIM))
+		var kb := button("챙기기", func(): game.keep_tool(); close())
+		kb.disabled = more and q.dur == 0
+		r.add_child(kb)
+		r.add_child(button("%s에 팔기" % D.won(it.v), func(): game.sell_item(); close()))
+		body.add_child(r)
+		return
 	var d: Dictionary = D.DECO[it.i]
 	head(d.n, ["흔한 장신구", "좋은 장신구", "희귀한 장신구!"][d.g])
 	body.add_child(_turntable(it.i))
@@ -640,7 +659,10 @@ func _turntable(i: Variant) -> Control:
 		v.add_child(d)
 	var n := Node3D.new()
 	v.add_child(n)
-	Deco.make(n, i)
+	if i is String and i in D.TOOL:
+		Tunnel.make(n, i)
+	else:
+		Deco.make(n, i)
 	var b := AABB()
 	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		b = b.merge(m.get_aabb())
@@ -730,13 +752,63 @@ func _p_door() -> void:
 	head("탈출문", "빚을 모두 갚았어요. 이제 당당히 나갈 수 있어요.")
 	body.add_child(button("문을 열고 나가기", func():
 		if game.escape(): close()))
+	body.add_child(button("조금만 더 하고 나가기", func(): close()))
+
+
+## 도깨비와 홀짝. 돈은 시작할 때 이미 걸었으므로 창을 닫아도 이어서 한다
+func _p_duel() -> void:
+	var u: Dictionary = game.s.duel
+	head("도깨비와 마지막 내기", "내기를 하는 동안은 시간이 멈춰요.")
+	var show_ := HBoxContainer.new()
+	show_.alignment = BoxContainer.ALIGNMENT_CENTER
+	show_.custom_minimum_size = Vector2(620, 52)
+	if u.is_empty():
+		body.add_child(label("\"내 보물을 다 모았구나! 네가 가진 돈을 몽땅 걸고 홀짝 한번 할 테냐?\n이기면 빚도 문도 내가 없애 주마.\"", 22, CREAM, 620))
+		body.add_child(label("도깨비가 쥔 엽전이 홀수인지 짝수인지 맞혀요. 두 판을 먼저 이기면 돼요.\n지면 건 돈을 모두 잃고, 장신구와 머신은 그대로 남아요.", 18, DIM, 620))
+		var b := button("%s 모두 걸기" % D.won(game.stake()), func():
+			if game.duel_start(): again())
+		b.disabled = game.stake() < D.BET_MIN
+		body.add_child(b)
+		if b.disabled:
+			body.add_child(label("도깨비가 코웃음을 쳐요. 적어도 %s은 있어야 해요." % D.won(D.BET_MIN), 18, Color("ff7a5a")))
+		body.add_child(button("나중에 할래요", func(): close()))
+		return
+	body.add_child(label("건 돈 %s        나 %d : %d 도깨비" % [D.won(u.v), u.me, u.it], 24, AMBER))
+	body.add_child(show_)
+	for i in u.n:
+		var c := Panel.new() # 네모 구멍이 뚫린 엽전
+		var st := box(Color("d8a83c"), Color("8a6420"), 4, 0)
+		st.set_corner_radius_all(23)
+		c.add_theme_stylebox_override("panel", st)
+		c.custom_minimum_size = Vector2(46, 46)
+		var q := ColorRect.new()
+		q.color = Color("2a1c10")
+		q.position = Vector2(17, 17)
+		q.size = Vector2(12, 12)
+		c.add_child(q)
+		show_.add_child(c)
+	body.add_child(label("도깨비가 엽전을 한 줌 쥐었어요. 홀일까요, 짝일까요?" if u.n == 0 else "%d개, %s이에요! %s" % [u.n, "홀" if u.n % 2 else "짝", "맞혔어요" if u.hit else "틀렸어요"], 22, CREAM, 620))
+	if u.me > 1 or u.it > 1:
+		body.add_child(button("도깨비가 껄껄 웃어요..." if u.me > 1 else "돈을 모두 잃었어요...", func(): close(); game.duel_end()))
+		return
+	var r := HBoxContainer.new()
+	r.add_child(button("홀 (홀수)", func(): game.duel_guess(true); again()))
+	r.add_child(button("짝 (짝수)", func(): game.duel_guess(false); again()))
+	body.add_child(r)
+
+
+func _p_tunnel() -> void:
+	head("땅굴", "바깥바람이 불어와요. 지금 나가면 이 판은 끝나요.")
+	body.add_child(button("도망가기", func():
+		if not game.sneak(): close()))
+	body.add_child(button("아직 안 갈래요", func(): close()))
 
 
 ## 빚 장부. 갚는 것은 상점의 돈 구멍 앞에서만 할 수 있다
 func _p_debt() -> void:
 	var s: Dictionary = game.s
 	seen_guest = str(game.guest.get("mood", "")) + str(s.paid.size()) + str(s.late)
-	head("빚 장부", "하루는 10분이에요. 5일마다 빚쟁이가 와요. 메뉴를 열면 시간이 멈춰요.")
+	head("빚 장부", "하루는 10분이에요. %d일마다 빚쟁이가 와요. 메뉴를 열면 시간이 멈춰요." % D.TERM)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 20)
 	body.add_child(h)
@@ -760,6 +832,8 @@ func _p_debt() -> void:
 		live.append(func():
 			a.text = D.won(game.due_sum() - game.discount())
 			n.text = "지금 갚으면 %s을 깎아 줘요" % D.won(game.discount()) if game.discount() > 0 else "하루 미뤄서 이자가 붙었어요" if s.delayed else "%d일째부터 미리 갚을 수 있어요" % (int(game.opens() / D.DAY) + 1) if not game.can_pay() else "하루 일찍 갚을 때마다 %d%%씩 깎아 줘요" % int(D.EARLY * 100))
+		if s.fine > 0:
+			v.add_child(label("땅굴을 들켜서 벌금 %s이 들어 있어요" % D.won(s.fine), 18, Color("ff7a5a"), 400))
 		if here:
 			var b := button("돈 구멍에 넣고 갚기", func():
 				if game.pay_debt(): again())
@@ -793,7 +867,7 @@ func _p_intro() -> void:
 	var r: int = game.s.runs
 	head("다시 이 방이에요" if r else "차용증")
 	body.add_child(label(("빚은 다시 %s이에요.\n장신구 %d개와 숨겨 둔 비상금 %s은 그대로 남아 있어요." % [D.won(D.GOAL), game.s.deco.size(), D.won(game.s.cash - D.START)]) if r else "도박 빚 %s 때문에 이 방에 갇혔어요.\n복권을 긁고 머신을 돌려서 빚을 갚으면 나갈 수 있어요." % D.won(D.GOAL), 22, CREAM, 600))
-	body.add_child(label("하루는 10분이에요. 빚쟁이는 5일마다, 모두 네 번 와요.\n첫 번째로 갚을 돈은 %s이에요.\n배가 고프면 상점의 빵이나 왼쪽 뽑기의 음식을 먹어요." % D.won(D.DEBT[0]), 20, AMBER, 600))
+	body.add_child(label("하루는 10분이에요. 빚쟁이는 %d일마다, 모두 여섯 번 와요.\n첫 번째로 갚을 돈은 %s이에요.\n배가 고프면 상점의 빵이나 왼쪽 뽑기의 음식을 먹어요." % [D.TERM, D.won(D.DEBT[0])], 20, AMBER, 600))
 	body.add_child(button("시작하기", func():
 		close()
 		if game.s.made == 0: say("오른쪽 초록 기계에서 '행운' 단추를 눌러 복권을 사요", 14)))
@@ -808,7 +882,23 @@ func _p_lost() -> void:
 
 
 func _p_win() -> void:
-	head("탈출 성공!")
-	body.add_child(label("빚을 모두 갚고 당당히 나왔어요. %d시간 %d분이 걸렸어요.\n복권 %s장을 팔고, 기계를 %s판 돌렸어요.\n한 번에 가장 크게 딴 돈은 %s이에요." % [int(game.s.t / 3600), int(game.s.t / 60) % 60, D.comma(game.s.sold), D.comma(game.s.plays), D.won(game.s.best)], 22))
-	body.add_child(button("처음부터 다시 하기", func(): main.restart()))
-	body.add_child(button("끝내기", func(): main.quit()))
+	var s: Dictionary = game.s
+	var e: String = s.end if s.end != "" else "pay"
+	head(D.ENDS[e])
+	var pic := TextureRect.new()
+	pic.texture = load("res://art/end_%s.png" % e)
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.custom_minimum_size = Vector2(640, 320)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	body.add_child(pic)
+	body.add_child(label({
+		pay = "빚을 모두 갚고 문으로 당당히 걸어 나왔어요.\n오랜만에 보는 아침 해가 눈부셔요.",
+		tunnel = "생쥐를 따라 땅굴을 빠져나왔어요. 빚은 %s 남았지만,\n그건 이제 빈방에 남은 장판이 갚을 거예요." % D.won(game.debt_left()),
+		boss = "카운터 너머에 서 있던 건 모자와 양복을 쓴 나였어요.\n방에 새 사람이 들어왔네요. 이제 빚을 받으러 갈 시간이에요.",
+		bet = "도깨비가 차용증을 푸른 불에 태우고 벽을 뚝딱 열어 줬어요.\n그날 밤, 둘은 해가 뜰 때까지 막걸리를 마셨어요.",
+	}[e], 22, CREAM, 640))
+	body.add_child(label("%d시간 %d분   복권 %s장   머신 %s판   가장 크게 딴 돈 %s\n본 결말 %d/%d: %s" % [int(s.t / 3600), int(s.t / 60) % 60, D.comma(s.sold), D.comma(s.plays), D.won(s.best), s.ends.size(), D.ENDS.size(), ", ".join(D.ENDS.keys().map(func(k): return D.ENDS[k] if k in s.ends else "???"))], 18, AMBER, 640))
+	var r := HBoxContainer.new()
+	r.add_child(button("처음부터 다시 하기", func(): main.restart()))
+	r.add_child(button("끝내기", func(): main.quit()))
+	body.add_child(r)

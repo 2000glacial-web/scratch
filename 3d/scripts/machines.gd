@@ -38,6 +38,8 @@ var shown_bins := []
 var eyes: StandardMaterial3D ## 도깨비의 눈: 꽝 게이지가 찰수록 붉어진다
 var candle: OmniLight3D
 var flame: MeshInstance3D
+var goblin_spot: StaticBody3D
+var wisps: Array[MeshInstance3D] = [] ## 도깨비가 깨면 떠다니는 푸른 불
 var lines: Array[MeshInstance3D] = []
 var holds: Array[StandardMaterial3D] = []
 var shown_strips := []
@@ -366,6 +368,10 @@ func _goblin(n: Node3D) -> void:
 	candle.light_energy = 0.4
 	candle.position = at + Vector3(0.3, 0.27, 0.36)
 	n.add_child(candle)
+	goblin_spot = K.spot(n, "goblin", Vector3(0.46, 0.5, 0.3), at + Vector3(0, 0.2, 0.05))
+	var blue := K.glow(Color(0.1, 0.45, 1.0), 1.1)
+	for i in 6:
+		wisps.append(K.ball(n, 0.026, blue, at, Vector3(1, 1.6, 1), 8))
 
 
 ## 모서리가 둥근 기둥 (캡슐 통, 뚜껑)
@@ -678,6 +684,16 @@ func _process(dt: float) -> void:
 	var mad: bool = s.devil > 0
 	eyes.emission = Color(1.0, 0.55, 0.15).lerp(Color(1.0, 0.06, 0.03), 1.0 if mad else full)
 	eyes.emission_energy_multiplier = (0.4 + full * 2.4) if not mad else 3.4 + 1.6 * sin(t * 9.0)
+	var up: bool = game.goblin()
+	goblin_spot.process_mode = PROCESS_MODE_INHERIT if up else PROCESS_MODE_DISABLED
+	for i in wisps.size():
+		wisps[i].visible = up
+		if up:
+			var a := t * 0.9 + i * TAU / wisps.size()
+			wisps[i].position = Vector3(cos(a) * 0.36, 1.95 + 0.1 * sin(t * 1.7 + i * 2.0), 0.42 + sin(a) * 0.16)
+	if up: # 깨어난 눈은 파랗다
+		eyes.emission = Color(0.25, 0.75, 1.0)
+		eyes.emission_energy_multiplier = 4.0 + 1.5 * sin(t * 3.0)
 	flame.scale = Vector3(1, 1.9 + 0.25 * sin(t * 11.0) + 0.15 * sin(t * 23.0), 1)
 	candle.light_energy = 0.22 + 0.04 * sin(t * 13.0) + flood.slot * 0.4
 	var show: bool = seen

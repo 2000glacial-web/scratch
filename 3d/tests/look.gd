@@ -112,6 +112,44 @@ func run() -> void:
 				main.game.s.lv.pins = int("0" + w.trim_prefix("idle")) if w != "idle" else 0
 				main.game.buy("cash")
 				await wait(20)
+			"goblin", "duel", "duel2":
+				rich()
+				main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
+				main.deco.refresh()
+				main.game.s.cash = 2.6e6 if w != "duel" else 5e4
+				await wait(60)
+				if w == "duel2":
+					main.game.duel_start()
+					main.game.s.duel.merge({me = 1, it = 1, n = 7, hit = true}, true)
+				if w != "goblin": main.ui.show_panel("duel")
+				await wait(20)
+			"tile", "mat", "hole0", "hole", "holedone", "me", "end_pay", "end_tunnel", "end_boss", "end_bet", "item_spoon", "item_hoe", "item_pick", "ledger":
+				rich()
+				var g: RefCounted = main.game
+				g.s.tun = {found = true, seen = w != "tile", open = w.begins_with("hole"), d = {hole0 = 4.0, hole = 45.0, holedone = 100.0}.get(w, 0.0), room = 5.0, full = false}
+				g.s.tools = {spoon = 1.0, hoe = 0.0, pick = 9.0 if w == "hole" else 0.0}
+				if w == "me":
+					g.s.paid = [1, 1, 1, 1, 1, 1]
+					g.guest = {mood = "me", t = 1.0}
+				main.view = 1 if w == "me" else -1
+				main.yaw = main.view * -90.0
+				if w == "hole": main.tunnel.digging = 9.0
+				await wait(150 if w != "me" else 100)
+				if w.begins_with("end_"):
+					g.s.end = w.trim_prefix("end_")
+					g.s.ends = [g.s.end]
+					g.s.won = true
+					main.ui.show_panel("win")
+				elif w.begins_with("item_"):
+					g.s.item = {tool = w.trim_prefix("item_"), v = 120.0}
+					main.ui.show_panel("item")
+				elif w == "ledger":
+					g.s.paid = [1, 0, 1]
+					g.s.round = 3
+					g.s.clock = D.DAY * 13.4
+					g.s.due = D.DAY * 16
+					main.ui.show_panel("debt")
+				await wait(20)
 			"left", "right", "right0", "sell", "shopbuy":
 				if w != "right0": rich()
 				if w == "left":
