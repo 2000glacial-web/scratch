@@ -166,10 +166,10 @@ func run() -> void:
 				main.game.lack = 2.0
 				main.ui.show_panel("loan")
 				await wait(5)
-				await shot("over_0")
+				await shot("spill_0")
 				main.game.borrow()
 				await wait(130)
-				await shot("over_1")
+				await shot("spill_1")
 				await wait(260)
 			"tickets": # 복권 세 종류
 				rich()
@@ -266,6 +266,32 @@ func run() -> void:
 					main.money.show_cash(main.game.s.heap, q[0] == "6", 0.0, true)
 					await wait(30)
 					await shot("heap_" + q[0])
+					main.look(-1)
+					await wait(170)
+					await shot("vault_" + q[0])
+					if q[0] == "4":
+						main.money.heap.slide(1.0)
+						await wait(40)
+						await shot("vault_slide")
+					main.look(0)
+					await wait(120)
+			"hole": # 돈통이 넘쳐 창고로 흘러가는 모습과 고개를 돌리는 중간
+				rich(1)
+				main.money.clear()
+				main.game.s.heap = [2000, 0, 0, 0, 0]
+				main.game.s.cash = 20000.0
+				main.game.even_heap()
+				main.money.show_cash(main.game.s.heap, false, 0.0, true)
+				await wait(60)
+				main.game.s.heap[0] += 60
+				main.game.s.cash += 600
+				await wait(30)
+				await shot("hole_0")
+				main.look(-1)
+				await wait(8)
+				await shot("hole_1")
+				await wait(8)
+				await shot("hole_2")
 			"chute": # 판매기 앞으로 돈이 나오는 모습
 				rich(1)
 				main.game.s.lv.merge({crane = 1, rat = 1}, true)

@@ -25,6 +25,7 @@ const SPEEDS: Array[int] = [1, 2, 4, 8]
 const REST := Vector3(0.6, 0.762, 0.36) ## 긁는 동전이 쉬는 자리
 const STACK := Vector3(0.7, 0.756, 0.03) ## 긁은 복권 더미
 const QUEUE := Vector3(-0.54, 0.756, 0.32) ## 아직 안 긁은 복권
+const Vault := preload("res://scripts/vault.gd")
 const CAM := Vector3(0, 1.86, 1.28)
 
 var game := Game.new()
@@ -40,7 +41,7 @@ var lost := Lost.new() ## 게임 오버 장면
 var swipe := true ## 긁개를 들고 휘두르기만 해도 긁힌다
 var deco := Deco.new()
 var shop := Shop.new()
-var view := 0 ## 보는 쪽: -1 왼쪽 뽑기, 0 정면, 1 오른쪽 상점
+var view := 0 ## 보는 쪽: -1 왼쪽 돈 창고, 0 정면, 1 오른쪽 상점
 var yaw := 0.0
 var feeding := [] ## 판매기로 들어가는 복권들
 var ui := UI.new()
@@ -548,10 +549,10 @@ func test_jump(k: int) -> void:
 	if k:
 		var n := mini(k, 4) - 1 # 이미 푼 자물쇠 수
 		var price: int = D.LOCKS[n]
-		s.merge({made = 60 + n * 400, sold = 60 + n * 400, plays = 180 + n * 3500, t = [1200.0, 3600.0, 6600.0, 11000.0][n], cash = price * 1.02 if k == 5 else price * 0.97, locks = n}, true)
+		s.merge({made = 60 + n * 400, sold = 60 + n * 400, plays = 180 + n * 3500, t = [1800.0, 3900.0, 6900.0, 12000.0][n], cash = price * 1.02 if k == 5 else price * 0.97, locks = n}, true)
 		s.lv.merge([
 			{brush = 1, size = 1, rat = 1, band = 1, broom = 1},
-			{brush = 2, size = 2, rat = 2, band = 1, broom = 1, crane = 1, sorter = 1, feed = 1, s_swap = 2, s_devil = 1, s_wild = 1, s_hold = 1, s_combo = 1},
+			{brush = 2, size = 2, rat = 2, band = 1, broom = 1, crane = 2, sorter = 1, feed = 2, s_swap = 2, s_devil = 1, s_wild = 1, s_hold = 1, s_combo = 1},
 			{brush = 2, size = 4, rat = 3, band = 1, broom = 1, scratch = 1, crane = 3, sorter = 1, feed = 3, s_swap = 4, s_devil = 3, s_wild = 3, s_hold = 3, s_combo = 2},
 			{brush = 2, size = 4, rat = 3, band = 1, broom = 1, scratch = 3, crane = 3, sorter = 1, feed = 5, pins = 4, s_swap = 5, s_devil = 3, s_wild = 3, s_hold = 3, s_combo = 2}][n], true)
 		s.sz = s.lv.size
@@ -607,9 +608,8 @@ func pick(p: Vector2) -> String:
 	var q := PhysicsRayQueryParameters3D.create(r[0], r[0] + r[1] * 9.0, 2)
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	var id: String = h.collider.get_meta("id") if h else ""
-	if view == 0 and id not in ["ticket", "table", "tool", "pile", "seller", "size", "press"] and not id.begins_with("buy_"): # 언덕이 앞을 가리면 언덕을 누른 것
-		var t: float = money.heap.hit(r[0], r[1])
-		if (t > 0 and (not h or r[0].distance_to(h.position) > t - 0.05)) or (id == "floor" and money.heap.kind_at(r[0], r[1]) >= 0):
+	if view == 0 and id not in ["ticket", "table", "tool", "pile", "seller", "size", "press"] and not id.begins_with("buy_"):
+		if id == "floor" and money.heap.kind_at(r[0], r[1]) >= 0:
 			return "heap"
 	return id
 
@@ -643,7 +643,7 @@ func _news(text: String, where: String, _good: bool) -> void:
 
 ## 고개 돌리기. 손에 든 것은 내려놓고 돌린다
 func look(v: int) -> void:
-	v = clampi(v, -1 if D.EXTRA else 0, 1)
+	v = clampi(v, -1, 1)
 	if v == view or game.dark > 0 or gaze > 0:
 		return
 	if not drag.is_empty():
@@ -776,7 +776,7 @@ func _press(p: Vector2) -> void:
 		"heap":
 			var k := heap_kind(p)
 			if k < 0:
-				ui.say("돈더미가 비었어요")
+				ui.say("돈통이 비었어요")
 			elif not game.can_bet(k): # 초록 기계에 가져가 바꿀 수는 있다
 				ui.say(too_big(k))
 			if k >= 0:
@@ -978,7 +978,7 @@ func insert(m: String, from := Vector3.ZERO) -> void:
 	elif not game.can_bet(purse_k):
 		ui.say(too_big(purse_k))
 	elif not game.feed(m, purse_k):
-		ui.say("꽉 찼어요. 잠깐 기다려요" if game.s.heap[purse_k] > 0 else "돈더미에 %s가 없어요" % D.MONEY_NAME[purse_k])
+		ui.say("꽉 찼어요. 잠깐 기다려요" if game.s.heap[purse_k] > 0 else "돈통에 %s가 없어요" % D.MONEY_NAME[purse_k])
 	else:
 		if from != Vector3.ZERO:
 			machines.coin_in(m, from)
@@ -1122,6 +1122,7 @@ func _process(dt: float) -> void:
 			lost.step(dt)
 			yaw = lerpf(yaw, 0.0, 1.0 - pow(0.0002, dt))
 			cam.rotation_degrees = Vector3(-22.0 + 1.7 * piped, yaw, 0)
+			cam.position = CAM.lerp(Vault.CAM, smoothstep(0.0, 1.0, yaw / 90.0))
 			shake = maxf(0.0, shake - dt * 1.2)
 			var j := shake
 			_draw_end()
@@ -1153,13 +1154,16 @@ func _process(dt: float) -> void:
 	if piped != pipe_to:
 		piped = move_toward(piped, pipe_to, dt * 0.6)
 		_fit()
-	cam.rotation_degrees = Vector3(lerpf(-22.0 + 1.7 * piped, -14.0, side) + tipsy * 1.1 * sin(tt * 0.9), yaw + tipsy * 1.6 * sin(tt * 0.7), tipsy * 2.6 * sin(tt * 1.2))
+	cam.rotation_degrees = Vector3(lerpf(-22.0 + 1.7 * piped, Vault.PITCH if yaw > 0 else -14.0, side) + tipsy * 1.1 * sin(tt * 0.9), yaw + tipsy * 1.6 * sin(tt * 0.7), tipsy * 2.6 * sin(tt * 1.2))
+	cam.position = CAM.lerp(Vault.CAM, smoothstep(0.0, 1.0, yaw / 90.0)) # 창고로는 문턱까지 다가간다
 	post.material.set_shader_parameter("white", 0.0)
 	post.material.set_shader_parameter("tipsy", tipsy)
 	post.material.set_shader_parameter("tt", tt)
 	post.material.set_shader_parameter("sleepy", sleepy * (0.55 + 0.45 * pow(maxf(0.0, sin(tt * 0.9)), 3.0)))
 	post.material.set_shader_parameter("black", clampf(minf(game.dark * 1.5, (4.0 - game.dark) * 2.5), 0.0, 1.0) if game.dark > 0 else 0.0)
 	shop.visible = yaw < -1.0
+	money.heap.vault.visible = yaw > 1.0
+	money.heap.vault.on = yaw > 45.0
 	machines.seen = absf(yaw) < 60.0
 	machines.pusher.vol = sound.gain("machine")
 	machines.calling = purse

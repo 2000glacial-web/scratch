@@ -1,5 +1,5 @@
 extends Node3D
-## 투명한 돈통. 든 돈을 종류별 개수 그대로 하나씩 그린다. 가득 차면 나머지는 heap.gd의 언덕이 된다
+## 투명한 돈통. 든 돈을 종류별 개수 그대로 하나씩 그린다. 가득 차면 나머지는 왼쪽 창고(vault.gd)로 간다. 모양마다 KEEP개는 늘 통에 두어 골라 쓸 수 있게 한다
 
 const K := preload("res://scripts/kit.gd")
 const AT := Vector2(-3.02, -2.24) ## 통의 가운데 x, z
@@ -7,6 +7,7 @@ const SIZE := Vector3(0.84, 0.38, 0.64)
 const FLOOR := 0.05
 const CAP := 320 ## 섞어 담을 때의 크기. ROOM을 더한 값이 이만큼이면 가득 찬다
 const ROOM: Array[int] = [1, 1, 4, 5, 6]
+const KEEP := 10
 const BIG: Array[float] = [1.7, 1.3, 1.1, 1.1, 1.25] ## 잘 보이게 키운 배율
 const THICK: Array[float] = [0.022, 0.0095, 0.045, 0.061, 0.1]
 const FOOT: Array[Vector2] = [Vector2(0.1, 0.1), Vector2(0.19, 0.095), Vector2(0.165, 0.083), Vector2(0.176, 0.083), Vector2(0.11, 0.11)]
@@ -81,10 +82,18 @@ func fill(have: Array, sort: bool) -> Array[int]:
 		kinds.clear()
 		spots.clear()
 		count.fill(0)
+	var room := CAP # 큰돈이 새로 왔는데 자리가 없으면 많은 돈을 창고로 보낸다
+	var most_: Array[int] = [0, 0, 0, 0, 0]
 	for k in 5:
-		if count[k] > have[k]: # 위에 놓인 것부터 뺀다
+		most_[k] = mini(have[k], KEEP)
+		room -= most_[k] * ROOM[k]
+	for k in 5:
+		var more: int = clampi(mini(count[k], have[k]) - most_[k], 0, room / ROOM[k])
+		most_[k] += more
+		room -= more * ROOM[k]
+		if count[k] > (have[k] if sort else most_[k]): # 위에 놓인 것부터 뺀다
 			change = true
-			_drop(k, count[k] - have[k])
+			_drop(k, count[k] - (have[k] if sort else most_[k]))
 	var out: Array[int] = [0, 0, 0, 0, 0]
 	if sort:
 		for k in 5:
@@ -96,13 +105,15 @@ func fill(have: Array, sort: bool) -> Array[int]:
 	else:
 		var free := CAP - used()
 		var came: Array[int] = []
-		for k in [4, 3, 2, 1, 0]: # 적은 큰돈부터
-			var n: int = mini(have[k] - count[k], free / ROOM[k])
+		var first: Array[int] = [4, 3, 2, 1, 0] # 모양마다 KEEP개를 먼저 채우고, 남는 자리는 큰돈부터
+		for i in 10:
+			var k: int = first[i % 5]
+			var n: int = mini((mini(have[k], KEEP) if i < 5 else have[k]) - count[k], free / ROOM[k])
 			if n > 0:
 				change = true
 				free -= n * ROOM[k]
 				count[k] += n
-				for i in n:
+				for q in n:
 					came.insert(rng.randi() % (came.size() + 1), k) # 한꺼번에 온 돈은 섞어 담는다
 			out[k] = have[k] - count[k]
 		for k in came:

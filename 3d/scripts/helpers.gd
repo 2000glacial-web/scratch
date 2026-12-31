@@ -213,7 +213,7 @@ func _draw_crane(i: int) -> void:
 ## 크레인이 지나는 길. 첫 대는 판매기 앞에서 나와 앞줄로 접어든다
 func crane_at(i: int, u: float) -> Vector3:
 	var lane := D.CRANE_LANE[i]
-	var end := Vector3(money.heap.edge(lane) + 0.1, 0, lane)
+	var end := Vector3(money.heap.EDGE + 0.1, 0, lane)
 	var way := [Vector3(RIGHT, 0, lane), end]
 	if i == 0:
 		way = [Vector3(2.5, 0, -0.62), Vector3(1.74, 0, -0.74), Vector3(1.68, 0, -1.2), Vector3(1.4, 0, lane), end]

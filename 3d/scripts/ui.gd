@@ -278,8 +278,8 @@ func _process(dt: float) -> void:
 	elif s.cash >= D.SIZE[0]:
 		poor = false
 	bar.get_node("shelf").visible = D.EXTRA
-	turns[0].visible = not main.scene_on() and main.view > (-1 if D.EXTRA else 0)
-	turns[0].text = "◀ 뽑기" if main.view == 0 else "◀ 정면"
+	turns[0].visible = not main.scene_on() and main.view > -1
+	turns[0].text = "◀ 창고" if main.view == 0 else "◀ 정면"
 	turns[1].visible = not main.scene_on() and main.view < 1
 	turns[1].text = "상점 ▶" if main.view == 0 else "정면 ▶"
 	if D.EXTRA:
@@ -478,7 +478,7 @@ func _p_ratio() -> void:
 		r.add_child(button("%s 보내기" % D.MONEY_NAME[s.send[k]], func(): game.set_send(k, (s.send[k] + 1) % D.MONEY.size()); again()))
 		live.append(func(): p.text = "  든 돈 %s" % D.won(s.pot[k]) + (" (가득)" if s.pot[k] >= game.pot_max(k) else "") + ("\n  지금은 %s씩" % D.won(game.send_value(k)) if game.send_value(k) < D.MONEY[s.send[k]] else ""))
 		body.add_child(r)
-	body.add_child(label("나머지 %d%%와 넘친 돈은 내 돈더미로 가요." % game.share_rest(), 20))
+	body.add_child(label("나머지 %d%%와 넘친 돈은 내 돈통으로 가요." % game.share_rest(), 20))
 	body.add_child(button("든 돈 모두 꺼내기", func(): game.take_pot()))
 
 
@@ -527,7 +527,7 @@ func _p_machine() -> void:
 	head(D.M[m].n)
 	var top := body.get_child(0)
 	top.get_child(0).size_flags_horizontal = SIZE_FILL
-	var how := label("    왼쪽 돈더미에서 고른 돈 하나가 거는 돈이에요. 끌어다 기계에 놓아요", 18, Color("8fe0a4"))
+	var how := label("    왼쪽 돈통에서 고른 돈 하나가 거는 돈이에요. 끌어다 기계에 놓아요", 18, Color("8fe0a4"))
 	how.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(how)
 	top.move_child(how, 1)
@@ -1038,7 +1038,7 @@ func _p_tickets() -> void:
 func _p_intro() -> void:
 	head("이 방에서 나가려면")
 	body.add_child(label("탈출문에 자물쇠가 4개 걸려 있어요.\n돈을 벌어서 하나씩 풀면 나갈 수 있어요. 기한은 없어요.", 22, CREAM, 600))
-	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 빗자루로 왼쪽 구석까지 쓸어 모아야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요.\n돈더미에서 고른 돈이 거는 돈이에요. 동전은 10원, 지폐는 100원이에요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
+	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 빗자루로 왼쪽 돈통 앞까지 쓸어 모아야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요.\n돈통에서 고른 돈이 거는 돈이에요. 동전은 10원, 지폐는 100원이에요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
 	body.add_child(button("시작하기", func():
 		close()
 		if game.s.made == 0: say("오른쪽 초록 기계에서 '복권 사기' 단추를 눌러 복권을 사요", 14)))

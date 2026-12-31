@@ -79,7 +79,7 @@ static func fresh() -> Dictionary:
 		v = 3, cash = D.START, floor = 0.0, t = 0.0, locks = 0, lock_t = [],
 		lv = {brush = 0, size = 0, band = 0, broom = 0, rat = 0, scratch = 0, crane = 0, sorter = 0, feed = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
 		boost = {push = 0, plinko = 0, wheel = 0, slot = 0}, sz = 0, many = 1, seen = 0, send = {push = 0, plinko = 0, wheel = 0, slot = 0}, owe = {}, rem = 0.0,
-		coin_v = 10.0, push_in = 0.0, debt = 0, dead = false, loans = 0, loan_n = 0, borrowed = 0, out = false, loose = [],
+		coin_v = 10.0, gift = 0, push_in = 0.0, debt = 0, dead = false, loans = 0, loan_n = 0, borrowed = 0, out = false, loose = [],
 		n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		gauge = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		share = {push = 10, plinko = 0, wheel = 0, slot = 20}, pot = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0}, heap = [int(D.START) / D.MONEY[0], 0, 0, 0, 0], mech_on = true,
@@ -281,6 +281,8 @@ func unlock() -> bool:
 		s.out = true
 		escaped.emit()
 	else:
+		if s.locks == 1:
+			s.gift = D.GIFT
 		unlocked.emit(s.locks)
 	return true
 
@@ -655,7 +657,7 @@ func upgrade(u: Dictionary) -> bool:
 	s.cash -= c
 	s.lv[u.id] += 1
 	sfx.emit("big")
-	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s 복권도 팔아요. 초록 기계의 화면을 눌러 골라요" % D.TICKET[D.KINDS[s.lv.size]].n, band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈더미가 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요"}.get(u.id, u.n + " 설치!") + _later(u.id), 6)
+	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s 복권도 팔아요. 초록 기계의 화면을 눌러 골라요" % D.TICKET[D.KINDS[s.lv.size]].n, band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈통의 돈이 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요"}.get(u.id, u.n + " 설치!") + _later(u.id), 6)
 	bought.emit(u.id)
 	return true
 
@@ -801,6 +803,15 @@ func coins_fell(n: int) -> void:
 	pusher.won += n
 
 
+## 처음부터 판에 쌓여 있던 동전은 한 개에 GIFT_V원씩 더 준다
+func _gift(n: int) -> float:
+	var g := mini(n, s.gift)
+	s.gift -= g
+	if g > 0 and s.gift == 0:
+		_say("처음 쌓여 있던 동전이 다 떨어졌어요. 이제 넣은 돈만큼 나와요", 6)
+	return g * D.GIFT_V / bonus("push")
+
+
 func _step_push(dt: float) -> void:
 	if push_wait > 0 and pusher.q == 0:
 		push_wait -= dt
@@ -816,7 +827,7 @@ func _step_push(dt: float) -> void:
 			quick_t = 0.45
 			pusher.q -= 1
 			_note("push", quick_rtp)
-			pay("push", s.coin_v * quick_rtp, s.coin_v)
+			pay("push", s.coin_v * quick_rtp + _gift(1), s.coin_v)
 		return
 	pusher.t -= dt
 	if pusher.won > 0 and pusher.t <= 0: # 잇달아 떨어진 동전은 모아서 쏟는다
@@ -825,7 +836,7 @@ func _step_push(dt: float) -> void:
 		pusher.won = 0
 		_note("push", v)
 		sfx.emit("big" if v >= 5 else "clink")
-		pay("push", v * s.coin_v, s.coin_v)
+		pay("push", v * s.coin_v + _gift(int(v)), s.coin_v)
 
 
 # ───────── 구슬 배수 ─────────

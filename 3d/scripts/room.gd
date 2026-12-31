@@ -37,7 +37,7 @@ func _shell() -> void:
 	var wall := K.tex("wall", 1.0 / TOP, 0.0, 0.92)
 	K.box(self, Vector3(HALF * 2 + 1, 0.2, 14), K.tex("floor", 0.42, 0.0, 0.55), Vector3(0, -0.1, 1.9))
 	# 벽은 무늬 위아래가 맞아야 해서 따로 펴 바른다
-	for w in [[Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, BACK - 0.75), 0.0], [Vector2(12.6, TOP), Vector3(-HALF, TOP / 2, 1.7), 90.0], [Vector2(12.6, TOP), Vector3(HALF, TOP / 2, 1.7), -90.0], [Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, 8), 180.0]]:
+	for w in [[Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, BACK - 0.75), 0.0], [Vector2(4.0, TOP), Vector3(-HALF, TOP / 2, -2.6), 90.0], [Vector2(5.0, TOP), Vector3(-HALF, TOP / 2, 5.5), 90.0], [Vector2(12.6, TOP), Vector3(HALF, TOP / 2, 1.7), -90.0], [Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, 8), 180.0]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load("res://art/wall.png")
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
@@ -45,6 +45,10 @@ func _shell() -> void:
 		m.uv1_scale = Vector3(w[0].x / TOP, 1, 1)
 		K.plane(self, w[0], m, w[1], Vector3(0, w[2], 0))
 	K.box(self, Vector3(HALF * 2, 0.1, 14), K.tex("rust", 0.5, 0.0, 0.95, Color(0.5, 0.5, 0.5)), Vector3(0, TOP + 0.05, 1.9))
+	# 왼쪽 벽은 돈 창고로 트여 있다
+	K.box(self, Vector3(0.12, 0.35, 3.8), K.tex("amber", 1.0, 0.3, 0.8), Vector3(-HALF, TOP - 0.17, 1.2))
+	for z in [-0.62, 3.02]:
+		K.box(self, Vector3(0.14, TOP, 0.14), K.tex("amber", 1.0, 0.3, 0.8), Vector3(-HALF, TOP / 2, z))
 	var pipe := K.tex("rust", 1.5, 0.6, 0.7)
 	for y in [2.62, 2.5]:
 		K.cyl(self, 0.05 if y > 2.6 else 0.035, HALF * 2, pipe, Vector3(0, y, BACK - 0.55), Vector3(0, 0, 90))

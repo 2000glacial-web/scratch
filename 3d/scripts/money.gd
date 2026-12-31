@@ -71,10 +71,10 @@ func _ready() -> void:
 		shapes.append(s)
 	add_child(heap)
 	heap.setup(meshes, [
-		{tint = Vector3(1.0, 0.68, 0.18), metal = 0.35, rough = 0.35},
+		{tint = Vector3(1.0, 0.68, 0.18), metal = 0.3, rough = 0.62},
 		{tex = mats[1].albedo_texture, rep = Vector2(3, 2), rough = 0.85},
 		{tex = mats[2].albedo_texture, rep = Vector2(3, 2), rough = 0.85},
-		{tint = Vector3(1.0, 0.78, 0.25), metal = 0.5, rough = 0.22, glow = 0.05},
+		{tint = Vector3(1.0, 0.78, 0.25), metal = 0.35, rough = 0.55, glow = 0.03},
 		{tint = Vector3(0.12, 0.62, 0.85), rough = 0.12, glow = 0.12},
 	])
 	# 돈더미 자리: 바닥에 칠한 노란 줄과 나무 턱
@@ -94,10 +94,8 @@ func _ready() -> void:
 	broom.visible = false
 
 
-## 돈더미 그리기. 떨어진 돈이 없는 구석의 선은 언덕에 묻히면 숨긴다
 func show_cash(have: Array, sort: bool, dt: float, now := false) -> void:
 	heap.draw(have, sort, dt, now)
-	line.visible = heap.edge() <= Heap.EDGE
 
 
 ## v원을 돈 조각으로 나눈다. 되도록 동전이 많이 쏟아지게 작은 돈으로 쪼갠다
@@ -251,14 +249,7 @@ func _take(b: RigidBody3D) -> void:
 	b.freeze = true
 	b.collision_layer = 0
 	b.collision_mask = 0
-	var to := Vector3(heap.c.x + heap.r.x * randf_range(0.1, 0.6), 0, b.position.z * 0.6 + heap.c.y * 0.4)
-	to.x = minf(to.x, b.position.x - 0.1)
-	to.y = maxf(0.0, heap.height(to.x, to.z)) + 0.04
-	var hop := 0.05
-	if heap.a <= 0.0 and not heap.box.full(): # 돈통 턱을 넘어 안으로
-		to = heap.box.landing()
-		hop = 0.5
-	flying.append([b, b.position, to, 0.0, hop])
+	flying.append([b, b.position, heap.box.landing(), 0.0, 0.5]) # 돈통 턱을 넘어 안으로
 
 
 func _physics_process(dt: float) -> void:
@@ -272,30 +263,25 @@ func _physics_process(dt: float) -> void:
 		if b.position.y < 0.3 and x > 1.75 and b.position.z < -1.6:
 			b.sleeping = false
 			b.linear_velocity.x = minf(b.linear_velocity.x, -0.9)
-		elif b.position.y < 0.3 and ((x < 1.5 and x > heap.edge(b.position.z) + 0.2 and b.position.z > -1.15) or (x >= 1.5 and b.position.z > -0.55)): # 테이블 밑도 마찬가지
+		elif b.position.y < 0.3 and ((x < 1.5 and x > Heap.EDGE + 0.2 and b.position.z > -1.15) or (x >= 1.5 and b.position.z > -0.55)): # 테이블 밑도 마찬가지
 			b.sleeping = false
 			b.linear_velocity.z = minf(b.linear_velocity.z, -0.8)
 		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > -0.2 or b.position.z < -4.5:
 			b.position = Vector3(randf_range(-1, 1), 0.3, -2.3) # 방 밖으로 샌 돈은 되돌린다
 			b.linear_velocity = Vector3.ZERO
-		if b.position.x > 0.6 and b.position.x > heap.edge():
+		if b.position.x > 0.6 and b.position.x > Heap.EDGE:
 			_clink(b)
 			continue
-		var line_x := heap.edge(b.position.z)
-		var up := maxf(0.0, heap.height(b.position.x, b.position.z))
-		if b.position.x < line_x and b.position.y < up + 0.6 and b.has_meta("pushed"):
+		if b.position.x < Heap.EDGE and b.position.y < 0.6 and b.has_meta("pushed"):
 			_take(b)
-		elif b.position.x < line_x + 0.05 and b.position.y < up + 0.12 and not b.has_meta("pushed"): # 저절로 들어가지는 않는다. 언덕에 떨어진 돈은 비탈을 굴러 내려온다
+		elif b.position.x < Heap.EDGE + 0.05 and b.position.y < 0.12 and not b.has_meta("pushed"): # 저절로 들어가지는 않는다. 선 안쪽에 떨어진 돈은 굴러 나온다
 			b.sleeping = false
-			b.linear_velocity.x = maxf(b.linear_velocity.x, 0.5 + up * 2.2)
-			if b.position.y < up + 0.02:
-				b.position.y = up + 0.03
-				b.linear_velocity.y = maxf(b.linear_velocity.y, 0.1)
+			b.linear_velocity.x = maxf(b.linear_velocity.x, 0.5)
 		else:
 			_clink(b)
 	for i in range(flying.size() - 1, -1, -1):
 		var f: Array = flying[i]
-		f[3] += dt * (3.2 if f[4] < 0.1 else 2.2)
+		f[3] += dt * 2.2
 		var u := minf(1.0, f[3])
 		f[0].position = f[1].lerp(f[2], u) + Vector3(0, sin(u * PI) * f[4], 0)
 		if u >= 1.0:
