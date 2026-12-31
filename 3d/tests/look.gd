@@ -41,7 +41,6 @@ func rich(locks := 1) -> void:
 	s.lv.merge({brush = 1, size = 1, rat = 1}, true)
 	s.sz = 1
 	s.boost.slot = 4
-	s.stamp.slot = 1
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
 	main.room.set_locks(locks, true)
 	main.machines.set_open(true)
@@ -66,8 +65,7 @@ func run() -> void:
 				await wait(20)
 			"play", "play0": # 0은 자물쇠를 풀기 전
 				rich(1 if w == "play" else 0)
-				for k in ["slot", "slot", "cash"]:
-					main.game.buy(k)
+				main.game.buy("cash", 3)
 				main.held = true
 				main.mouse = main.cam.unproject_position(Vector3(-0.05, 0.76, 0.27))
 				await wait(12)
@@ -155,7 +153,7 @@ func run() -> void:
 				main.game.s.lv.merge({scratch = 2, rat = 2, feed = 2, crane = 3}, true)
 				main.game.s.share.slot = 25
 				main.game.s.pot.slot = 5000.0
-				for i in 6: main.game.buy("cash")
+				main.game.buy("cash", 6)
 				await wait(200)
 				await shot("mech_0")
 				await wait(150)
@@ -176,13 +174,22 @@ func run() -> void:
 			"tickets": # 복권 세 종류
 				rich()
 				main.game.s.locks = 4
-				for k in ["cash", "slot", "push", "stock", "wheel", "plinko"]:
+				main.game.s.cash = 1e6
+				for q in [["cash", "", 0], ["cash", "slot", 1], ["cash", "push", 2], ["cash", "", 3], ["cash", "wheel", 4], ["cash", "plinko", 0], ["stock", "stock", 1], ["cash", "max", 1]]:
 					main.game.s.cur = {}
 					main.game.s.q = []
-					main.game.buy(k)
+					main.game.buy(q[0], [1, 5, 30, 500, 1, 1, 1, 1][q[2]], 0)
+					main.game.s.cur.merge({p = D.SIZE[q[2]], up = q[1], upo = q[1] == "max"}, true)
+					main.ticket.refresh()
 					for i in [0, 3]: main.ticket.reveal(i)
-					await wait(10)
-					await shot("ticket_" + k)
+					if q[2] > 0 and q[1] != "max": main.ticket.reveal(6)
+					await wait(20)
+					await shot("ticket_%s_%s%d" % q)
+				main.game.s.many = 7
+				main.ui.show_panel("tickets")
+				await wait(6)
+				await shot("pick")
+				main.ui.close()
 				await wait(1)
 			"testing":
 				rich(0)

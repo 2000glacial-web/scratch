@@ -5,7 +5,7 @@ extends RefCounted
 
 const D := preload("res://scripts/data.gd")
 const BUY := 2.6 ## 복권 한 장을 사서 자리 잡기까지 (초). 아래 값은 모두 짐작한 손 빠르기다
-const SCRATCH: Array[float] = [17.0, 5.2, 4.0] ## 긁개 단계마다 한 장을 다 긁는 데
+const SCRATCH: Array[float] = [19.0, 5.6, 4.2] ## 긁개 단계마다 한 장을 다 긁는 데
 const SELL := 3.9 ## 끌어다 팔기
 const FEED := 0.8 ## 기계에 한 번 넣기
 const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 쓸기: 빗자루, 큰 빗자루
@@ -13,7 +13,7 @@ const TRADE := 1.5 ## 주식 사고팔기
 const CHANGE := 3.0 ## 초록 기계에서 돈 바꾸기
 
 var game: RefCounted
-var kind := "cash" ## 살 복권. "auto"면 덜 키운 기계의 복권부터 산다
+var kind := "cash" ## 살 복권. "auto"면 주식이 열린 뒤 두 가지를 섞어 산다
 var into := "" ## 돈을 넣을 기계. ""이면 안 넣고, "all"이면 열린 기계에 돌아가며 넣는다
 var keep := 100.0 ## 이만큼은 남기고 기계에 넣는다
 var trade := false ## 주식도 사고판다
@@ -40,15 +40,17 @@ func sweep_up(v: float) -> void:
 
 func pick_kind() -> String:
 	var k := kind
-	if k == "auto":
-		k = "cash"
-		var low := D.BOOST_MAX
-		for q in D.TICKET:
-			var m: String = D.TICKET[q].m
-			if m != "" and game.opened(m) and game.s.boost[m] < low and game.s.cash >= 60:
-				low = game.s.boost[m]
-				k = q
-	return k if D.TICKET[k].m == "" or game.opened(D.TICKET[k].m) else "cash"
+	if k == "auto": # 일반 복권의 강화가 끝났거나 세 장에 한 장은 주식
+		k = "stock" if game.s.boost.stock < D.BOOST_MAX and game.s.made % 3 == 0 else "cash"
+	return k if k == "cash" or game.opened("stock") else "cash"
+
+
+## 살 수 있는 가장 비싼 것으로 한 장. 사람이 골라 둔 가격과 장수는 바꾸지 않는다
+func _buy() -> bool:
+	var i: int = game.s.lv.size
+	while i > 0 and game.s.cash < D.SIZE[i]:
+		i -= 1
+	return game.buy(pick_kind(), 1, i)
 
 
 func _target() -> String:
@@ -92,9 +94,9 @@ func step(dt: float) -> void:
 			t = TRADE
 			return
 	var m := _target()
-	if not busy_mech and not s.cur.is_empty() and not (game.ticket_done() if s.lv.rat else game.sellable()): # 긁기
-		open_one.call(s.cur.open.find(false))
-		t = SCRATCH[s.lv.brush] / 6.0
+	if not busy_mech and not s.cur.is_empty() and game.next_cell() >= 0: # 긁기
+		open_one.call(game.next_cell())
+		t = SCRATCH[s.lv.brush] / 7.0
 	elif game.sellable() and not s.lv.rat:
 		game.sell_current()
 		t = SELL
@@ -104,14 +106,14 @@ func step(dt: float) -> void:
 		t = PICK[s.lv.broom]
 	elif m != "" and fed < 5 and s.cash >= keep and _put(m):
 		fed += 1
-	elif tickets and (s.cur.is_empty() or (busy_mech and s.q.size() < (9 if stock_up else 3))) and s.cash >= D.SIZE[0]:
+	elif tickets and (s.cur.is_empty() or (busy_mech and game.waiting() < (9 if stock_up else 3))) and s.cash >= D.SIZE[0]:
 		fed = 5 if s.floor >= 1 else 0
 		if busy_mech: # 기계가 긁을 것을 한꺼번에 사 둔다
-			stock_up = game.buy(pick_kind()) and s.q.size() < 8
+			stock_up = _buy() and game.waiting() < 8
 			t = 0.6
 			return
 		if s.q.is_empty():
-			game.buy(pick_kind())
+			_buy()
 		t = BUY
 	elif s.floor >= 1:
 		sweep.call()

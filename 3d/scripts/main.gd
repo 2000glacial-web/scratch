@@ -68,6 +68,8 @@ var thud_t := 0.0
 var bundle := Node3D.new()
 var stack_view: Array[Node3D] = []
 var queue_view: Array[Node3D] = []
+var bulk: MeshInstance3D ## 많이 사 둔 복권의 두께
+var bulk_n: Label3D
 var over := "" ## 마우스 밑에 있는 것
 var flash := 0.0
 var shake := 0.0
@@ -179,7 +181,7 @@ func _ready() -> void:
 		_draw_cards())
 	game.pile_changed.connect(_draw_cards)
 	game.game_opened.connect(func(i): # 처음 몇 번은 덜 긁고 파는 법을 알려 준다
-		if held and won_told < 2 and game.s.cur.games[i].t == "won" and not game.ticket_done():
+		if held and won_told < 2 and i < 6 and game.s.cur.games[i].t == "won" and not game.ticket_done():
 			won_told += 1
 			ui.say("당첨이에요! 복권 윗부분을 끌면 지금 바로 팔 수 있어요", 4))
 	game.scratcher = func(i): ticket.reveal(i)
@@ -264,6 +266,10 @@ func _props() -> void:
 			c.visible = false
 			add_child(c)
 			list[0].append(c)
+	bulk = K.box(self, Vector3(0.2, 1.0, 0.32), K.flat(Color(0.62, 0.56, 0.46)), QUEUE)
+	bulk_n = K.label(self, "", 0.05, Color(1.0, 0.9, 0.6), QUEUE, Vector3(-50, 0, 0))
+	bulk_n.outline_size = 14
+	bulk_n.no_depth_test = true
 	card = _card()
 	pack = Node3D.new() # 고무줄로 묶은 복권 뭉치
 	card.add_child(pack)
@@ -303,10 +309,25 @@ func _draw_cards() -> void:
 		stack_view[i].visible = i < s.pile.size()
 		if i < s.pile.size():
 			_paint_card(stack_view[i], s.pile[s.pile.size() - 1 - i] if s.pile.size() > 14 else s.pile[i])
+	# 많이 사도 두께는 조금만 늘리고, 장수는 글로 보여 준다
+	var n: int = game.waiting()
+	var thick := minf(0.07, maxf(0.0, (n - queue_view.size()) * 0.0008))
+	bulk.visible = thick > 0
+	bulk.scale.y = maxf(0.001, thick)
+	bulk.position = QUEUE + Vector3(0, thick / 2.0, 0)
+	bulk_n.text = D.comma(n) + "장" if n > 1 else ""
+	bulk_n.position = QUEUE + Vector3(0, thick + 0.06, 0.0)
 	for i in queue_view.size():
-		queue_view[i].visible = i < s.q.size()
-		if i < s.q.size():
-			_paint_card(queue_view[i], s.q[s.q.size() - 1 - i])
+		queue_view[i].visible = i < n
+	var b := 0 # 맨 위가 다음에 긁을 복권
+	var left_: int = s.q[0].c if n else 0
+	for i in range(mini(n, queue_view.size()) - 1, -1, -1):
+		queue_view[i].position.y = QUEUE.y + thick + i * 0.0035
+		_paint_card(queue_view[i], s.q[b])
+		left_ -= 1
+		if left_ == 0 and i > 0:
+			b += 1
+			left_ = s.q[b].c
 
 
 ## 긁개 모양: 동전에서 시작해 껌 떼는 스크래퍼로
@@ -468,7 +489,7 @@ func _begin() -> void:
 	if not game.s.item.is_empty():
 		ui.show_panel("item")
 	elif game.s.made == 0:
-		ui.say("오른쪽 초록 기계에서 '행운' 단추를 눌러 복권을 사요", 14)
+		ui.say("오른쪽 초록 기계에서 '일반' 단추를 눌러 복권을 사요", 14)
 
 
 ## 마지막 자물쇠를 풀었다: 엔딩
@@ -774,7 +795,7 @@ func _press(p: Vector2) -> void:
 				drag = {k = "card", from = "pile", start = p}
 				_paint_card(card, game.hand[-1])
 				sound.play("paper")
-		"buy_cash", "buy_slot", "buy_push", "buy_stock", "buy_wheel", "buy_plinko":
+		"buy_cash", "buy_stock":
 			game.buy(id.trim_prefix("buy_"))
 		"seller":
 			ui.show_panel("change")
@@ -786,10 +807,7 @@ func _press(p: Vector2) -> void:
 		"door":
 			ui.show_panel("door")
 		"size":
-			if game.s.lv.size:
-				game.set_size((mini(game.s.sz, game.s.lv.size) + 1) % (game.s.lv.size + 1))
-			else:
-				ui.say("더 큰 복권은 오른쪽 상점에서 들여와요")
+			ui.show_panel("tickets")
 		"valve":
 			ui.show_panel("ratio")
 		"press":
@@ -1028,7 +1046,7 @@ func hint() -> String:
 		return ("돈 내려놓기" if heap_kind(mouse) == purse_k else "%s로 바꿔 들기" % D.MONEY_NAME[heap_kind(mouse)]) if m == "heap" else "누를 때마다 %s 하나, %s씩 걸기" % [D.MONEY_NAME[purse_k], D.won(D.MONEY[purse_k])] if game.opened(m) else shut(m)
 	match over:
 		"tool": return "%s: 눌러서 쥐기" % D.BRUSH_NAME[game.s.lv.brush]
-		"ticket": return ("다 긁었어요. 끌어서 팔거나 눌러서 쌓기" if game.ticket_done() else "당첨! 더 긁지 않고 끌어서 팔아도 돼요") if game.sellable() else ""
+		"ticket": return ("다 긁었어요. 끌어서 팔거나 눌러서 쌓기" if game.ticket_done() else "오른쪽 강화 칸도 긁어 보세요" if not game.s.cur.open.has(false) else "당첨! 더 긁지 않고 끌어서 팔아도 돼요") if game.sellable() else ""
 		"pile": return ("긁은 복권 %d장, 한 묶음으로 끌어서 팔기" if game.s.lv.band else "긁은 복권 %d장, 한 장씩 끌어서 팔기") % game.s.pile.size() if not game.s.pile.is_empty() else ""
 		"press": return "동전 떨어뜨리기 (%s)" % D.won(D.MONEY[0])
 		"heap":
@@ -1042,9 +1060,9 @@ func hint() -> String:
 			var c := game.lock_cost()
 			return "탈출문: 열려 있어요" if c < 0 else "탈출문: 눌러서 %d번 자물쇠 풀기" % (game.s.locks + 1) if game.s.cash >= c else "탈출문: %d번 자물쇠까지 %s" % [game.s.locks + 1, D.won(c - game.s.cash)]
 		"stock": return "눌러서 크게 보기" if game.opened("stock") else shut("stock")
-		"size": return "눌러서 복권 크기 바꾸기 (%s까지)" % D.won(D.SIZE[game.s.lv.size]) if game.s.lv.size else "큰 복권은 오른쪽 상점에서 들여와요"
+		"size": return "눌러서 복권의 가격과 장수 고르기"
 		"valve": return "밸브: 눌러서 돈을 보내는 비율 바꾸기"
-		"buy_cash", "buy_slot", "buy_push", "buy_stock", "buy_wheel", "buy_plinko": return ticket_note(over.trim_prefix("buy_"))
+		"buy_cash", "buy_stock": return ticket_note(over.trim_prefix("buy_"))
 	if over.begins_with("gacha"):
 		var g := int(over.trim_prefix("gacha"))
 		return "%s 뽑기: 한 번 %s\n%s" % [D.ROW_NAME[g / 3], D.won(game.gacha_cost(g)), "효과 있는 것이 나올 확률 %d%%" % int(D.CAP_FX[g % 3] * 100) if g < 6 else "좋은 것 %d%%, 희귀한 것 %d%%" % [int(D.CAP_RARE[g % 3][1] * 100), int(D.CAP_RARE[g % 3][2] * 100)]]
@@ -1061,15 +1079,10 @@ func hint() -> String:
 
 ## 복권 단추에 적을 말
 func ticket_note(k: String) -> String:
-	var m: String = D.TICKET[k].m
-	if m == "":
-		return "%s: 돈을 가장 많이 벌어요" % D.TICKET[k].n
-	if not game.opened(m):
-		return "%s: %d번 자물쇠를 풀면 나와요" % [D.TICKET[k].n, D.OPEN_AT[m]]
-	var b: int = game.s.boost[m]
-	if b >= D.BOOST_MAX:
-		return "%s: 다 키웠어요. 이제 행운 복권이 더 벌어요" % D.TICKET[k].n
-	return "%s: 덜 벌지만 %d장마다 %s +10%%\n지금 +%d%%, 도장 %d/%d" % [D.TICKET[k].n, D.STAMP, D.M[m].n + (" 상금" if m != "stock" else " 이익"), b * 10, game.s.stamp[m], D.STAMP]
+	if k == "stock" and not game.opened("stock"):
+		return "%s: %d번 자물쇠를 풀면 나와요" % [D.TICKET[k].n, D.OPEN_AT.stock]
+	var n: int = game.many()
+	return "%s %s장 사기: %s\n%s" % [D.TICKET[k].n, D.comma(n), D.won(game.size() * n), "돈과 기계 강화를 따로 뽑아요" if k == "cash" else "돈과 주식 강화를 따로 뽑아요"]
 
 
 # ───────── 시간 흐름 ─────────

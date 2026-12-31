@@ -5,6 +5,7 @@ const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Chart := preload("res://scripts/chart.gd")
 const Table := preload("res://scripts/table.gd")
+const Ticket := preload("res://scripts/ticket.gd")
 const INK := Color("17120f")
 const AMBER := Color("ffb84a")
 const CREAM := Color("f3e6c8")
@@ -542,7 +543,7 @@ func _p_machine() -> void:
 	body.add_child(bo)
 	live.append(func():
 		var n: int = game.s.boost[m]
-		bo.text = "상금 +%d%%" % (n * 10) + ("  (끝까지 키웠어요)" if n >= D.BOOST_MAX else "\n%s 복권 %d장 더 긁으면 +10%%" % [{slot = "슬롯", push = "푸셔", wheel = "룰렛", plinko = "구슬"}[m], D.STAMP - int(game.s.stamp[m])]))
+		bo.text = "상금 +%d%%" % (n * 10) + ("  (끝까지 키웠어요)" if n >= D.BOOST_MAX else "\n일반 복권의 강화 칸에서 +10%"))
 	var cap := label("", 18, CREAM, 200)
 	body.add_child(cap)
 	live.append(func(): cap.text = "지금 걸 수 있는 돈:\n" + ", ".join(range(game.top_kind() + 1).map(func(k): return D.MONEY_NAME[k])))
@@ -942,7 +943,7 @@ func _p_test() -> void:
 		return
 	head("시험 메뉴", "배속은 숫자 1, 2, 3, 4 키로도 바꿔요. 배속을 바꿔도 확률과 동전의 움직임은 똑같아요.")
 	body.add_child(label("손 대신 하기: 사람 손과 비슷한 빠르기로 대신 긁고, 팔고, 돈을 넣어요", 20, AMBER, 620))
-	_pick("살 복권", [["auto", "알아서"]] + D.TICKET.keys().map(func(k): return [k, D.TICKET[k].n.trim_suffix(" 복권")]), main.tester.kind, func(k): main.tester.kind = k, func(k): return k in ["cash", "auto"] or game.opened(D.TICKET[k].m))
+	_pick("살 복권", [["auto", "알아서"]] + D.TICKET.keys().map(func(k): return [k, D.TICKET[k].n.trim_suffix(" 복권")]), main.tester.kind, func(k): main.tester.kind = k, func(k): return k != "stock" or game.opened("stock"))
 	_pick("돈 넣을 기계", [["", "안 넣기"], ["all", "돌아가며"], ["slot", "슬롯"], ["push", "동전 밀기"], ["wheel", "룰렛"], ["plinko", "구슬"]], main.tester.into, func(k): main.tester.into = k, func(k): return k in ["", "all"] or game.opened(k))
 	_pick("주식", [[false, "안 하기"], [true, "사고팔기"]], main.tester.trade, func(k): main.tester.trade = k, func(k): return not k or game.opened("stock"))
 	_pick("남겨 둘 돈", [[100.0, "100원"], [500.0, "500원"], [2000.0, "2,000원"]], main.tester.keep, func(k): main.tester.keep = k, func(_k): return true)
@@ -975,12 +976,99 @@ func _pick(name_: String, list: Array, now: Variant, f: Callable, ok: Callable) 
 	body.add_child(r)
 
 
+## 복권 고르기: 가격마다 복권 모습을 보고 고르고, 장수를 정하고, 산다
+func _p_tickets() -> void:
+	head("복권 고르기", "가격과 장수는 다시 바꿀 때까지 그대로예요.")
+	var s: Dictionary = game.s
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 10)
+	body.add_child(r)
+	for i in D.SIZE.size():
+		var have: bool = i <= s.lv.size
+		var b := button("", func(): game.set_size(i); again())
+		b.name = "price%d" % i
+		b.disabled = not have
+		b.custom_minimum_size = Vector2(158, 152)
+		if i == mini(s.sz, s.lv.size):
+			for st in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(st, box(Color("7a4a12"), AMBER, 3, 9))
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 8)
+		v.mouse_filter = MOUSE_FILTER_IGNORE
+		b.add_child(v)
+		var pic := TextureRect.new()
+		pic.texture = load("res://art/ticket_cash.png")
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.custom_minimum_size = Vector2(142, 89)
+		pic.mouse_filter = MOUSE_FILTER_IGNORE
+		var foil := TextureRect.new()
+		foil.texture = load("res://art/foil.png")
+		foil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		foil.position = Vector2(4, 35.5)
+		foil.size = Vector2(134, 50)
+		foil.mouse_filter = MOUSE_FILTER_IGNORE
+		pic.add_child(foil)
+		var band := ColorRect.new()
+		band.color = Ticket.TINT[i]
+		band.position = Vector2(2, 2)
+		band.size = Vector2(98, 22)
+		band.mouse_filter = MOUSE_FILTER_IGNORE
+		pic.add_child(band)
+		var pl := label(Ticket.short(D.SIZE[i]), 18)
+		pl.position = Vector2(7, 1)
+		pic.add_child(pl)
+		pic.modulate = Color.WHITE if have else Color(0.35, 0.35, 0.35)
+		v.add_child(pic)
+		var l := label("최고 " + Ticket.short(D.SIZE[i] * D.TICKET.cash.prize[-1][0]) if have else "상점에서 들여와요", 17 if have else 15, CREAM if have else DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		r.add_child(b)
+	var q := HBoxContainer.new()
+	q.add_theme_constant_override("separation", 8)
+	body.add_child(q)
+	q.add_child(label("몇 장 살까요", 21))
+	var add := func(n: int): return button(("+%d" if n > 0 else "%d") % n, func(): s.many = maxi(1, game.many() + n); again())
+	for n in [-10, -1]:
+		q.add_child(add.call(n))
+	var now := label("", 26, AMBER)
+	now.custom_minimum_size.x = 130
+	now.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	q.add_child(now)
+	for n in [1, 10, 100]:
+		q.add_child(add.call(n))
+	q.add_child(button("1장만", func(): s.many = 1; again()))
+	var all := button("살 수 있는 만큼 모두", func(): s.many = 0; again())
+	if s.many == 0:
+		all.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
+	q.add_child(all)
+	var sum := label("", 22)
+	body.add_child(sum)
+	var go := HBoxContainer.new()
+	go.add_theme_constant_override("separation", 12)
+	body.add_child(go)
+	for k in D.TICKET:
+		if k == "stock" and not game.opened("stock"):
+			continue
+		var b := button("%s 사기" % D.TICKET[k].n, func(): if game.buy(k): close())
+		b.add_theme_font_size_override("font_size", 24)
+		go.add_child(b)
+		live.append(func(): b.disabled = s.cash < game.size() * game.many())
+	live.append(func():
+		var n: int = game.many()
+		var all_: float = game.size() * n
+		now.text = D.comma(n) + "장"
+		sum.text = "모두 %s   (가진 돈 %s)" % [D.won(all_), D.won(s.cash)] + ("  돈이 모자라요" if all_ > s.cash else "")
+		sum.add_theme_color_override("font_color", CREAM if all_ <= s.cash else Color("ff8a70")))
+	var pr := D.TICKET.cash.prize.map(func(z): return "%s %s%%" % ["본전" if z[0] == 1 else "%d배" % z[0], D.short(z[1] * 100.0)])
+	body.add_child(label("돈: %s\n강화: 돈과 따로 %d%%, 나온 기계의 상금 +%d%% (기계마다 %d번까지)" % ["  ".join(pr), roundi(D.UP_CHANCE * 100), roundi(D.BOOST * 100), D.BOOST_MAX], 17, DIM, 760))
+
+
 func _p_intro() -> void:
 	head("이 방에서 나가려면")
 	body.add_child(label("탈출문에 자물쇠가 5개 걸려 있어요.\n돈을 벌어서 하나씩 풀면 나갈 수 있어요. 기한은 없어요.", 22, CREAM, 600))
 	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 빗자루로 왼쪽 구석까지 쓸어 모아야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요.\n돈더미에서 고른 돈이 거는 돈이에요. 동전은 10원, 지폐는 100원이에요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
 	body.add_child(button("시작하기", func():
 		close()
-		if game.s.made == 0: say("오른쪽 초록 기계에서 '행운' 단추를 눌러 복권을 사요", 14)))
+		if game.s.made == 0: say("오른쪽 초록 기계에서 '일반' 단추를 눌러 복권을 사요", 14)))
 
 
