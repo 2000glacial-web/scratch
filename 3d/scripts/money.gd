@@ -3,9 +3,9 @@ extends Node3D
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
-const MAX := 170 ## 바닥에 굴러다니는 돈의 최대 개수
-const PILE := Vector3(-2.95, 0.0, -1.55) ## 돈더미가 있는 구석
-const ZONE_X := -2.35 ## 이 선을 왼쪽으로 넘으면 모은 돈
+const MAX := 240 ## 바닥에 놓일 수 있는 돈 조각의 최대 개수
+const PILE := Vector3(-2.95, 0.0, -1.95) ## 돈더미가 있는 구석
+const ZONE_X := -2.35 ## 크레인이 이 선 너머로 밀면 모은 돈
 
 signal got(v: float)
 signal clinked(k: float)
@@ -15,7 +15,6 @@ var meshes := []
 var shapes := []
 var bodies: Array[RigidBody3D] = []
 var flying := []
-var gifts := [] ## 판매기에서 쏟아진 돈: [물체, 시간, 자리]
 var heap: Array[MultiMesh] = []
 var spots := [[], [], [], [], [], [], []]
 var shown := -1
@@ -83,9 +82,9 @@ func _ready() -> void:
 	_plan_heap()
 	# 돈더미 자리: 바닥에 칠한 노란 줄과 나무 턱
 	var tape := K.flat(Color(0.75, 0.55, 0.08), 0.0, 0.9)
-	K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(ZONE_X, 0.003, -1.8))
-	K.spot(self, "heap", Vector3(1.2, 0.5, 1.0), Vector3(ZONE_X - 0.65, 0.2, -1.6))
-	K.spot(self, "floor", Vector3(9, 0.02, 1.7), Vector3(0, -0.01, -1.95))
+	K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(ZONE_X, 0.003, -2.2))
+	K.spot(self, "heap", Vector3(1.2, 0.5, 1.0), Vector3(ZONE_X - 0.65, 0.2, -2.0))
+	K.spot(self, "floor", Vector3(9, 0.02, 1.9), Vector3(0, -0.01, -2.3))
 	# 빗자루
 	broom = Node3D.new()
 	add_child(broom)
@@ -117,6 +116,9 @@ func _plan_heap() -> void:
 			var col := i % 2
 			var yy: float = (i / 2 + 0.5) * h
 			var b := Basis(Vector3.UP, r.randf_range(-0.09, 0.09) + (0.0 if k < 4 else 0.0))
+			if k == 6: # 가장 큰돈은 네 줄로 낮게
+				spots[k].append(Transform3D(b, at[k] + Vector3((i % 4 / 2) * 0.12, (i / 4 + 0.5) * h, (col - 0.5) * 0.12)))
+				continue
 			spots[k].append(Transform3D(b, at[k] + Vector3((col - 0.5) * 0.02 if k < 4 else 0.0, yy, (col - 0.5) * (0.085 if k < 5 else 0.11))))
 
 
@@ -158,7 +160,10 @@ static func split(v: float, want := 34) -> Array[int]:
 ## ratio는 판돈의 몇 배인지. 많이 딸수록 더 많은 조각이 쏟아진다
 func spill(from: Vector3, v: float, ratio := 3.0, dir := Vector3(0, 0, 1)) -> void:
 	var room := MAX - bodies.size()
-	if room < 12: # 바닥이 가득 차면 있던 돈의 값을 올린다
+	if room < 40: # 바닥이 가득 차면 작은 돈 열 개를 큰돈 하나로 바꾼다
+		_change()
+		room = MAX - bodies.size()
+	if room < 12:
 		var b: RigidBody3D = bodies.pick_random()
 		b.set_meta("v", b.get_meta("v") + v)
 		return
@@ -213,61 +218,62 @@ func _drop(k: int, at: Vector3, wait: float, dir: Vector3) -> void:
 	b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-6, 6), randf_range(-12, 12))
 
 
-## 빗자루로 쓸기: 둘레의 돈이 손을 따라 함께 밀려간다
-func sweep(p: Vector3, vel: Vector3, r := 0.3) -> int:
+## 줍기: p 둘레 r 안의 돈이 폴짝 뛰어 돈더미로 간다. 주운 개수를 돌려준다
+func pick(p: Vector3, r: float) -> int:
 	var n := 0
-	for b in bodies:
-		if not b.visible:
-			continue
-		var d := Vector2(b.position.x - p.x, b.position.z - p.z)
-		if d.length() < r and b.position.y < 0.35:
-			var go := vel * 1.08 + Vector3(d.x, 0, d.y) * 0.6
-			b.sleeping = false
-			b.linear_velocity = Vector3(go.x, minf(b.linear_velocity.y, 0.25) + randf() * 0.12, go.z)
+	for i in range(bodies.size() - 1, -1, -1):
+		var b := bodies[i]
+		if b.visible and b.position.y < 0.6 and Vector2(b.position.x - p.x, b.position.z - p.z).length() < r + 0.03:
+			_take(b)
 			n += 1
 	return n
 
 
-## 판매기에서 쏟아지는 돈. 이미 받은 돈이라 보여 주기만 하고, 잠시 뒤 돈더미로 날아간다
-func burst(from: Vector3, dir: Vector3, v: float) -> void:
-	var c := split(v, 34)
-	c[0] = maxi(c[0], mini(int(v), 26)) # 큰돈이어도 동전이 함께 쏟아진다
-	var i := 0
-	for k in range(6, -1, -1):
-		for j in c[k]:
-			if gifts.size() >= 60:
-				return
-			var b := _body(k)
-			b.collision_layer = 8
-			b.collision_mask = 8
-			b.position = from + Vector3(randf_range(-0.12, 0.12), randf_range(-0.03, 0.03), 0)
-			b.process_mode = Node.PROCESS_MODE_DISABLED
-			b.visible = false
-			add_child(b)
-			b.linear_velocity = dir * randf_range(0.8, 2.3) + Vector3(randf_range(-0.35, 0.35), randf_range(0.5, 1.3), 0)
-			gifts.append([b, -i * 0.03, b.position])
-			i += 1
+## 작은 돈 열 개를 그 자리에서 열 배짜리 하나로 바꾼다. 합은 그대로다
+func _change() -> void:
+	for k in 6:
+		while MAX - bodies.size() < 80:
+			var ten := []
+			for b in bodies:
+				if b.visible and b.get_meta("k") == k and b.get_meta("v") == D.MONEY[k]:
+					ten.append(b)
+					if ten.size() == 10:
+						break
+			if ten.size() < 10:
+				break
+			var at: Vector3 = ten[9].position
+			for b in ten:
+				bodies.erase(b)
+				b.queue_free()
+			_drop(k + 1, at + Vector3(0, 0.05, 0), 0.0, Vector3.ZERO)
 
 
-func _step_gifts(dt: float) -> void:
-	for i in range(gifts.size() - 1, -1, -1):
-		var g: Array = gifts[i]
-		var b: RigidBody3D = g[0]
-		g[1] += dt
-		if g[1] >= 0 and not b.visible:
-			b.visible = true
-			b.process_mode = Node.PROCESS_MODE_INHERIT
-		if g[1] < 1.5:
-			g[2] = b.position
+## 저장: 떨어진 자리 그대로. [모양, 값, 자리, 돌아간 각도]
+func save() -> Array:
+	var out := []
+	for b in bodies:
+		out.append([b.get_meta("k"), b.get_meta("v"), b.position if b.visible else Vector3(b.position.x, 0.1, b.position.z), b.quaternion])
+	for f in flying:
+		out.append([f[0].get_meta("k"), f[0].get_meta("v"), f[1], f[0].quaternion])
+	return out
+
+
+## 저장한 자리에 다시 놓고, 놓은 돈의 합을 돌려준다
+func put(list: Array) -> float:
+	var sum := 0.0
+	for q in list.slice(0, MAX):
+		if not (q is Array and q.size() == 4 and q[0] is int and q[0] >= 0 and q[0] < 7 and q[1] is float and q[1] > 0 and q[2] is Vector3 and q[3] is Quaternion):
 			continue
-		b.freeze = true
-		b.collision_layer = 0
-		b.collision_mask = 0
-		var u: float = minf(1.0, (g[1] - 1.5) * 1.5)
-		b.position = g[2].lerp(PILE + Vector3(0, 0.2, 0.1), u) + Vector3(0, sin(u * PI) * 0.35, 0)
-		if u >= 1.0:
-			b.queue_free()
-			gifts.remove_at(i)
+		var b := _body(q[0])
+		b.position = q[2]
+		b.quaternion = q[3]
+		b.angular_velocity = Vector3.ZERO
+		b.set_meta("k", q[0])
+		b.set_meta("v", q[1])
+		add_child(b)
+		bodies.append(b)
+		sum += q[1]
+	return sum
 
 
 func _take(b: RigidBody3D) -> void:
@@ -280,7 +286,6 @@ func _take(b: RigidBody3D) -> void:
 
 func _physics_process(dt: float) -> void:
 	clink_t -= dt
-	_step_gifts(dt)
 	for i in range(bodies.size() - 1, -1, -1):
 		var b := bodies[i]
 		if not b.visible:
@@ -290,14 +295,14 @@ func _physics_process(dt: float) -> void:
 		if b.position.y < 0.3 and x > 1.75:
 			b.sleeping = false
 			b.linear_velocity.x = minf(b.linear_velocity.x, -0.9)
-		elif b.position.y < 0.3 and x > -2.3 and x < -1.05 and b.position.z > -1.9:
-			b.sleeping = false
-			b.linear_velocity.z = minf(b.linear_velocity.z, -0.7)
-		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > 0.0 or b.position.z < -4.0:
-			b.position = Vector3(randf_range(-1, 1), 0.3, -1.9) # 방 밖으로 샌 돈은 되돌린다
+		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > 0.0 or b.position.z < -4.5:
+			b.position = Vector3(randf_range(-1, 1), 0.3, -2.3) # 방 밖으로 샌 돈은 되돌린다
 			b.linear_velocity = Vector3.ZERO
-		if b.position.x < ZONE_X and b.position.y < 0.6:
+		if b.position.x < ZONE_X and b.position.y < 0.6 and b.has_meta("pushed"):
 			_take(b)
+		elif b.position.x < ZONE_X + 0.05 and b.position.y < 0.3 and not b.has_meta("pushed"): # 저절로 굴러 들어가지는 않는다
+			b.sleeping = false
+			b.linear_velocity.x = maxf(b.linear_velocity.x, 0.5)
 		elif clink_t <= 0 and b.linear_velocity.length() > 0.8 and b.position.y < 0.06:
 			clink_t = 0.05
 			clinked.emit(b.linear_velocity.length())
@@ -313,7 +318,7 @@ func _physics_process(dt: float) -> void:
 			got.emit(v)
 
 
-## 바닥의 돈을 모두 구석으로 보낸다 (시험 모드의 손 대신 하기)
+## 바닥의 돈을 모두 줍는다 (시험 모드의 손 대신 하기)
 func sweep_all() -> void:
 	for b in bodies.duplicate():
 		if b.visible and b.position.y < 0.6:
@@ -335,8 +340,5 @@ func clear() -> void:
 		b.queue_free()
 	for f in flying:
 		f[0].queue_free()
-	for g in gifts:
-		g[0].queue_free()
-	gifts = []
 	bodies = []
 	flying = []

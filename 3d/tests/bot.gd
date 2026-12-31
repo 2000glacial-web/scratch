@@ -1,7 +1,7 @@
 extends SceneTree
 ## 사람 없이 규칙만 돌려서 확률과 걸리는 시간을 잰다. 손 빠르기는 scripts/tester.gd의 짐작값이다.
 ## godot --headless --path 3d -s res://tests/bot.gd -- odds
-## godot --headless --path 3d -s res://tests/bot.gd -- time <판 수>
+## godot --headless --path 3d -s res://tests/bot.gd -- time <판 수> [mixed|cash|slot|lazy] [첫 씨앗]
 
 const D := preload("res://scripts/data.gd")
 const Game := preload("res://scripts/game.gd")
@@ -13,8 +13,7 @@ func _init() -> void:
 	if a[0] == "odds":
 		odds()
 	else:
-		for how in ["mixed", "cash", "slot"]:
-			times(how, int(a[1]))
+		times(a[2] if a.size() > 2 else "mixed", int(a[1]), int(a[3]) if a.size() > 3 else 0)
 	quit()
 
 
@@ -35,20 +34,13 @@ func odds() -> void:
 		var l := hit.keys()
 		l.sort()
 		print("%s: 평균 %.1f%%  " % [D.TICKET[k].n, sum / n * 10.0], "  ".join(l.map(func(v): return "%d원 %.2f%%" % [v, 100.0 * hit[v] / n])))
-	var least := 1e9
-	for i in 20000:
-		var v := 0.0
-		for t in g._make_games("cash", 10, D.FREE_LEAST):
-			if t.t == "won": v += t.v
-		least = minf(least, v)
-	print("공짜 복권의 가장 작은 당첨: ", least)
 	for boost in [0, 10]:
 		var g2 := Game.new()
 		g2.s.cash = 1e9
 		g2.s.boost.slot = boost
 		g2.s.n.slot = 10
 		g2.s.first.slot = 14.0
-		g2.set_bet(3)
+		g2.s.bet = 3
 		var got := [0.0]
 		g2.spilled.connect(func(_m, v, _r): got[0] += v)
 		var plays := 60000
@@ -63,44 +55,62 @@ func odds() -> void:
 		print("슬롯 (강화 %d번): 평균 %.1f%%" % [boost, got[0] / plays])
 
 
+## how: mixed 이것저것 섞어서, lazy 자동화에 맡기고 가끔만 손대기, cash 행운 복권만, slot 거의 슬롯만
 func one(how: String, r: int) -> Dictionary:
 	seed(r)
 	var g := Game.new()
+	g.quick = true
 	var b := Tester.new(g)
-	b.into = "" if how == "cash" else "slot"
+	b.into = "" if how == "cash" else "slot" if how == "slot" else "all"
+	b.kind = "cash" if how in ["cash", "slot"] else "auto"
 	b.keep = 10.0 if how == "slot" else 100.0
+	b.trade = how in ["mixed", "lazy"]
 	b.tickets = how != "slot"
 	var dt := 0.05
-	while g.s.locks == 0 and g.s.t < 6 * 3600:
-		if how == "mixed":
-			b.kind = "slot" if g.s.boost.slot < D.BOOST_MAX and g.s.cash >= 60 else "cash"
-		if how != "cash":
-			g.s.bet = D.BET.find(g.bet_max())
-		if g.s.lv.size and not g.s.big:
-			g.s.big = true
-		for id in [] if how == "slot" else ["brush", "size", "auto"]:
-			var u: Dictionary = D.UP.filter(func(q): return q.id == id)[0]
-			if g.cost(u) > 0:
-				if g.s.cash >= g.cost(u) + 30:
-					g.upgrade(u)
+	var dir := 1.0
+	var log_ := []
+	var inc := [{}] # 자물쇠 단계마다 어디서 얼마 벌었는지 (건 돈은 빼지 않음)
+	g.spilled.connect(func(m, v, _r): inc[-1][m] = inc[-1].get(m, 0.0) + v)
+	g.sold.connect(func(_l, v): inc[-1].ticket = inc[-1].get("ticket", 0.0) + v)
+	g.earned.connect(func(m, v): inc[-1][m] = inc[-1].get(m, 0.0) + v)
+	var rat_t := 0.0
+	while g.s.locks < D.LOCKS.size() and g.s.t < 10 * 3600:
+		var s := g.s
+		s.bet = D.BET.size() - 1 if how != "cash" else 0
+		rat_t -= dt
+		if rat_t <= 0:
+			rat_t = 5.0
+			s.rat_kind = b.pick_kind()
+			if s.lv.feed:
+				for m in g.open_machines():
+					s.share[m] = 15
+			s.share.stock = 20
+		var c := g.lock_cost()
+		if s.cash >= c and s.debt > 0:
+			g.repay_now()
+		if s.cash >= c and g.unlock():
+			inc.append({})
+			continue
+		for u in D.UP: # 살 만한 것부터: 가진 돈의 절반을 넘지 않고, 자물쇠 값의 40%보다 싼 것
+			var q := g.cost(u)
+			if q > 0 and g.need(u) <= s.locks and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.auto) and not (u.id == "pins" and s.locks < 4):
+				g.upgrade(u)
+				log_.append("%s%d@%d" % [u.id, s.lv[u.id], s.t / 60])
 				break
-		if g.lock_cost() > 0 and g.s.cash >= g.lock_cost():
-			g.unlock()
-		b.step(dt)
+		if how != "lazy" or s.lv.feed == 0 or fmod(s.t, 180.0) < 45.0:
+			b.step(dt)
 		g.step(dt)
-	return {t = g.s.t / 60.0, free = g.s.free, sold = g.s.sold, plays = g.s.plays, done = g.s.locks}
+		if g.crane.dir < 0 and dir > 0 and s.lv.crane:
+			g.collect(s.floor)
+		dir = g.crane.dir
+	return {t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_}
 
 
-func times(how: String, runs: int) -> void:
-	var l := []
-	var free := 0
-	var sold := 0
-	var plays := 0
+func times(how: String, runs: int, first := 0) -> void:
 	for r in runs:
-		var o := one(how, r + 1)
-		l.append(o.t if o.done else 999.0)
-		free += o.free
-		sold += o.sold
-		plays += o.plays
-	l.sort()
-	print("%s: 자물쇠 1번까지 중간값 %.0f분 (10%% %.0f ~ 90%% %.0f, 가장 짧게 %.0f, 길게 %.0f)  복권 %d장, 슬롯 %d판, 공짜 복권 %.1f장" % [{mixed = "섞어서", cash = "행운 복권만", slot = "거의 슬롯만"}[how], l[runs / 2], l[int(runs * 0.1)], l[int(runs * 0.9)], l[0], l[-1], sold / runs, plays / runs, float(free) / runs])
+		var o := one(how, first + r + 1)
+		print("RUN %s %s 대출 %d 복권 %d 판 %d" % [how, " ".join(o.t.map(func(x): return "%.0f" % x)), o.loans, o.sold, o.plays])
+		if r == 0 and first == 0:
+			print("LOG ", " ".join(o.log))
+			for q in o.inc:
+				print("LOG 번 돈 ", q)

@@ -36,7 +36,11 @@ const NOTES := {
 }
 const JITTER := {peg = 0.18, clink = 0.23, big = 0.0, jack = 0.0, up = 0.0, down = 0.0, shutter = 0.0, latch = 0.0, knock = 0.0, no = 0.0, fan3 = 0.0, fan4 = 0.0} ## 매번 조금씩 다른 높이
 
-var on := true
+## 소리 크기를 종류별로: 0~1
+const KIND := {scratch = "긁기", machine = "기계", money = "돈", win = "당첨", button = "단추와 안내"}
+const OF := {coin = "money", clink = "money", cash = "money", pour0 = "money", pour1 = "money", pour2 = "money", hit = "win", big = "win", jack = "win", fan3 = "win", fan4 = "win",
+	stop = "machine", peg = "machine", spin = "machine", shutter = "machine", latch = "machine", blank = "machine"}
+var vol := {all = 1.0, scratch = 0.5, machine = 0.8, money = 0.8, win = 0.8, button = 0.8}
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -66,21 +70,27 @@ func _ready() -> void:
 	_scratch.play()
 
 
+## 이 종류의 소리가 지금 얼마나 큰지. 0.8이면 원래 크기
+func gain(kind: String) -> float:
+	return vol.all * vol[kind] / 0.8
+
+
 func play(k: String, db := 0.0) -> void:
-	if not on:
+	var g := gain(OF.get(k, "button"))
+	if g <= 0.0:
 		return
 	var p := _players[_next]
 	_next = (_next + 1) % _players.size()
 	var j: float = JITTER.get(k, 0.04)
 	p.stream = _streams[k]
-	p.volume_db = db
+	p.volume_db = db + linear_to_db(g)
 	p.pitch_scale = 1.0 + randf_range(-j, j)
 	p.play()
 
 
 ## 긁는 소리: 손이 빠를수록(speed 0~1) 크고 높게
 func scratch(speed: float) -> void:
-	var v := minf(0.5, speed * 0.55) if on else 0.0
+	var v := minf(0.16, speed * 0.18) * gain("scratch") * 1.6
 	_scratch.volume_db = linear_to_db(v) if v > 0.002 else -80.0
 	_scratch.pitch_scale = 1.0 + speed * 1.7
 

@@ -9,7 +9,7 @@ const W := 1.6
 const WIN := 1.52 ## 유리창 높이
 const MID := 1.34 ## 유리창 가운데 높이
 ## 앉은 사람을 둘러싸는 반원: 양 끝 두 대가 나를 향한다
-const SEAT := {push = Vector3(-2.55, 0, -2.745), plinko = Vector3(-0.85, 0, -3.07), wheel = Vector3(0.85, 0, -3.07), slot = Vector3(2.55, 0, -2.745)}
+const SEAT := {push = Vector3(-2.55, 0, -3.245), plinko = Vector3(-0.85, 0, -3.57), wheel = Vector3(0.85, 0, -3.57), slot = Vector3(2.55, 0, -3.245)}
 const TURN := {push = 22.0, plinko = 3.0, wheel = -3.0, slot = -22.0}
 const COLOR := {push = Color(0.12, 0.5, 1.0), plinko = Color(0.15, 0.9, 0.3), wheel = Color(1.0, 0.55, 0.08), slot = Color(1.0, 0.16, 0.12), gacha = Color(1.0, 0.72, 0.25), seller = Color(0.4, 1.0, 0.6)}
 const SIDE := {gacha = Vector3(-2.45, 0, 1.28), seller = Vector3(1.95, 0, -0.95)}
@@ -58,7 +58,9 @@ var inlet := Node3D.new() ## 판매기의 복권 넣는 틈. +z가 바깥
 var jolt := 0.0
 var last_draw := 0
 var buys := {}
-var tubes: Array[Node3D] = []
+var slits := {} ## 돈 넣는 틈의 불빛
+var calling := false ## 돈을 끌고 있어서 틈이 깜박인다
+var coins: Array[Node3D] = []
 var flash := {}
 signal jingle(k: String)
 var t := 0.0
@@ -110,7 +112,8 @@ func _cab(m: String, paint: String) -> Node3D:
 	K.box(set_, Vector3(0.66, 0.2, 0.05), K.flat(Color(0.02, 0.02, 0.02)), Vector3(q * 0.3, 0.24, 0.34))
 	K.box(set_, Vector3(0.72, 0.04, 0.12), dk, Vector3(q * 0.3, 0.13, 0.38))
 	K.box(set_, Vector3(0.2, 0.3, 0.05), dk, Vector3(-q * 0.5, 0.3, 0.355))
-	K.box(n, Vector3(0.03, 0.15, 0.02), K.glow(COLOR[m], 2.5), Vector3(-q * 0.5, 0.32, 0.385))
+	slits[m] = K.glow(COLOR[m], 2.5)
+	K.box(n, Vector3(0.035, 0.16, 0.02), slits[m], Vector3(-q * 0.5, 0.32, 0.385))
 	info[m] = K.label(n, "", 0.12, Color(1, 0.86, 0.55), Vector3(q * 0.3, 0.44, 0.358), Vector3.ZERO, 1.1)
 	# 꽝 게이지
 	K.box(set_, Vector3(0.06, WIN - 0.04, 0.03), K.flat(Color(0.03, 0.03, 0.03)), Vector3(W / 2 - 0.045, MID, 0.355))
@@ -154,13 +157,6 @@ func _cab(m: String, paint: String) -> Node3D:
 		padlock(sh, D.OPEN_AT[m], 0.62, Vector3(0, -0.72, 0.06))
 	lock[m] = sh
 	roll[m] = 1.0
-	# 투입기 관 (사면 나타난다)
-	var tb := Node3D.new()
-	n.add_child(tb)
-	K.cyl(tb, 0.045, 0.42, K.tex("rust", 2.0, 0.8, 0.5, Color(1.3, 1.1, 0.9)), Vector3(-q * 0.5, 2.55, 0.1))
-	K.box(tb, Vector3(0.18, 0.08, 0.18), K.tex("amber", 2.0, 0.6), Vector3(-q * 0.5, 2.37, 0.1))
-	tb.visible = false
-	tubes.append(tb)
 	K.spot(n, m, Vector3(W, 2.35, 0.74), Vector3(0, 1.17, 0.02))
 	return n
 
@@ -564,10 +560,16 @@ func _seller() -> void:
 	node.seller = n
 	var p := K.tex("green", 1.2, 0.35, 0.7)
 	K.box(n, Vector3(0.6, 0.6, 0.46), p, Vector3(0, 0.3, 0))
-	# 돈이 쏟아져 나오는 입
-	K.box(n, Vector3(0.36, 0.2, 0.03), K.tex("rust", 2.0, 0.5), Vector3(0, 0.27, 0.225))
-	K.box(n, Vector3(0.3, 0.14, 0.03), K.flat(Color(0.01, 0.01, 0.01)), Vector3(0, 0.27, 0.23))
-	K.box(n, Vector3(0.34, 0.02, 0.12), K.flat(Color(0.6, 0.6, 0.62), 0.7, 0.35), Vector3(0, 0.185, 0.28), Vector3(18, 0, 0))
+	# 돈이 쏟아져 나오는 홈통: 뒤쪽 복도로 뻗어 있다
+	var a := Vector3(1.78, 0.56, -1.28)
+	var b: Vector3 = Vector3(1.5, 0.38, -1.8)
+	var ch := Node3D.new()
+	add_child(ch)
+	ch.look_at_from_position((a + b) / 2, b)
+	var tin := K.flat(Color(0.6, 0.6, 0.62), 0.7, 0.35)
+	K.box(ch, Vector3(0.3, 0.02, a.distance_to(b)), tin, Vector3.ZERO)
+	for x in [-1, 1]:
+		K.box(ch, Vector3(0.02, 0.1, a.distance_to(b)), p, Vector3(x * 0.15, 0.05, 0))
 	var f := Node3D.new() # 앉은 사람 쪽으로 누운 앞판
 	f.position = Vector3(0, 0.67, 0.06)
 	f.rotation_degrees.x = -42
@@ -575,14 +577,15 @@ func _seller() -> void:
 	K.box(f, Vector3(0.6, 0.52, 0.14), p, Vector3(0, 0, -0.05))
 	K.box(f, Vector3(0.54, 0.13, 0.02), K.flat(Color(0.02, 0.05, 0.03)), Vector3(0, 0.17, 0.025))
 	info.seller = K.label(f, "복권 판매", 0.085, Color(0.45, 1.0, 0.6), Vector3(0, 0.17, 0.038), Vector3.ZERO, 1.6)
-	var kinds := [["cash", Color(1.0, 0.5, 0.3), "행운"], ["slot", Color(1.0, 0.25, 0.2), "슬롯"], ["push", Color(0.35, 0.6, 1.0), "푸셔"]]
-	for i in 3:
-		var x := (i - 1) * 0.18
-		buys[kinds[i][0]] = K.box(f, Vector3(0.16, 0.13, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, 0.02, 0.03)).material_override
-		K.label(f, kinds[i][2], 0.075, Color(0.05, 0.03, 0.03), Vector3(x, 0.02, 0.048))
-		K.spot(f, "buy_" + kinds[i][0], Vector3(0.17, 0.14, 0.3), Vector3(x, 0.02, 0.15))
+	var kinds := [["cash", Color(1.0, 0.5, 0.3), "행운"], ["slot", Color(1.0, 0.25, 0.2), "슬롯"], ["push", Color(0.35, 0.6, 1.0), "푸셔"], ["stock", Color(0.3, 0.85, 0.6), "주식"], ["wheel", Color(1.0, 0.65, 0.15), "룰렛"], ["plinko", Color(0.7, 0.5, 1.0), "구슬"]]
+	for i in 6:
+		var x := (i % 3 - 1) * 0.18
+		var y := 0.055 - i / 3 * 0.088
+		buys[kinds[i][0]] = K.box(f, Vector3(0.168, 0.078, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, y, 0.03)).material_override
+		K.label(f, kinds[i][2], 0.066, Color(0.05, 0.03, 0.03), Vector3(x, y, 0.048))
+		K.spot(f, "buy_" + kinds[i][0], Vector3(0.178, 0.086, 0.3), Vector3(x, y, 0.15))
 	K.spot(f, "size", Vector3(0.54, 0.13, 0.2), Vector3(0, 0.17, 0.1))
-	K.box(f, Vector3(0.46, 0.09, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.14, 0.02))
+	K.box(f, Vector3(0.46, 0.09, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.15, 0.02))
 	K.box(f, Vector3(0.4, 0.025, 0.02), K.glow(Color(0.3, 1.0, 0.5), 1.6), Vector3(0, -0.125, 0.035))
 	inlet.position = Vector3(0, -0.125, 0.05)
 	f.add_child(inlet)
@@ -602,9 +605,28 @@ func mouth(m: String) -> Array:
 	return [node[m].to_global(Vector3(q * 0.3, 0.34, 0.42)), (node[m].global_basis.z + Vector3(q * 0.25, 0, 0)).normalized()]
 
 
-## 판매기에서 돈이 나오는 자리와 방향
+## 판매기에서 돈이 나오는 자리와 방향: 뒤로 뻗은 홈통을 타고 복도 바닥으로
 func chute() -> Array:
-	return [node.seller.to_global(Vector3(0, 0.27, 0.3)), Vector3(0.25, 0, 0.5)] # 테이블에 가리지 않는 앞쪽으로
+	return [Vector3(1.5, 0.42, -1.86), Vector3(-0.35, 0, -0.5)]
+
+
+## 손에서 놓은 돈이 기계의 틈으로 빨려 들어간다
+func coin_in(m: String, from: Vector3) -> void:
+	var q := -signf(SEAT[m].x)
+	var to: Vector3 = node[m].to_global(Vector3(-q * 0.5, 0.32, 0.4))
+	for i in 3:
+		var c := Node3D.new()
+		add_child(c)
+		K.cyl(c, 0.05, 0.016, K.glow(Color(1.0, 0.68, 0.18), 0.6), Vector3.ZERO, Vector3(0, 0, 90), -1, 12)
+		c.global_position = from
+		c.visible = false
+		var w := create_tween()
+		w.tween_interval(i * 0.06)
+		w.tween_callback(func(): c.visible = true)
+		w.tween_property(c, "global_position", to + node[m].global_basis.z * 0.12, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		w.tween_property(c, "global_position", to - node[m].global_basis.z * 0.12, 0.1)
+		w.tween_callback(c.queue_free)
+	hit(m, 0.35)
 
 
 func hit(m: String, k := 1.0) -> void:
@@ -706,12 +728,13 @@ func _process(dt: float) -> void:
 		gauge[m].scale.y = g
 		gauge[m].visible = open
 		gauge[m].position.y = MID + (WIN - 0.08) * 0.5 * (g - 1.0)
+		slits[m].emission_energy_multiplier = (2.2 if not calling else 4.0 + 3.0 * beat) if open else 0.1
 		info[m].text = "" if not open else "+%d%%" % (s.boost[m] * 10)
-	for tb in tubes:
-		tb.visible = s.lv.feed > 0
 	for i in info.lcd.size():
 		info.lcd[i].text = D.won(game.gacha_cost(i))
-	buys.push.emission_energy_multiplier = 0.55 if game.opened("push") else 0.05
+	for k in buys:
+		var bm: String = D.TICKET[k].m
+		buys[k].emission_energy_multiplier = 0.55 if bm == "" or game.opened(bm) else 0.04
 	jolt = maxf(0.0, jolt - dt * 2.5)
 	node.seller.rotation.z = sin(t * 60.0) * 0.012 * jolt
 	sold_t -= dt

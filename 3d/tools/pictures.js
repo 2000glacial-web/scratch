@@ -29,9 +29,33 @@ const I = [
  '<path d="M10 8v26l10 12v12h24V46l10-12V8M10 22h44"/>',
  '<ellipse cx="18" cy="48" rx="12" ry="7"/><ellipse cx="46" cy="48" rx="12" ry="7"/><ellipse cx="32" cy="32" rx="12" ry="7"/><ellipse cx="32" cy="14" rx="12" ry="7"/>',
  '<path d="M24 14h16l-4 8q18 10 16 26-2 10-20 10t-20-10Q10 32 28 22zM32 32v16M26 36h10M26 44h12"/>',
+ // 주식 (여섯 개, 두 칸은 비움)
+ '<path d="M8 8v48h48M14 44l12-12 10 8 18-24M54 28V16H42"/>',
+ '<path d="M12 18h40v34H12zM24 18v-8h16v8M12 34h40M28 30h8v8h-8z"/>',
+ '<path d="M10 56V34h10v22zM27 56V22h10v34zM44 56V10h10v46z"/>',
+ '<path d="M16 54V20l16-12 16 12v34zM26 54V40h12v14M24 26h4M36 26h4"/>',
+ '<path d="M10 12h44v30H10zM26 42l-4 12h20l-4-12M18 32l8-8 6 5 12-11"/>',
+ '<path d="M20 8h24v14H20zM32 22v34M22 32h20M14 56h36"/>',
+ '', '',
+ // 룰렛 (여섯 개, 두 칸은 비움)
+ '<circle cx="32" cy="32" r="25"/><circle cx="32" cy="32" r="10"/><path d="M32 7v15M32 42v15M7 32h15M42 32h15"/>',
+ '<circle cx="32" cy="32" r="17"/><path d="M22 26q4-8 12-8"/>',
+ '<path d="M32 6l22 26-22 26L10 32z"/>',
+ '<path d="M32 56Q4 34 10 20q8-12 22 2 14-14 22-2 6 14-22 36z"/>',
+ '<path d="M32 8Q10 28 10 38q2 12 18 6l-4 12h16l-4-12q16 6 18-6Q54 28 32 8z"/>',
+ '<path d="M12 12h40v40H12zM22 22v2M42 22v2M32 32v1M22 42v2M42 42v2"/>',
+ '', '',
+ // 구슬 (여섯 개, 두 칸은 비움)
+ '<circle cx="32" cy="32" r="22"/><path d="M20 26q4-10 14-10M32 32v1"/>',
+ '<path d="M32 10v2M20 26v2M44 26v2M10 44v2M32 44v2M54 44v2"/>',
+ '<path d="M8 20h12v36H8zM26 20h12v36H26zM44 20h12v36H44z"/>',
+ '<path d="M10 10h44L38 32v22H26V32z"/>',
+ '<circle cx="22" cy="22" r="12"/><circle cx="42" cy="42" r="12"/><path d="M44 12l-6 8M20 52l6-8"/>',
+ '<path d="M32 6v38M18 32l14 16 14-16M8 58h48"/>',
+ '', '',
 ];
 const FULL = 'xmlns="http://www.w3.org/2000/svg"';
-const icons = () => `<svg ${FULL} width="512" height="192" shape-rendering="geometricPrecision">` + I.map((p, i) =>
+const icons = () => `<svg ${FULL} width="512" height="384" shape-rendering="geometricPrecision">` + I.map((p, i) =>
   `<g transform="translate(${i % 8 * 64} ${Math.floor(i / 8) * 64}) translate(4 4) scale(.875)" fill="#fff" fill-opacity=".55" stroke="#17131a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${p}</g>`).join('') + '</svg>';
 
 // 슬롯 그림 7개: 별, 7, 돼지, 클로버, 종, 체리, 만능(도깨비). 작게 그려서 도트로 키운다
@@ -64,7 +88,10 @@ const wheel = () => { let s = `<svg ${FULL} width="1024" height="1024"><circle c
 const bgs = {
   cash: ['#f5c7a4', '#e58f63', '#7c2f2a', `<path d="M0 40L512 0V26L0 72Z" fill="#fff" opacity=".18"/><g transform="translate(372 4) scale(1.75)" stroke="#3a1a1c" stroke-width="2.6" stroke-linejoin="round"><ellipse cx="36" cy="38" rx="27" ry="21" fill="#f79aa6"/><path d="M18 22l-4-14 15 8z" fill="#f27f90"/><path d="M52 21l5-13-14 7z" fill="#f27f90"/><ellipse cx="35" cy="42" rx="10" ry="7" fill="#ffc3c9"/><circle cx="31" cy="42" r="1.4"/><circle cx="39" cy="42" r="1.4"/><circle cx="24" cy="32" r="2"/><circle cx="46" cy="32" r="2"/><circle cx="58" cy="52" r="10" fill="#ffd23f"/><path d="M53 48l3 8 2-6 2 6 3-8" fill="none"/></g>`],
   slot: ['#f0b05a', '#c03a2c', '#5a1420', `<g fill="#fff" opacity=".13">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => `<path d="M430 70L1200 0V110z" transform="rotate(${i * 30} 430 70)"/>`).join('')}</g><g transform="translate(376 6) scale(1.72)" stroke="#2a0c12" stroke-width="2.6" stroke-linejoin="round"><path d="M52 40h7V18" fill="none"/><circle cx="59" cy="14" r="5" fill="#ffd23f"/><path d="M6 10q22-14 44 0v50H6z" fill="#b8202a"/><rect x="11" y="20" width="34" height="22" fill="#fff6dc"/><path d="M22 20v22M34 20v22" /><g fill="#d8262c" stroke-width="1.6"><path d="M13.500 26h6v3l-3 8h-2l2-8h-3zM25 26h6v3l-3 8h-2l2-8h-3zM36.500 26h6v3l-3 8h-2l2-8h-3z"/></g><rect x="14" y="48" width="28" height="7" fill="#5a1420"/><circle cx="28" cy="51" r="2.500" fill="#ffd23f"/></g>`],
-  push: ['#a9cfd8', '#4a7fa0', '#12344a', `<g fill="#fff" opacity=".16"><path d="M0 60H512V74H0zM0 92H512V100H0z"/></g><g transform="translate(372 6) scale(1.72)" stroke="#0e2430" stroke-width="2.6" stroke-linejoin="round"><path d="M8 34h54v10H8z" fill="#8a949c"/><path d="M4 44h62v16H4z" fill="#2c4a5c"/><g fill="#ffc23a"><ellipse cx="20" cy="31" rx="9" ry="4.500"/><ellipse cx="38" cy="31" rx="9" ry="4.500"/><ellipse cx="29" cy="25" rx="9" ry="4.500"/><ellipse cx="54" cy="31" rx="7" ry="4"/><circle cx="46" cy="10" r="7.500"/><ellipse cx="14" cy="53" rx="8" ry="4"/><ellipse cx="50" cy="54" rx="9" ry="4"/></g><path d="M46 6v8" stroke-width="2"/></g>`] };
+  push: ['#a9cfd8', '#4a7fa0', '#12344a', `<g fill="#fff" opacity=".16"><path d="M0 60H512V74H0zM0 92H512V100H0z"/></g><g transform="translate(372 6) scale(1.72)" stroke="#0e2430" stroke-width="2.6" stroke-linejoin="round"><path d="M8 34h54v10H8z" fill="#8a949c"/><path d="M4 44h62v16H4z" fill="#2c4a5c"/><g fill="#ffc23a"><ellipse cx="20" cy="31" rx="9" ry="4.500"/><ellipse cx="38" cy="31" rx="9" ry="4.500"/><ellipse cx="29" cy="25" rx="9" ry="4.500"/><ellipse cx="54" cy="31" rx="7" ry="4"/><circle cx="46" cy="10" r="7.500"/><ellipse cx="14" cy="53" rx="8" ry="4"/><ellipse cx="50" cy="54" rx="9" ry="4"/></g><path d="M46 6v8" stroke-width="2"/></g>`],
+  stock: ['#b9d6b0', '#3f8a72', '#0f3a34', `<g fill="none" stroke="#fff" opacity=".2" stroke-width="3"><path d="M0 30H512M0 60H512M0 90H512M80 0V120M160 0V120M240 0V120M320 0V120"/></g><g transform="translate(372 6) scale(1.72)" stroke="#0c2622" stroke-width="2.6" stroke-linejoin="round"><rect x="4" y="6" width="64" height="44" rx="4" fill="#d8d2bc"/><rect x="9" y="11" width="54" height="34" fill="#0b2030"/><path d="M12 38l11-10 8 6 14-16 6 5 9-9" fill="none" stroke="#8fd66a" stroke-width="3.5"/><path d="M26 50v8M46 50v8M18 60h36" /></g>`],
+  wheel: ['#ecc48a', '#a8552a', '#4a1a10', `<g fill="#fff" opacity=".12">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<path d="M430 66L1200 0V130z" transform="rotate(${i * 40} 430 66)"/>`).join('')}</g><g transform="translate(438 64)" stroke="#2a0f0a" stroke-width="3">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => `<path d="M0 0L-13.500 -50A52 52 0 0 1 13.500 -50Z" transform="rotate(${i * 30})" fill="${i == 0 ? '#1f8a4a' : i % 2 ? '#c3262b' : '#19161a'}"/>`).join('')}<circle r="24" fill="#d9b765"/><circle r="10" fill="#7a4622"/><circle cx="26" cy="-28" r="7" fill="#fff6dc"/></g>`],
+  plinko: ['#c4b5dc', '#6a55a0', '#241848', `<g fill="#fff" opacity=".18">${Array.from({ length: 40 }, (_, i) => `<circle cx="${20 + i % 10 * 36 + (Math.floor(i / 10) % 2) * 18}" cy="${16 + Math.floor(i / 10) * 30}" r="5"/>`).join('')}</g><g transform="translate(372 6) scale(1.72)" stroke="#170e30" stroke-width="2.6" stroke-linejoin="round"><path d="M6 6h60v52H6z" fill="#3a2c66"/><g fill="#e8e2f4" stroke-width="1.4">${[[36, 18], [26, 28], [46, 28], [17, 38], [36, 38], [55, 38]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3"/>`).join('')}</g><path d="M6 46h15v12H6zM51 46h15v12H51z" fill="#ff8a3a"/><path d="M21 46h30v12H21z" fill="#5a86c0"/><circle cx="29" cy="14" r="6.500" fill="#ffd23f"/></g>`] };
 const bg = k => { const [a, b, c, art] = bgs[k]; return `<svg ${FULL} width="512" height="320"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="512" height="320" fill="url(#g)"/>${art}<rect x="3" y="3" width="506" height="314" fill="none" stroke="${c}" stroke-width="6"/><rect x="10" y="124" width="388" height="188" rx="8" fill="#fffaf0" stroke="${c}" stroke-width="3"/><path d="M204 130V306M14 187H394M14 249H394" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 4" opacity=".55"/><rect x="406" y="124" width="96" height="188" rx="8" fill="#fffaf0" stroke="${c}" stroke-width="3"/>` + Array.from({ length: 22 }, (_, i) => `<rect x="${416 + i * 3.5}" y="256" width="${[1, 2.4, 1.6, 1, 2.8][i * 7 % 5]}" height="44" fill="#1a1416"/>`).join('') + '</svg>'; };
 const foil = () => { let p = ''; for (let i = -6; i < 30; i++) p += `<path d="M-10 ${i * 11}` + Array.from({ length: 9 }, (_, k) => `q25 ${(k % 2 ? 1 : -1) * (9 + (i * 5 + k * 3) % 8)} 50 ${(i + k) % 3 - 1}`).join('') + '"/>'; return `<svg ${FULL} width="380" height="180"><rect width="380" height="180" fill="#a9b0b8"/><g fill="none" stroke="#7f8a96" stroke-width="3">${p}</g></svg>`; };
 const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" height="48" fill="${c}"/><rect x="3" y="3" width="90" height="42" fill="none" stroke="${d}" stroke-width="2"/><circle cx="48" cy="24" r="13" fill="${d}" opacity=".45"/><text x="48" y="31" font-family="Arial" font-weight="900" font-size="19" text-anchor="middle" fill="#fffbe8" stroke="${d}" stroke-width=".8">${n}</text></svg>`;
@@ -72,7 +99,7 @@ const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" 
 (async () => {
   const b = await chromium.launch(), pg = await b.newPage();
   const shot = async (svg, w, h, f) => { await pg.setViewportSize({ width: w, height: h }); await pg.setContent(`<style>*{margin:0}svg{display:block}</style>${svg}`); await pg.screenshot({ path: out(f), omitBackground: true }); };
-  await shot(icons(), 512, 192, 'icons.png');
+  await shot(icons(), 512, 384, 'icons.png');
   await shot(symbols(), 280, 40, 'symbols.png');
   const G = `<style>@font-face{font-family:G;src:url(data:font/ttf;base64,${require('fs').readFileSync(path.join(__dirname, '../fonts/Galmuri11.ttf')).toString('base64')})}</style>`;
   await shot(G + snacks(), 384, 64, 'snacks.png');

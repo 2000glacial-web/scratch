@@ -1,59 +1,100 @@
 extends RefCounted
-## 시험 모드의 '손 대신 하기': 사람 손 빠르기로 복권을 사고, 긁고, 팔고, 바닥 돈을 쓸고, 기계에 돈을 넣는다.
+## 시험 모드의 '손 대신 하기': 사람 손 빠르기로 복권을 사고, 긁고, 팔고, 바닥 돈을 줍고, 기계에 돈을 넣는다.
 ## 규칙과 확률은 그대로 두고 손만 대신하므로, 배속으로 돌려도 걸리는 게임 시간은 사람이 할 때와 비슷하다.
 ## tests/bot.gd도 이것으로 시간을 잰다
 
 const D := preload("res://scripts/data.gd")
 const BUY := 2.6 ## 복권 한 장을 사서 자리 잡기까지 (초). 아래 값은 모두 짐작한 손 빠르기다
-const SCRATCH: Array[float] = [17.0, 5.2, 4.0] ## 긁개 단계마다 한 장 긁는 데
+const SCRATCH: Array[float] = [17.0, 5.2, 4.0] ## 긁개 단계마다 한 장을 다 긁는 데
 const SELL := 3.9 ## 끌어다 팔기
 const FEED := 0.8 ## 기계에 한 번 넣기
-const SWEEP := 1.5 ## 바닥 쓸기
+const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 줍기: 손, 빗자루
+const TRADE := 1.5 ## 주식 사고팔기
 
 var game: RefCounted
-var kind := "cash" ## 살 복권
-var into := "" ## 돈을 넣을 기계. ""이면 안 넣는다
+var kind := "cash" ## 살 복권. "auto"면 덜 키운 기계의 복권부터 산다
+var into := "" ## 돈을 넣을 기계. ""이면 안 넣고, "all"이면 열린 기계에 돌아가며 넣는다
 var keep := 100.0 ## 이만큼은 남기고 기계에 넣는다
+var trade := false ## 주식도 사고판다
 var open_one: Callable ## 칸 하나 긁기
 var sweep: Callable ## 바닥의 돈 모으기
-var tickets := true ## false면 복권을 사지 않는다 (공짜 복권만 긁는다)
+var tickets := true ## false면 복권을 사지 않는다
 var t := 0.0
 var fed := 0
+var turn := 0
 
 
 func _init(g: RefCounted) -> void:
 	game = g
-	open_one = game.open_game
+	open_one = func(i): game.open_game(i)
 	sweep = func(): game.collect(game.s.floor)
 
 
+func pick_kind() -> String:
+	var k := kind
+	if k == "auto":
+		k = "cash"
+		var low := D.BOOST_MAX
+		for q in D.TICKET:
+			var m: String = D.TICKET[q].m
+			if m != "" and game.opened(m) and game.s.boost[m] < low and game.s.cash >= 60:
+				low = game.s.boost[m]
+				k = q
+	return k if D.TICKET[k].m == "" or game.opened(D.TICKET[k].m) else "cash"
+
+
+func _target() -> String:
+	if into != "all":
+		return into if into != "" and game.has_room(into) else ""
+	var o: Array = game.open_machines()
+	for i in o.size():
+		turn += 1
+		if game.has_room(o[turn % o.size()]):
+			return o[turn % o.size()]
+	return ""
+
+
 func step(dt: float) -> void:
+	var s: Dictionary = game.s
+	var busy_rat: bool = s.lv.rat > 0 and s.rat_on
 	t -= dt
 	if t > 0:
 		return
-	var s: Dictionary = game.s
-	if not s.cur.is_empty() and not game.ticket_done(): # 긁기
+	if game.is_broke():
+		game.borrow()
+		t = 2.0
+		return
+	if trade and game.opened("stock"):
+		if s.sh > 0 and s.up <= 0:
+			game.sell_stock()
+			t = TRADE
+			return
+		if s.sh <= 0 and s.up > 0 and s.up_t > 4.0 and s.cash > 100:
+			game.buy_stock(1.0)
+			t = TRADE
+			return
+	var m := _target()
+	if not busy_rat and not s.cur.is_empty() and not game.sellable(): # 긁기
 		open_one.call(s.cur.open.find(false))
 		t = SCRATCH[s.lv.brush] / 6.0
-	elif game.ticket_done() and not s.lv.auto:
+	elif game.sellable() and not s.lv.auto:
 		game.sell_current()
 		t = SELL
-	elif s.floor >= 1 and fed >= 5: # 한 바퀴에 한 번 쓴다
+	elif s.floor >= 1 and (fed >= 5 or (m == "" and fed > 0)): # 한 바퀴에 한 번 줍는다
 		fed = 0
 		sweep.call()
-		t = SWEEP
-	elif into != "" and fed < 5 and s.cash >= keep and game.has_room(into) and game.feed(into):
+		t = PICK[s.lv.broom]
+	elif m != "" and fed < 5 and s.cash >= keep and game.feed(m):
 		fed += 1
 		t = FEED
-	elif not tickets and not game.has_room(into):
-		t = 0.2
-	elif not tickets and fed >= 5 and s.floor < 1:
-		fed = 0
-	elif tickets and s.cur.is_empty() and s.cash >= D.SIZE[0]:
+	elif tickets and not busy_rat and s.cur.is_empty() and s.cash >= D.SIZE[0]:
 		fed = 5 if s.floor >= 1 else 0
 		if s.q.is_empty():
-			game.buy(kind if game.opened(D.TICKET[kind].m if D.TICKET[kind].m != "" else "slot") else "cash")
+			game.buy(pick_kind())
 		t = BUY
 	elif s.floor >= 1:
 		sweep.call()
-		t = SWEEP
+		fed = 0
+		t = PICK[s.lv.broom]
+	else:
+		fed = 0

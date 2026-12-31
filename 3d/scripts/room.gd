@@ -2,7 +2,7 @@ extends Node3D
 ## 방: 벽, 바닥, 테이블, 탈출문, 그리고 빛. 기계는 machines.gd에 있다.
 
 const K := preload("res://scripts/kit.gd")
-const BACK := -3.0 ## 뒷벽 앞쪽 (기계가 서는 줄)
+const BACK := -3.5 ## 뒷벽 앞쪽 (기계가 서는 줄)
 const HALF := 3.75 ## 방 절반 너비
 const Machines := preload("res://scripts/machines.gd")
 const D := preload("res://scripts/data.gd")
@@ -35,16 +35,16 @@ func _ready() -> void:
 
 func _shell() -> void:
 	var wall := K.tex("wall", 1.0 / TOP, 0.0, 0.92)
-	K.box(self, Vector3(HALF * 2 + 1, 0.2, 13), K.tex("floor", 0.42, 0.0, 0.55), Vector3(0, -0.1, 2.4))
+	K.box(self, Vector3(HALF * 2 + 1, 0.2, 14), K.tex("floor", 0.42, 0.0, 0.55), Vector3(0, -0.1, 1.9))
 	# 벽은 무늬 위아래가 맞아야 해서 따로 펴 바른다
-	for w in [[Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, BACK - 0.75), 0.0], [Vector2(12, TOP), Vector3(-HALF, TOP / 2, 2), 90.0], [Vector2(12, TOP), Vector3(HALF, TOP / 2, 2), -90.0], [Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, 8), 180.0]]:
+	for w in [[Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, BACK - 0.75), 0.0], [Vector2(12.6, TOP), Vector3(-HALF, TOP / 2, 1.7), 90.0], [Vector2(12.6, TOP), Vector3(HALF, TOP / 2, 1.7), -90.0], [Vector2(HALF * 2, TOP), Vector3(0, TOP / 2, 8), 180.0]]:
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load("res://art/wall.png")
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 		m.roughness = 0.9
 		m.uv1_scale = Vector3(w[0].x / TOP, 1, 1)
 		K.plane(self, w[0], m, w[1], Vector3(0, w[2], 0))
-	K.box(self, Vector3(HALF * 2, 0.1, 13), K.tex("rust", 0.5, 0.0, 0.95, Color(0.5, 0.5, 0.5)), Vector3(0, TOP + 0.05, 2.4))
+	K.box(self, Vector3(HALF * 2, 0.1, 14), K.tex("rust", 0.5, 0.0, 0.95, Color(0.5, 0.5, 0.5)), Vector3(0, TOP + 0.05, 1.9))
 	var pipe := K.tex("rust", 1.5, 0.6, 0.7)
 	for y in [2.62, 2.5]:
 		K.cyl(self, 0.05 if y > 2.6 else 0.035, HALF * 2, pipe, Vector3(0, y, BACK - 0.55), Vector3(0, 0, 90))
@@ -55,21 +55,17 @@ func _shell() -> void:
 	for x in [-1.9, 1.9]: # 천장 들보
 		K.box(self, Vector3(0.16, 0.14, 6), K.tex("rust", 0.8, 0.4, 0.8), Vector3(x, TOP - 0.07, -1))
 	# 돈이 부딪히는 벽: 바닥, 테이블 뒤, 기계 앞, 양옆, 뚜껑
-	K.wall(self, Vector3(9, 1, 4), Vector3(0, -0.5, -2))
-	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, -0.75))
+	K.wall(self, Vector3(9, 1, 5), Vector3(0, -0.5, -2.2))
+	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, -1.12))
 	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, BACK - 0.12))
 	for x in [-1, 1]: # 비스듬히 선 양 끝 기계의 앞면
 		var c := Node3D.new()
-		c.position = Vector3(x * 2.55, 1.5, -2.745)
+		c.position = Vector3(x * 2.55, 1.5, -3.245)
 		c.rotation_degrees.y = x * -22
 		add_child(c)
 		K.wall(c, Vector3(1.8, 3, 0.8), Vector3.ZERO)
-	K.wall(self, Vector3(1, 3, 4), Vector3(-HALF - 0.35, 1.5, -2))
-	K.wall(self, Vector3(1, 3, 4), Vector3(HALF + 0.35, 1.5, -2))
-	# 판매기에서 쏟아지는 돈만 부딪히는 벽: 바닥, 판매기, 테이블 옆, 상점 앞
-	K.wall(self, Vector3(9, 1, 9), Vector3(0, -0.5, 0), 8)
-	K.wall(self, Vector3(1, 3, 4), Vector3(0.46, 1.5, 0), 8)
-	K.wall(self, Vector3(1, 3, 4), Vector3(3.0, 1.5, 0), 8)
+	K.wall(self, Vector3(1, 3, 5), Vector3(-HALF - 0.35, 1.5, -2.2))
+	K.wall(self, Vector3(1, 3, 5), Vector3(HALF + 0.35, 1.5, -2.2))
 
 
 func _table() -> void:
@@ -155,10 +151,10 @@ func _lights() -> void:
 	exit_light.omni_range = 2.6
 	add_child(exit_light)
 	for x in [-1.95, 1.95]: # 복도 천장등 두 개 (그림자 있음)
-		K.box(self, Vector3(0.5, 0.05, 0.14), K.tex("gray", 2, 0.5), Vector3(x, TOP - 0.17, -1.95))
-		K.box(self, Vector3(0.44, 0.025, 0.09), K.glow(Color(0.75, 0.95, 0.85), 3.0), Vector3(x, TOP - 0.2, -1.95))
+		K.box(self, Vector3(0.5, 0.05, 0.14), K.tex("gray", 2, 0.5), Vector3(x, TOP - 0.17, -2.3))
+		K.box(self, Vector3(0.44, 0.025, 0.09), K.glow(Color(0.75, 0.95, 0.85), 3.0), Vector3(x, TOP - 0.2, -2.3))
 		var l := SpotLight3D.new()
-		l.position = Vector3(x, TOP - 0.24, -1.9)
+		l.position = Vector3(x, TOP - 0.24, -2.25)
 		l.rotation_degrees = Vector3(-90, 0, 0)
 		l.light_color = Color(1.0, 0.96, 0.78)
 		l.light_energy = 2.4
@@ -170,7 +166,7 @@ func _lights() -> void:
 		add_child(l)
 
 	# 빛 7. 튕긴 빛 흉내: 그림자 없는 약한 조명
-	for f in [[Vector3(0, 1.0, 0.3), Color(1.0, 0.6, 0.3), 0.55, 2.2], [Vector3(-2.0, 0.5, -1.9), Color(0.5, 0.75, 0.6), 0.5, 2.4], [Vector3(2.0, 0.5, -1.9), Color(0.5, 0.75, 0.6), 0.5, 2.4]]:
+	for f in [[Vector3(0, 1.0, 0.3), Color(1.0, 0.6, 0.3), 0.55, 2.2], [Vector3(-2.0, 0.5, -2.3), Color(0.5, 0.75, 0.6), 0.5, 2.4], [Vector3(2.0, 0.5, -2.3), Color(0.5, 0.75, 0.6), 0.5, 2.4]]:
 		var o := OmniLight3D.new()
 		o.position = f[0]
 		o.light_color = f[1]

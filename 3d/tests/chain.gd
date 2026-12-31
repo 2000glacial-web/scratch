@@ -14,7 +14,7 @@ func run() -> void:
 	var g = load("res://chain/rules.gd").new()
 	var p = load("res://chain/deck.gd").new()
 	p.game = g
-	p.sound = false
+	p.vol = 0.0
 	p.coin_won.connect(g.coins_fell)
 	p.coin_lost.connect(func(n): g.log.lost += n)
 	p.token_won.connect(g.token_won)

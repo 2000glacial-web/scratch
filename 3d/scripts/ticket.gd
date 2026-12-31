@@ -2,7 +2,8 @@ extends Node3D
 ## 테이블 위 복권 한 장: 인쇄면, 은박, 긁기
 
 const K := preload("res://scripts/kit.gd")
-const ART := {cash = preload("res://art/ticket_cash.png"), slot = preload("res://art/ticket_slot.png"), push = preload("res://art/ticket_push.png")}
+const ART := {cash = preload("res://art/ticket_cash.png"), slot = preload("res://art/ticket_slot.png"), push = preload("res://art/ticket_push.png"),
+	stock = preload("res://art/ticket_stock.png"), wheel = preload("res://art/ticket_wheel.png"), plinko = preload("res://art/ticket_plinko.png")}
 const D := preload("res://scripts/data.gd")
 const SIZE := Vector2(0.84, 0.525)
 const PX := Vector2(512, 320) ## 복권 그림의 점 수
@@ -83,7 +84,6 @@ func refresh() -> void:
 			for y in r.size.y:
 				for x in r.size.x:
 					cover[(r.position.y + y) * 190 + r.position.x + x] = i + 1
-		mat.set_shader_parameter("gold", 1.0 if t.free else 0.0)
 	mask_tex.update(mask)
 	repaint()
 
@@ -112,9 +112,9 @@ func _paint() -> void:
 	face.draw_texture(ART[t.k], Vector2.ZERO)
 	var ink := Color("231519")
 	var m: String = D.TICKET[t.k].m
-	_text(big, Vector2(18, 31), ("공짜 " if t.free else "") + D.TICKET[t.k].n, 24, ink)
-	_text(big, Vector2(16, 89), "최고 %s" % short(t.p * D.TICKET[t.k].prize[-1][0]) if m == "" else "상금 +10%", 48, Color("ffe04a") if m == "" else Color("fff6dc"), -1, HORIZONTAL_ALIGNMENT_LEFT, 10)
-	_text(small, Vector2(18, 116), "그림 2개가 같으면 당첨" if m == "" else "%d장마다 %s 상금이 커져요" % [D.STAMP, D.M[m].n], 20, ink)
+	_text(big, Vector2(18, 31), D.TICKET[t.k].n, 24, ink)
+	_text(big, Vector2(16, 89), "최고 %s" % short(t.p * D.TICKET[t.k].prize[-1][0]) if m == "" else "주식 +10%" if m == "stock" else "상금 +10%", 48, Color("ffe04a") if m == "" else Color("fff6dc"), -1, HORIZONTAL_ALIGNMENT_LEFT, 10)
+	_text(small, Vector2(18, 116), "그림 2개가 같으면 당첨" if m == "" else "%d장마다 %s" % [D.STAMP, "주가가 잘 오르고 더 벌어요" if m == "stock" else D.M[m].n + " 상금이 커져요"], 20, ink)
 	_text(small, Vector2(406, 154), "한 장", 20, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(big, Vector2(406, 184), short(t.p), 22, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
 	if m == "":
@@ -180,6 +180,11 @@ func scratch(a: Vector3, b: Vector3, r_px: float) -> int:
 	return gone
 
 
+## 칸 가운데의 자리 (전역)
+func cell(i: int) -> Vector3:
+	return to_global(Vector3(((FOIL.position.x + (i / 3) * 190 + 95) / PX.x - 0.5) * SIZE.x, 0.01, ((FOIL.position.y + (i % 3) * 60 + 30) / PX.y - 0.5) * SIZE.y))
+
+
 ## 한 칸의 은박을 마저 벗기고 결과를 보여 준다
 func reveal(i: int) -> void:
 	var r := Rect2i((i / 3) * 95, (i % 3) * 30, 95, 30)
@@ -189,6 +194,9 @@ func reveal(i: int) -> void:
 			cover[(r.position.y + y) * 190 + r.position.x + x] = 0
 	left[i] = 0
 	mask_tex.update(mask)
+	dust.global_position = cell(i)
+	dust.emitting = true
+	dusty = 0.12
 	game.open_game(i)
 	repaint()
 

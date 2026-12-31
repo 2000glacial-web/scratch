@@ -17,7 +17,7 @@ func _new(st := {}) -> void:
 	g = R.new()
 	p = load("res://chain/deck.gd").new()
 	p.game = g
-	p.sound = false
+	p.vol = 0.0
 	p.rng_token = 0.0
 	p.coin_won.connect(g.coins_fell)
 	g.pour.connect(p.pour)

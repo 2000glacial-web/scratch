@@ -34,7 +34,7 @@ func rich(locks := 1) -> void:
 	s.locks = locks
 	s.made = 60
 	s.lv.merge({brush = 1, size = 1, auto = 1}, true)
-	s.big = true
+	s.sz = 1
 	s.bet = 2
 	s.bet_seen = 3
 	s.boost.slot = 4
@@ -112,16 +112,15 @@ func run() -> void:
 						await shot("shopbuy_%d" % k)
 			"tickets": # 복권 세 종류
 				rich()
-				for k in ["cash", "slot", "push"]:
+				main.game.s.locks = 4
+				for k in ["cash", "slot", "push", "stock", "wheel", "plinko"]:
 					main.game.s.cur = {}
 					main.game.s.q = []
 					main.game.buy(k)
 					for i in [0, 3]: main.ticket.reveal(i)
 					await wait(10)
 					await shot("ticket_" + k)
-				main.game.s.cur = {}
-				main.game._give("cash", 10, true)
-				await wait(10)
+				await wait(1)
 			"testing":
 				rich(0)
 				main.testing = true
@@ -134,8 +133,43 @@ func run() -> void:
 				await shot("testing_b")
 				main.testing = false
 				main.set_speed(1)
+			"full": # 모두 자동으로 돌아가는 후반
+				main.testing = true
+				main.test_jump(5)
+				main.machines.set_open(true)
+				for m in main.game.s.share: main.game.s.pot[m] = 100000.0
+				await wait(560)
+				await shot("full_a")
+				main.ui.show_panel("ratio")
+				await wait(6)
+				await shot("full_ratio")
+				main.ui.close()
+				await wait(200)
+				main.testing = false
+			"loan":
+				main.game.s.cash = 4.0
+				main.game.s.made = 3
+				await wait(100)
+			"ending":
+				rich(4)
+				main.game.s.cash = 5e7
+				main.view = 1
+				main.yaw = -90.0
+				await wait(10)
+				main.game.unlock()
+				for k in 9:
+					await wait([20, 120, 90, 60, 50, 60, 100, 130, 150][k])
+					await shot("ending_%d" % k)
+			"floor0": # 손으로 줍기
+				rich(1)
+				main.game.pay("slot", 230, 50)
+				main.game.pay("push", 60, 50)
+				await wait(100)
+				await shot("floor_a")
+				main.money.pick(Vector3(1.6, 0.03, -2.2), 0.3)
+				await wait(12)
 			_:
-				rich()
+				rich(4 if ":" in w else 1)
 				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all
 					main.game.buy("cash")
 					for i in 4:
@@ -179,6 +213,7 @@ func run() -> void:
 				elif w == "rat":
 					main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
 					main.game.s.lv.rat = 1
+					main.game.buy("cash")
 					main.game.s.lv.crane = 1
 					main.deco.refresh()
 					main.game.s.pile = [{k = "cash", p = 10, open = [], games = []}, {k = "cash", p = 10, open = [], games = []}]

@@ -6,8 +6,8 @@ const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
 ## 놓는 자리: 계산대 아래 유리 진열장 5개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
-const FRONT: Array[String] = ["", "brush", "size", "auto", ""] ## 빈 칸은 과자로 채운다
-const REAR: Array[String] = [] ## 다음 단계에서 쥐, 크레인, 분배 장치를 놓을 자리
+const FRONT: Array[String] = ["band", "brush", "size", "auto", "broom"]
+const REAR: Array[String] = ["rat", "crane", "feed", "reel", "bot", "pins"]
 
 const SIZE := 1.02
 const SPOT: Array[Vector2] = [Vector2(-1.6, 1.68), Vector2(-0.95, 1.68), Vector2(-1.6, 1.14), Vector2(-0.95, 1.14), Vector2(0.92, 1.68), Vector2(0.92, 1.14)]
@@ -183,6 +183,8 @@ func _stock(p: Node3D) -> void:
 			var end: float = q[0] + q[1] * 0.12
 			var way := rng.randi() % 3
 			while x < end - 0.1:
+				if row: # 아래 두 단은 파는 물건 자리
+					break
 				var run := rng.randi_range(2, 4) # 같은 물건이 몇 개씩 나란히
 				kind = (kind + rng.randi_range(1, 5)) % 8
 				way = (way + 1) % 3
@@ -205,17 +207,6 @@ func _stock(p: Node3D) -> void:
 							_cup(p, kind, at)
 							if row:
 								_cup(p, kind, at + Vector3(0, 0.11, 0))
-	for x in [-1.56, 1.56]: # 진열장 양 끝 칸
-		for i in 4:
-			for z in 2:
-				var at := Vector3(x + (i - 1.5) * 0.16, 0.31 + (1 - z) * 0.03, -0.32 + z * 0.17)
-				if x < 0:
-					_bag(p, (i + z * 3) % 8, at, 3.0 * (i % 3 - 1))
-				elif z:
-					_can(p, i, at)
-				else:
-					_cup(p, i, at)
-					_cup(p, i, at + Vector3(0, 0.11, 0))
 	# 음료 냉장고
 	var fx := 1.62
 	var ice := K.flat(Color(0.66, 0.72, 0.72), 0.1, 0.45)
@@ -348,6 +339,11 @@ func _model(id: String, n: Node3D) -> void:
 				K.box(n, Vector3(0.3, 0.012, 0.19), K.flat([Color(0.9, 0.82, 0.66), Color(0.85, 0.5, 0.42)][i % 2]), Vector3(sin(i * 4.0) * 0.006, 0.008 + i * 0.013, 0), Vector3(0, sin(i * 3.0) * 3, 0))
 			K.box(n, Vector3(0.025, 0.104, 0.202), K.flat(Color(0.85, 0.12, 0.1), 0.0, 0.5), Vector3(-0.05, 0.05, 0))
 			K.box(n, Vector3(0.312, 0.104, 0.022), K.flat(Color(0.85, 0.12, 0.1), 0.0, 0.5), Vector3(0, 0.05, 0.01))
+		"broom":
+			K.cyl(n, 0.011, 0.36, K.tex("wood", 3.0), Vector3(-0.05, 0.26, 0.0), Vector3(0, 0, 24), -1, 8)
+			K.box(n, Vector3(0.2, 0.045, 0.06), K.tex("red", 3.0), Vector3(0.035, 0.115, 0), Vector3(0, 0, 24))
+			for i in 7:
+				K.box(n, Vector3(0.026, 0.11, 0.05), K.flat(Color(0.75, 0.6, 0.3) * (0.85 + 0.08 * (i % 3))), Vector3(-0.025 + i * 0.026, 0.035 + i * 0.011, 0), Vector3(0, 0, 24 + (i - 3) * 4))
 		"size": # 보통 복권 앞에 세운 큰 복권
 			for i in 2:
 				var m := StandardMaterial3D.new()
@@ -454,6 +450,8 @@ func info(id: String) -> Array:
 		var f := D.food(id)
 		return [f.n, D.won(game.food_price(id)), s.cash >= game.food_price(id), "배를 %d 채워요. 음식 칸 %d/%d" % [f.full, s.bag.size(), D.BAG]]
 	if id == "reel":
+		if s.locks < 1:
+			return ["슬롯 부품", "1번 자물쇠 뒤", false, "탈출문의 1번 자물쇠를 풀면 살 수 있어요"]
 		return ["슬롯 부품", "눌러서 보기", true, "그림, 만능 그림, 붙잡기, 겹줄, 도깨비 게이지"]
 	var u: Dictionary = D.UP.filter(func(q): return q.id == id)[0]
 	var lv: int = s.lv[id]
@@ -468,12 +466,17 @@ func info(id: String) -> Array:
 			var i := step(id, lv)
 			name_ = i[0]
 			note = i[1]
+		"size":
+			if c > 0:
+				name_ = "%s 복권" % D.won(D.SIZE[lv + 1])
 		"rat", "crane", "feed":
 			if lv and c > 0:
 				name_ += " %d단계" % (lv + 1)
 				note = "더 빨라져요"
 	if c < 0:
 		return [u.n, "다 샀어요", false, "더 살 것이 없어요"]
+	if game.need(u) > s.locks:
+		return [name_, "%d번 자물쇠 뒤" % game.need(u), false, "탈출문의 %d번 자물쇠를 풀면 살 수 있어요 (%s)" % [game.need(u), D.won(c)]]
 	return [name_, D.won(c), s.cash >= c, note]
 
 

@@ -12,7 +12,7 @@ signal coin_won(n: int) ## 앞으로 떨어진 것 (동전 몇 개어치인지)
 signal coin_lost(n: int)
 
 var game: RefCounted
-var sound := true
+var vol := 1.0 ## 소리 크기
 var rewards: Array[String] = ["ccap", "tower", "ccap", "gem"] ## 게이지가 찰 때마다 내려오는 차례
 const TOWER_MIN := 10 ## 동전 탑 층수 (한 층에 5개)
 const TOWER_TOP := 12
@@ -645,7 +645,7 @@ func _fx(what: String) -> void:
 
 
 func _play(n: String, db := 0.0, vary := 0.0) -> void:
-	if not sound:
+	if vol <= 0.0:
 		return
 	if not _snd.has(n):
 		var p := AudioStreamPlayer.new()
@@ -653,7 +653,7 @@ func _play(n: String, db := 0.0, vary := 0.0) -> void:
 		p.max_polyphony = 6
 		add_child(p)
 		_snd[n] = p
-	_snd[n].volume_db = db
+	_snd[n].volume_db = db + linear_to_db(vol)
 	_snd[n].pitch_scale = 1.0 + randf_range(-vary, vary)
 	_snd[n].play()
 

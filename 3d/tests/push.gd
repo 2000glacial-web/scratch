@@ -15,7 +15,7 @@ func run() -> void:
 	var g = load("res://scripts/game.gd").new()
 	var p = load("res://scripts/pusher.gd").new()
 	p.game = g
-	p.sound = false
+	p.vol = 0.0
 	p.coin_won.connect(g.coins_fell)
 	g.s.cash = 1e12
 	g.s.locks = 1

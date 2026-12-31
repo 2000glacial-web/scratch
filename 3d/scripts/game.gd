@@ -18,6 +18,9 @@ signal item_ready
 signal shelf_changed
 signal bought(id: String)
 signal unlocked(i: int) ## 탈출문의 자물쇠 하나를 풂
+signal piped(m: String, t: float) ## 동전이 관을 타고 기계로 떠남. t초 뒤에 들어간다
+signal broke ## 돈이 다 떨어져 대출이 필요함
+signal escaped ## 마지막 자물쇠를 풂
 signal grown(m: String) ## 기계 복권 석 장을 다 긁어 그 기계의 상금이 커짐
 signal ate(id: String)
 signal fainted(why: String, lost: float)
@@ -43,12 +46,17 @@ var last_num := -1
 var pusher := {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 var push_wait := 0.0
 var cap := {}
-var hold_pile := false ## 더미의 복권을 손으로 끄는 동안 쥐를 멈춘다
+var hold_pile := false ## 더미의 복권을 손으로 끄는 동안 자동 판매를 멈춘다
+var my_hand := false ## 사람이 복권을 긁거나 옮기는 중. 쥐가 비켜 준다
+var scratcher: Callable ## 쥐가 한 칸을 긁는 방법. 화면이 있으면 은박도 함께 벗긴다
 var hand := [] ## 더미에서 집어 손에 들고 있는 복권
-var rat := {} ## {t}
+var rat := {i = -1, t = 0.0, buy = 0.0} ## i번 칸을 긁는 중. -1이면 쉰다
 var crane := {x = 0.0, dir = 1.0} ## 복도 위 위치 0~1
 var quick := false ## 시험용: 동전 밀기를 평균값으로 빠르게 계산
-var quick_rtp := 1.0
+var quick_rtp := 1.19
+var quick_t := 0.0
+var pipe: Array[Dictionary] = [] ## 관 속을 굴러가는 돈: {m, p, t}
+var lack := 0.0 ## 돈이 떨어진 채로 지난 시간
 var auto_t := 0.0 ## 자동 판매기가 다음 장을 넣을 때까지
 var dark := 0.0 ## 기절해 있는 남은 시간. 그동안 게임이 멈춘다
 var was_hungry := false
@@ -56,6 +64,7 @@ var quiet := {} ## 자동으로 넣은 판은 소리를 줄인다
 
 
 func _init() -> void:
+	scratcher = open_game
 	reset()
 
 
@@ -65,14 +74,14 @@ static func fresh() -> Dictionary:
 		px.append(100.0)
 	return {
 		v = 2, cash = D.START, floor = 0.0, t = 0.0, locks = 0, lock_t = [],
-		lv = {brush = 0, size = 0, auto = 0, band = 0, rat = 0, crane = 0, feed = 0, bot = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
-		boost = {push = 0, plinko = 0, wheel = 0, slot = 0}, stamp = {push = 0, plinko = 0, wheel = 0, slot = 0}, big = false, bet = 0, bet_seen = 0,
-		coin_v = 10.0, push_in = 0.0, free = 0,
+		lv = {brush = 0, size = 0, auto = 0, band = 0, broom = 0, rat = 0, crane = 0, feed = 0, bot = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
+		boost = {push = 0, plinko = 0, wheel = 0, slot = 0, stock = 0}, stamp = {push = 0, plinko = 0, wheel = 0, slot = 0, stock = 0}, sz = 0, bet = 0, bet_seen = 0,
+		coin_v = 10.0, push_in = 0.0, debt = 0, loans = 0, loan_n = 0, borrowed = 0, out = false, loose = [],
 		n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		gauge = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
-		ratio = {mach = 40, stock = 0}, pot = {mach = 0.0, stock = 0.0}, off = {},
+		share = {push = 10, plinko = 0, wheel = 0, slot = 20, stock = 0}, pot = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0, stock = 0.0}, rat_kind = "cash", rat_on = true,
 		q = [], cur = {}, pile = [], made = 0, up = 0, up_t = 0.0, px = px, lp = 0.0, sh = 0.0, inv = 0.0,
-		plays = 0, sold = 0, best = 0.0, broke = 0.0, deco = [], deck = {}, hold_n = 0, devil = 0, wager = Array(D.RED), risk = 1, item = {},
+		plays = 0, sold = 0, best = 0.0, deco = [], deck = {}, hold_n = 0, devil = 0, wager = Array(D.RED), risk = 1, item = {},
 		full = 80.0, bag = [], fx = {}, ate = [], meals = 0, faints = 0,
 	}
 
@@ -87,7 +96,10 @@ func reset() -> void:
 	won_lines = []
 	wheel = {}
 	cap = {}
-	rat = {}
+	rat = {i = -1, t = 0.0, buy = 0.0}
+	pipe = []
+	lack = 0.0
+	my_hand = false
 	balls = []
 	pusher = {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 	hold_pile = false
@@ -110,7 +122,7 @@ func price() -> int:
 func bet_max() -> int:
 	var a := D.BET[0]
 	for b in D.BET:
-		if b <= s.cash * D.BET_CAP:
+		if b <= s.cash * D.BET_CAP and b <= D.BET_TOP[s.locks]:
 			a = b
 	return a
 
@@ -120,13 +132,16 @@ func set_bet(i: int) -> void:
 	sfx.emit("buy")
 
 
-## 지금 사는 복권 한 장 값. 돈이 모자라면 보통 복권으로 바뀐다
+## 지금 사는 복권 한 장 값. 돈이 모자라면 살 수 있는 크기로 바뀐다
 func size() -> int:
-	return D.SIZE[1] if s.big and s.lv.size and s.cash >= D.SIZE[1] else D.SIZE[0]
+	var i := mini(s.sz, s.lv.size)
+	while i > 0 and s.cash < D.SIZE[i]:
+		i -= 1
+	return D.SIZE[i]
 
 
-func set_big(yes: bool) -> void:
-	s.big = yes and s.lv.size > 0
+func set_size(i: int) -> void:
+	s.sz = clampi(i, 0, s.lv.size)
 	sfx.emit("buy")
 
 
@@ -139,13 +154,17 @@ func open_machines() -> Array:
 	return D.PLAY.filter(opened)
 
 
-## 다음 자물쇠 값. 지금 만든 데까지 다 풀었으면 -1
+## 다음 자물쇠 값. 다 풀었으면 -1
 func lock_cost() -> int:
-	return D.LOCKS[s.locks] if s.locks < D.STAGE else -1
+	return D.LOCKS[s.locks] if s.locks < D.LOCKS.size() else -1
 
 
 func unlock() -> bool:
 	var c := lock_cost()
+	if s.debt > 0:
+		_say("빌린 돈 %s을 다 갚아야 자물쇠를 풀 수 있어요" % D.won(s.debt))
+		sfx.emit("no")
+		return false
 	if c < 0 or s.cash < c:
 		if c > 0:
 			_say("아직 %s이 모자라요" % D.won(c - s.cash))
@@ -156,12 +175,21 @@ func unlock() -> bool:
 	s.lock_t.append(s.t)
 	sfx.emit("jack")
 	boomed.emit(1.0, 0.4)
-	unlocked.emit(s.locks)
+	if s.locks == D.LOCKS.size():
+		s.out = true
+		escaped.emit()
+	else:
+		unlocked.emit(s.locks)
 	return true
 
 
 func cost(u: Dictionary) -> int:
 	return u.cost[s.lv[u.id]] if s.lv[u.id] < u.cost.size() else -1
+
+
+## 다음 단계를 사려면 먼저 풀어야 하는 자물쇠 수
+func need(u: Dictionary) -> int:
+	return u.need[s.lv[u.id]] if s.lv[u.id] < u.need.size() else 0
 
 
 ## 구슬 판의 지금 배수
@@ -186,6 +214,11 @@ func ticket_done(t: Dictionary = s.cur) -> bool:
 	return not t.is_empty() and not t.open.has(false)
 
 
+## 당첨이 나왔거나 다 긁어서 팔 수 있는지. 한 장에 당첨은 하나뿐이라 나머지 칸은 안 긁어도 된다
+func sellable(t: Dictionary = s.cur) -> bool:
+	return not t.is_empty() and (not t.open.has(false) or range(6).any(func(i): return t.open[i] and t.games[i].t == "won"))
+
+
 func ticket_value(t: Dictionary) -> float:
 	var a := 0.0
 	for i in t.games.size():
@@ -199,23 +232,18 @@ func _say(text: String, seconds := 3.5) -> void:
 
 
 # ───────── 복권: 게임 6개, 그림 2개가 같으면 당첨 ─────────
-## 표의 확률대로 상금을 뽑는다. least를 주면 그보다 작은 상금은 다시 뽑는다
-static func _prize(k: String, least := 0) -> int:
-	while true:
-		var r := randf()
-		var v := 0
-		for z in D.TICKET[k].prize:
-			r -= z[1]
-			if r < 0:
-				v = z[0]
-				break
-		if v >= least:
-			return v
+## 표의 확률대로 상금을 뽑는다
+static func _prize(k: String) -> int:
+	var r := randf()
+	for z in D.TICKET[k].prize:
+		r -= z[1]
+		if r < 0:
+			return z[0]
 	return 0
 
 
-func _make_games(k: String, p: int, least := 0) -> Array:
-	var v := _prize(k, least) * p
+func _make_games(k: String, p: int) -> Array:
+	var v := _prize(k) * p
 	var pics: Array = D.PICS[k]
 	var out := []
 	for i in 6:
@@ -243,22 +271,23 @@ func buy(k: String) -> bool:
 		_say("돈이 모자라요")
 	else:
 		s.cash -= p
-		_give(k, p, false)
+		_give(k, p)
+		s.rat_kind = k
 		sfx.emit("buy")
 		return true
 	sfx.emit("no")
 	return false
 
 
-func _give(k: String, p: int, free: bool) -> void:
+func _give(k: String, p: int) -> void:
 	s.made += 1
-	s.q.append({k = k, p = p, free = free, no = s.made, open = [false, false, false, false, false, false], games = _make_games(k, p, D.FREE_LEAST if free else 0)})
+	s.q.append({k = k, p = p, no = s.made, open = [false, false, false, false, false, false], games = _make_games(k, p)})
 	next_ticket()
 
 
-## 다 긁은 복권은 옆에 쌓고 다음 복권을 놓는다
+## 팔 수 있는 복권은 옆에 쌓고 다음 복권을 놓는다
 func next_ticket() -> void:
-	if ticket_done() and not s.q.is_empty():
+	if sellable() and not s.q.is_empty():
 		stack_ticket()
 		return
 	if s.cur.is_empty() and not s.q.is_empty():
@@ -267,8 +296,9 @@ func next_ticket() -> void:
 
 
 func stack_ticket() -> void:
-	if not ticket_done():
+	if not sellable():
 		return
+	_stamp(s.cur)
 	s.pile.append(s.cur)
 	s.cur = {}
 	sfx.emit("paper")
@@ -292,11 +322,15 @@ func open_game(i: int) -> void:
 	else:
 		sfx.emit("blank")
 	if ticket_done():
-		_stamp(D.TICKET[t.k].m)
+		_stamp(t)
 
 
-## 기계 복권을 다 긁을 때마다 도장 하나. 석 장이면 그 기계의 상금이 커진다
-func _stamp(m: String) -> void:
+## 기계 복권을 다 긁거나 팔 때 도장 하나. 석 장이면 그 기계의 상금이 커진다
+func _stamp(t: Dictionary) -> void:
+	if t.get("st", false):
+		return
+	t.st = true
+	var m: String = D.TICKET[t.k].m
 	if m == "" or s.boost[m] >= D.BOOST_MAX:
 		return
 	s.stamp[m] += 1
@@ -305,7 +339,7 @@ func _stamp(m: String) -> void:
 	s.stamp[m] = 0
 	s.boost[m] += 1
 	sfx.emit("up")
-	_say("%s 상금이 +%d%%가 됐어요%s" % [D.M[m].n, roundi(s.boost[m] * D.BOOST * 100), "! 이 기계는 다 키웠어요" if s.boost[m] == D.BOOST_MAX else ""], 5)
+	_say("%s이 +%d%%가 됐어요%s" % [D.M[m].n + (" 상금" if m != "stock" else "으로 버는 돈"), roundi(s.boost[m] * D.BOOST * 100), "! 이 기계는 다 키웠어요" if s.boost[m] == D.BOOST_MAX else ""], 5)
 	grown.emit(m)
 
 
@@ -317,7 +351,7 @@ func sell(list: Array) -> void:
 	for t in list:
 		v += ticket_value(t)
 	s.sold += list.size()
-	s.cash += v
+	s.floor += v # 돈은 바닥에 쏟아진다. 주워야 내 돈이 된다
 	sold.emit(list, v)
 	pile_changed.emit()
 
@@ -348,8 +382,9 @@ func let_go(sell_it: bool) -> void:
 
 
 func sell_current() -> void:
-	if not ticket_done():
+	if not sellable():
 		return
+	_stamp(s.cur)
 	var t: Dictionary = s.cur
 	s.cur = {}
 	cur_sold.emit()
@@ -363,44 +398,114 @@ func sell_top() -> void:
 
 
 # ───────── 돈 ─────────
-## 바닥에서 구석으로 모은 돈을 받는다. 투입기가 있으면 비율대로 나눈다
+## 바닥에서 주운 돈을 받는다. 빚이 있으면 조금 떼어 갚고, 분배기가 있으면 비율대로 나눈다
 func collect(v: float) -> void:
 	v = minf(v, s.floor)
 	if v <= 0:
 		return
 	s.floor -= v
+	v = _repay(v)
 	var w := v
-	if s.lv.feed:
-		var a: float = v * s.ratio.mach / 100.0
-		s.pot.mach += a
-		w -= a
-	if s.lv.bot:
-		var a: float = v * s.ratio.stock / 100.0
-		s.pot.stock += a
-		w -= a
+	for k in s.share:
+		if sharing(k):
+			var a := minf(floorf(v * s.share[k] / 100.0), maxf(0.0, pot_max(k) - s.pot[k])) # 칸이 차면 나머지는 내 돈으로
+			s.pot[k] += a
+			w -= a
 	s.cash += w
 
 
-func ratio_rest() -> int:
-	return 100 - s.ratio.mach - (s.ratio.stock if s.lv.bot else 0)
+## 번 돈에서 빚을 조금 갚고 남은 돈을 돌려준다
+func _repay(v: float) -> float:
+	if s.debt <= 0:
+		return v
+	var a := mini(s.debt, ceili(v * D.LOAN_CUT))
+	pay_debt(a)
+	return v - a
 
 
-func change_ratio(k: String, d: int) -> void:
-	if d > 0 and ratio_rest() < d:
+func pay_debt(a: int) -> void:
+	s.debt -= a
+	if s.debt <= 0:
+		s.debt = 0
+		s.loan_n = 0
+		sfx.emit("up")
+		_say("빌린 돈을 다 갚았어요! 이제 자물쇠를 풀 수 있어요", 5)
+
+
+## 가진 돈으로 한꺼번에 갚는다. 다음 복권을 살 10원은 남긴다
+func repay_now() -> void:
+	var a := mini(s.debt, int(s.cash) - D.SIZE[0])
+	if a <= 0:
+		sfx.emit("no")
 		return
-	s.ratio[k] = clampi(s.ratio[k] + d, 0, 100)
+	s.cash -= a
+	sfx.emit("cash")
+	pay_debt(a)
+
+
+## 지금 빌리면 [받을 돈, 더해질 갚을 돈]
+func loan() -> Array:
+	var v: int = D.LOAN[s.locks]
+	return [v, roundi(v * D.LOAN_RATE[mini(s.loan_n, D.LOAN_RATE.size() - 1)])]
+
+
+func is_broke() -> bool:
+	return lack > 1.0
+
+
+func borrow() -> bool:
+	if not is_broke():
+		return false
+	var l := loan()
+	lack = 0.0
+	s.cash += l[0]
+	s.debt += l[1]
+	s.loans += 1
+	s.loan_n += 1
+	s.borrowed += l[0]
+	sfx.emit("cash")
+	return true
+
+
+## 이 기계로 돈을 나눠 보낼 수 있는지
+func sharing(k: String) -> bool:
+	return opened(k) and (s.lv.bot if k == "stock" else s.lv.feed) > 0
+
+
+func share_rest() -> int:
+	return s.share.keys().reduce(func(a, k): return a - (s.share[k] if sharing(k) else 0), 100)
+
+
+func change_share(k: String, d: int) -> void:
+	if d > 0 and share_rest() < d:
+		return
+	s.share[k] = clampi(s.share[k] + d, 0, 100)
 	sfx.emit("buy")
 
 
+## 분배기의 칸마다 담을 수 있는 돈: 서른 판쯤
+func pot_max(k: String) -> float:
+	return stock_max() if k == "stock" else price() * 30.0
+
+
+func pots() -> float:
+	return s.pot.values().reduce(func(a, b): return a + b, 0.0)
+
+
 func take_pot() -> void:
-	s.cash += s.pot.mach + s.pot.stock
-	s.pot = {mach = 0.0, stock = 0.0}
+	s.cash += pots()
+	for k in s.pot:
+		s.pot[k] = 0.0
 	sfx.emit("cash")
 
 
 func upgrade(u: Dictionary) -> bool:
 	var c := cost(u)
 	if c < 0:
+		return false
+	if need(u) > s.locks:
+		_say("탈출문의 %d번 자물쇠를 풀면 살 수 있어요" % need(u))
+		sfx.emit("no")
 		return false
 	if s.cash < c:
 		_say("돈이 모자라요")
@@ -409,36 +514,54 @@ func upgrade(u: Dictionary) -> bool:
 	s.cash -= c
 	s.lv[u.id] += 1
 	if u.id == "size":
-		s.big = true
+		s.sz = s.lv.size
 	sfx.emit("big")
-	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 30원짜리 큰 복권을 팔아요. 초록 기계의 화면을 누르면 크기를 바꿔요", auto = "이제 다 긁은 복권은 저절로 팔려요"}.get(u.id, u.n + " 설치!"), 6)
+	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s짜리 복권을 팔아요. 초록 기계의 화면을 누르면 크기를 바꿔요" % D.won(D.SIZE[s.lv.size]), auto = "이제 긁은 복권은 저절로 팔려요. 당첨이 나오면 바로 팔아요", band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 바닥의 돈을 넓게 쓸어 담아요", crane = "크레인이 바닥을 오가며 돈을 모아요", rat = "생쥐가 복권을 사 와서 긁어요. 살 복권은 '자동화'에서 골라요", feed = "모은 돈을 기계에 나눠 넣어요. 비율은 '자동화'에서 정해요", bot = "매매기가 주식을 사고팔아요. 맡길 돈은 '자동화'에서 정해요"}.get(u.id, u.n + " 설치!"), 6)
 	bought.emit(u.id)
 	return true
 
 
 # ───────── 기계 공통 ─────────
-func has_room(m: String) -> bool:
+func has_room(m: String, more := 0) -> bool:
 	match m:
-		"push": return pusher.q < 5 and not pusher.full
-		"plinko": return balls.size() < 6
-		"wheel": return wheel_q.size() < 4
-	return slot_q.size() < 6
+		"push": return pusher.q + more < 5 and not pusher.full
+		"plinko": return balls.size() + more < 6
+		"wheel": return wheel_q.size() + more < 4
+	return slot_q.size() + more < 6
 
 
-## 판돈 한 번 넣기. auto는 투입기가 넣을 때
-## at은 동전 밀기에서 동전을 넣은 가로 자리(0~160). 안 주면 아무 데나 떨어진다
-func feed(m: String, auto := false, at := -1.0) -> bool:
+## 분배기: 칸에 든 돈에서 한 판 값을 관으로 굴려 보낸다. 기계에 닿으면 그때 돌아간다
+func send(m: String) -> bool:
 	var p := price()
-	if not opened(m) or not has_room(m):
+	if not opened(m) or s.pot[m] < p or not has_room(m, pipe.filter(func(q): return q.m == m).size()):
 		return false
-	if auto:
-		if s.pot.mach < p:
-			return false
-		s.pot.mach -= p
-	else:
-		if s.cash < p:
-			return false
-		s.cash -= p
+	s.pot[m] -= p
+	var far: float = D.PIPE_T[m]
+	pipe.append({m = m, p = p, t = far})
+	piped.emit(m, far)
+	return true
+
+
+func _step_pipe(dt: float) -> void:
+	for i in range(pipe.size() - 1, -1, -1):
+		var q := pipe[i]
+		q.t -= dt
+		if q.t <= 0:
+			pipe.remove_at(i)
+			_play(q.m, q.p, true)
+
+
+## 판돈 한 번 넣기
+func feed(m: String) -> bool:
+	var p := price()
+	if not opened(m) or not has_room(m) or s.cash < p:
+		return false
+	s.cash -= p
+	_play(m, p, false)
+	return true
+
+
+func _play(m: String, p: int, auto: bool) -> void:
 	s.plays += 1
 	s.n[m] += 1
 	if not auto or randf() < 0.3:
@@ -483,7 +606,6 @@ func feed(m: String, auto := false, at := -1.0) -> bool:
 			b.auto = auto
 			b.no = s.n.slot
 			slot_q.append(b)
-	return true
 
 
 ## 게이지가 가득 찼으면 비우고 큰 당첨을 준다
@@ -521,7 +643,6 @@ func _note(m: String, mult: float, n: int = s.n[m]) -> void:
 		s.first[m] += mult
 
 
-## 기계가 돈을 바닥에 쏟는다
 ## 기계가 돈을 바닥에 쏟는다. bet은 이번에 건 돈
 func pay(m: String, v: float, bet: float) -> void:
 	v = roundf(v * bonus(m))
@@ -543,16 +664,18 @@ func _step_push(dt: float) -> void:
 	if push_wait > 0 and pusher.q == 0:
 		push_wait -= dt
 		if push_wait <= 0 and s.first.push < D.FIRST_SUM: # 첫 10번 보장
-			var lack: float = D.FIRST_SUM - s.first.push
+			var owe: float = D.FIRST_SUM - s.first.push
 			s.first.push = D.FIRST_SUM
 			sfx.emit("big")
 			popped.emit("첫 손님 보너스!", "push", true)
-			pay("push", lack * s.push_in / D.FIRST, s.push_in / D.FIRST)
-	if quick:
-		if pusher.q > 0:
-			s.floor += s.coin_v * quick_rtp * bonus("push") * pusher.q
-			_note("push", quick_rtp * pusher.q)
-			pusher.q = 0
+			pay("push", owe * s.push_in / D.FIRST, s.push_in / D.FIRST)
+	if quick: # 진짜 물리에서 잰 평균과 빠르기로 대신한다
+		quick_t -= dt
+		if pusher.q > 0 and quick_t <= 0:
+			quick_t = 0.45
+			pusher.q -= 1
+			_note("push", quick_rtp)
+			pay("push", s.coin_v * quick_rtp, s.coin_v)
 		return
 	pusher.t -= dt
 	if pusher.won > 0 and pusher.t <= 0: # 잇달아 떨어진 동전은 모아서 쏟는다
@@ -953,12 +1076,11 @@ func sell_shelf(i: int) -> void:
 
 # ───────── 주식 ─────────
 func buy_stock(part := 1.0, auto := false) -> void:
-	var p := price()
-	var room: float = p * 40.0 - s.inv
-	var a := minf(room, s.pot.stock if auto else floorf(s.cash * part))
-	if a < p * 0.5:
+	var room: float = stock_max() - s.inv
+	var a := floorf(minf(room, s.pot.stock if auto else stock_max() * part))
+	if a < D.SIZE[0] or (not auto and s.cash < a):
 		if not auto:
-			_say("이 판돈에서는 더 살 수 없어요" if room < p else "돈이 모자라요")
+			_say("지금은 더 살 수 없어요. 가진 돈의 절반까지만 살 수 있어요" if room < D.SIZE[0] else "돈이 모자라요")
 			sfx.emit("no")
 		return
 	if auto:
@@ -977,32 +1099,42 @@ func sell_stock(auto := false) -> void:
 	if w > 0:
 		w *= bonus("stock")
 	var v: float = s.inv + w
+	var s_in: float = s.inv
 	popped.emit(("+" if w >= 0 else "-") + D.won(absf(w)), "stock", w >= 0)
 	s.sh = 0.0
 	s.inv = 0.0
 	sfx.emit("cash" if w >= 0 else "down")
+	if w > 0:
+		v = roundf(s_in + _repay(w))
 	if auto: # 자동 매매는 본전을 다시 굴리고, 번 돈만 돈더미로 보낸다
-		s.pot.stock += minf(v, p_stock())
-		v = maxf(0.0, v - p_stock())
+		s.pot.stock += minf(v, s_in)
+		v = maxf(0.0, v - s_in)
 	s.cash += v
 	if v > 0:
 		earned.emit("stock", v)
 
 
-func p_stock() -> float:
-	return price() * 40.0
+## 주식에 넣을 수 있는 돈: 가진 돈의 절반, 많아도 가장 큰 판돈의 STOCK_MAX배
+func stock_max() -> float:
+	return floorf(minf((s.cash + s.inv + s.pot.stock) * 0.5, D.BET_TOP[s.locks] * D.STOCK_MAX))
 
 
 func _step_stock(dt: float) -> void:
-	if s.up_t > 0:
-		s.up_t -= dt
-		if s.up_t <= 0:
+	if not opened("stock"):
+		return
+	s.up_t -= dt
+	if s.up_t <= 0: # 잔잔하다가 가끔 크게 오르거나 내린다
+		if s.up:
 			s.up = 0
+			s.up_t = randf_range(10, 25)
+		else:
+			s.up = 1 if randf() < D.STOCK_UP + D.STOCK_LUCK * s.boost.stock else -1
+			s.up_t = randf_range(8, 16)
 	stock_t += dt
 	if stock_t <= 0.5:
 		return
 	stock_t -= 0.5
-	s.lp += -0.012 * s.lp - 0.0004 + 0.0075 * s.up + (randf() + randf() + randf() - 1.5) * 0.036
+	s.lp += -0.012 * s.lp + 0.0075 * s.up + (randf() + randf() + randf() - 1.5) * 0.036
 	s.lp = clampf(s.lp, -1.4, 1.8)
 	s.px.append(stock())
 	if s.px.size() > 90:
@@ -1010,9 +1142,9 @@ func _step_stock(dt: float) -> void:
 	if s.lv.bot:
 		if s.sh > 0:
 			var r: float = s.sh * stock() / s.inv
-			if (r > 1.18 and s.up == 0) or r > 1.6 or r < 0.75:
+			if (r > 1.06 and s.up <= 0) or r > 1.6 or r < 0.82:
 				sell_stock(true)
-		if s.pot.stock >= price() and (s.up > 0 or s.lp < -0.06):
+		elif s.pot.stock >= D.SIZE[0] and (s.up > 0 or (s.up == 0 and s.lp < -0.08)):
 			buy_stock(1.0, true)
 
 
@@ -1033,11 +1165,12 @@ func step(dt: float) -> void:
 		feed_t -= fast
 		if feed_t <= 0:
 			feed_t = D.FEED_TIME[s.lv.feed]
-			var o := open_machines().filter(func(m): return not s.off.has(m))
+			var o := open_machines()
 			for i in o.size():
 				turn += 1
-				if feed(o[turn % o.size()], true):
+				if send(o[turn % o.size()]):
 					break
+	_step_pipe(fast)
 	_step_push(dt)
 	_step_balls(fast)
 	_step_wheel(fast)
@@ -1058,66 +1191,76 @@ func step(dt: float) -> void:
 	_step_broke(dt)
 
 
-## 쥐: 더미에서 한 장 물고 판매기로 간다. 절반 지점에서 물고, 끝에서 판다
+## 쥐: 고른 복권을 사 와서 한 칸씩 긁는다. 사람이 긁거나 옮기는 동안은 비켜 준다
 func _step_rat(dt: float) -> void:
-	if not s.lv.rat:
+	if not s.lv.rat or not s.rat_on or my_hand:
+		rat.i = -1
 		return
-	if rat.is_empty():
-		if s.pile.is_empty() or hold_pile:
-			return
-		rat = {t = 0.0, card = {}}
+	if s.cur.is_empty():
+		rat.i = -1
+		rat.buy += dt
+		if rat.buy > 0.8 and s.pile.size() < 10:
+			rat.buy = 0.0
+			if s.cash >= size():
+				buy(s.rat_kind if s.rat_kind == "cash" or opened(D.TICKET[s.rat_kind].m) else "cash")
+		return
+	if sellable():
+		rat.i = -1
+		if not s.lv.auto and s.pile.size() < 10:
+			stack_ticket()
+		return
+	if rat.i < 0 or s.cur.open[rat.i]:
+		rat.i = s.cur.open.find(false)
+		rat.t = 0.0
 	rat.t += dt / D.RAT_TIME[s.lv.rat]
-	if rat.t >= 0.45 and rat.card.is_empty():
-		if s.pile.is_empty() or hold_pile:
-			rat.t = 0.44
-			if s.pile.is_empty():
-				rat = {}
-			return
-		rat.card = s.pile.pop_back()
-		pile_changed.emit()
 	if rat.t >= 1.0:
-		sell([rat.card])
-		rat = {}
+		scratcher.call(rat.i)
+		rat.i = -1
 
 
-## 복권 자동 판매: 다 긁은 복권과 더미의 복권을 한 장씩 판매기로 보낸다
+## 복권 자동 판매: 긁은 복권과 더미의 복권을 한 장씩 판매기로 보낸다
 func _step_auto(dt: float) -> void:
-	if not s.lv.auto or hold_pile or not (ticket_done() or s.pile.size() > 0):
+	if not s.lv.auto or hold_pile or not (sellable() or s.pile.size() > 0):
 		auto_t = 0.0
 		return
 	auto_t += dt
 	if auto_t < D.AUTO_TIME:
 		return
 	auto_t = 0.0
-	if ticket_done():
+	if sellable():
 		sell_current()
 	else:
 		sell([s.pile.pop_back()])
 
 
-## 살 돈도 긁을 복권도 없으면 공짜 복권을 준다
+## 가진 것을 모두 합쳐도 가장 싼 복권 한 장을 못 사면 대출을 권한다. 바닥에 주울 돈이 남았으면 아직 아니다
 func _step_broke(dt: float) -> void:
-	var busy: bool = not s.cur.is_empty() or not s.q.is_empty() or not s.pile.is_empty() or not hand.is_empty() or not rat.is_empty() or s.sh > 0 \
+	var busy: bool = not s.q.is_empty() or (not s.cur.is_empty() and not sellable()) \
 		or not spin.is_empty() or not slot_q.is_empty() or not wheel.is_empty() or not wheel_q.is_empty() or not balls.is_empty() \
-		or pusher.live or pusher.q > 0 or pusher.won > 0 or s.floor >= 1 or push_wait > 0
-	if s.cash >= D.SIZE[0] or busy or s.pot.mach + s.pot.stock >= D.SIZE[0]:
-		s.broke = 0.0
+		or pusher.live or pusher.q > 0 or pusher.won > 0 or push_wait > 0
+	if busy or worth() >= D.SIZE[0]:
+		lack = 0.0
 		return
-	s.broke += dt
-	if s.broke > 1.5:
-		s.broke = 0.0
-		s.free += 1
-		_say("돈이 떨어졌네요. 공짜 복권을 한 장 줄게요. 꽝은 없어요!", 6)
-		sfx.emit("buy")
-		_give("cash", D.SIZE[0], true)
+	var was := lack
+	lack += dt
+	if was <= 1.0 and lack > 1.0:
+		broke.emit()
+
+
+## 지금 쓸 수 있거나 곧 쓸 수 있는 돈
+func worth() -> float:
+	var v: float = s.cash + s.floor + pots() + s.sh * stock()
+	for t in s.pile + hand + ([s.cur] if sellable() else []):
+		v += ticket_value(t)
+	return v
 
 
 # ───────── 저장 ─────────
-## 저장할 내용. 돌아가던 기계에 든 돈은 지갑으로, 나오던 캡슐과 쥐가 문 복권은 돌려준다
+## 저장할 내용. 돌아가던 기계에 든 돈은 지갑으로, 나오던 캡슐은 돌려준다
 func snapshot() -> Dictionary:
 	var c := s.duplicate(true)
 	var back := 0.0
-	for b in balls + slot_q + wheel_q:
+	for b in balls + slot_q + wheel_q + pipe:
 		back += b.p
 	if not spin.is_empty():
 		back += spin.p
@@ -1128,8 +1271,6 @@ func snapshot() -> Dictionary:
 	if not cap.is_empty():
 		c.item = cap.it
 	c.pile.append_array(hand.duplicate(true))
-	if not rat.is_empty() and not rat.card.is_empty():
-		c.pile.append(rat.card)
 	return c
 
 
@@ -1143,10 +1284,15 @@ func restore(d: Variant) -> bool:
 			if typeof(d[k]) != typeof(f[k]):
 				return false
 			f[k] = d[k]
-	for k in ["lv", "boost", "stamp", "n", "first", "gauge", "ratio", "pot"]:
+	for k in ["lv", "boost", "stamp", "n", "first", "gauge", "share", "pot"]:
 		f[k].merge(fresh()[k])
 	for u in D.UP: # 단계는 지금 있는 데까지만
 		f.lv[u.id] = clampi(int(f.lv[u.id]), 0, u.cost.size())
+	if d.get("big") == true: # 0.10판의 큰 복권
+		f.sz = 1
+	f.sz = clampi(f.sz, 0, f.lv.size)
+	f.bet = clampi(f.bet, 0, D.BET.size() - 1)
+	f.locks = clampi(f.locks, 0, D.LOCKS.size())
 	reset()
 	s = f
 	ticket_changed.emit()

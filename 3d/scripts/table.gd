@@ -2,7 +2,7 @@ extends Control
 ## 룰렛 베팅판. 실제 유럽식 판처럼 숫자, 숫자 사이의 선, 바깥 칸을 눌러 건다
 
 const D := preload("res://scripts/data.gd")
-const C := Vector2(50, 46) ## 숫자 한 칸
+const C := Vector2(50, 38) ## 숫자 한 칸
 const X0 := 50.0 ## 0번 칸의 너비
 var game: RefCounted
 var font: Font = preload("res://fonts/Galmuri11.ttf")
