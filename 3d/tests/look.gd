@@ -61,11 +61,11 @@ func run() -> void:
 		main.ui.close()
 		match w:
 			"start":
-				main.game.buy("cash")
+				main.game.buy()
 				await wait(20)
 			"play", "play0": # 0은 자물쇠를 풀기 전
 				rich(1 if w == "play" else 0)
-				main.game.buy("cash", 3)
+				main.game.buy(3)
 				main.held = true
 				main.mouse = main.cam.unproject_position(Vector3(-0.05, 0.76, 0.27))
 				await wait(12)
@@ -126,7 +126,7 @@ func run() -> void:
 				await wait(20)
 			"sell": # 저절로 팔리는 차례
 				rich()
-				main.game.buy("cash")
+				main.game.buy()
 				await wait(10)
 				for i in 6: main.ticket.reveal(i)
 				for k in 4:
@@ -153,7 +153,7 @@ func run() -> void:
 				main.game.s.lv.merge({scratch = 2, rat = 2, feed = 2, crane = 3}, true)
 				main.game.s.share.slot = 25
 				main.game.s.pot.slot = 5000.0
-				main.game.buy("cash", 6)
+				main.game.buy(6)
 				await wait(200)
 				await shot("mech_0")
 				await wait(150)
@@ -174,17 +174,23 @@ func run() -> void:
 			"tickets": # 복권 세 종류
 				rich()
 				main.game.s.locks = 3
-				main.game.s.cash = 1e6
-				for q in [["cash", "", 0], ["cash", "slot", 1], ["cash", "push", 2], ["cash", "", 3], ["cash", "wheel", 4], ["cash", "plinko", 0], ["cash", "max", 1]]:
+				main.game.s.cash = 1e9
+				main.game.s.lv.size = 4
+				seed(5)
+				for i in 5:
 					main.game.s.cur = {}
 					main.game.s.q = []
-					main.game.buy(q[0], [1, 5, 30, 500, 1, 1, 1, 1][q[2]], 0)
-					main.game.s.cur.merge({p = D.SIZE[q[2]], up = q[1], upo = q[1] == "max"}, true)
+					main.game.buy([1, 5, 30, 500, 1][i], i)
+					main.game.s.cur.merge({up = ["", "slot", "push", "wheel", "plinko"][i], upo = false}, true)
 					main.ticket.refresh()
-					for i in [0, 3]: main.ticket.reveal(i)
-					if q[2] > 0 and q[1] != "max": main.ticket.reveal(6)
 					await wait(20)
-					await shot("ticket_%s_%s%d" % q)
+					await shot("ticket_%d_a" % i)
+					for q in main.game.s.cur.open.size():
+						if q % 5 < 3 and not (i == 3 and main.game.s.cur.games[q].bad): main.ticket.reveal(q)
+					if i > 0: main.ticket.reveal(12)
+					await wait(20)
+					await shot("ticket_%d_b" % i)
+				main.game.s.sz = 3
 				main.game.s.many = 7
 				main.ui.show_panel("tickets")
 				await wait(6)
@@ -195,7 +201,7 @@ func run() -> void:
 				rich(0)
 				main.testing = true
 				main.set_speed(4)
-				main.game.buy("cash")
+				main.game.buy()
 				await wait(20)
 				await shot("testing_a")
 				main.ui.show_panel("test")
@@ -280,7 +286,7 @@ func run() -> void:
 			_:
 				rich(3 if ":" in w else 1)
 				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all
-					main.game.buy("cash")
+					main.game.buy()
 					for i in 4:
 						main.game.open_game(i)
 					for c in main.UI.CMD:
@@ -290,7 +296,7 @@ func run() -> void:
 				elif w.begins_with("win"): # 당첨 효과. 예: win-slot-4
 					var m: String = w.get_slice("-", 1)
 					var k := int(w.get_slice("-", 2))
-					main.game.buy("cash")
+					main.game.buy()
 					main.game.lit = {k = [4, 2, 1, 1, 0][k], t = 0.6}
 					if m == "slot":
 						main.game.reel = main.Game.slot_line(main.game.strips(), D.SEVEN)
@@ -322,7 +328,7 @@ func run() -> void:
 				elif w == "rat":
 					main.game.s.deco = range(8).map(func(i): return {i = i, v = 9.0})
 					main.game.s.lv.rat = 1
-					main.game.buy("cash")
+					main.game.buy()
 					main.game.s.lv.crane = 1
 					main.deco.refresh()
 					main.game.s.pile = [{k = "cash", p = 10, open = [], games = []}, {k = "cash", p = 10, open = [], games = []}]

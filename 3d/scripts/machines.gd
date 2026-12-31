@@ -581,7 +581,7 @@ func _seller() -> void:
 	info.seller = K.label(f, "복권 판매", 0.085, Color(0.45, 1.0, 0.6), Vector3(0, 0.23, 0.038), Vector3.ZERO, 1.6)
 	info.total = K.label(f, "", 0.05, Color(0.45, 1.0, 0.6), Vector3(0, 0.196, 0.038), Vector3.ZERO, 1.4)
 	# 누르는 칸: 사기와 고르기. [이름, 색, 글, 자리, 크기]
-	for q in [["cash", Color(1.0, 0.5, 0.3), "복권 사기", Vector2(0, 0.088), BUY_KEY], ["pick", Color(0.85, 0.85, 0.7), "가격, 장수 고르기", Vector2(0, -0.042), PICK_KEY]]:
+	for q in [["ticket", Color(1.0, 0.5, 0.3), "복권 사기", Vector2(0, 0.088), BUY_KEY], ["pick", Color(0.85, 0.85, 0.7), "종류, 장수 고르기", Vector2(0, -0.042), PICK_KEY]]:
 		var at := Vector3(q[3].x, q[3].y, 0.03)
 		buys[q[0]] = K.box(f, Vector3(q[4].x, q[4].y, 0.03), K.glow(q[1], 0.55), at).material_override
 		K.label(f, q[2], 0.095 if q[0] != "pick" else 0.058, Color(0.05, 0.03, 0.03), at + Vector3(0, 0, 0.018))
@@ -747,7 +747,7 @@ func _process(dt: float) -> void:
 		info[m].text = "" if not open else "+%d%%" % (s.boost[m] * 10)
 	for i in info.lcd.size():
 		info.lcd[i].text = D.won(game.gacha_cost(i))
-	buys.cash.emission_energy_multiplier = 0.55 if s.cash >= game.size() * game.many() else 0.12
+	buys.ticket.emission_energy_multiplier = 0.55 if s.cash >= game.size() * game.many() else 0.12
 	jolt = maxf(0.0, jolt - dt * 2.5)
 	node.seller.rotation.z = sin(t * 60.0) * 0.012 * jolt
 	sold_t -= dt

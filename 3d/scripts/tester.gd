@@ -6,6 +6,7 @@ extends RefCounted
 const D := preload("res://scripts/data.gd")
 const BUY := 2.6 ## 복권 한 장을 사서 자리 잡기까지 (초). 아래 값은 모두 짐작한 손 빠르기다
 const SCRATCH: Array[float] = [19.0, 5.6, 4.2] ## 긁개 단계마다 한 장을 다 긁는 데
+const SPARE: Array[int] = [1, 2, 4, 8, 20] ## 복권 종류마다 이만큼 살 돈이 있을 때 산다. 위험할수록 여유가 있어야 한다
 const SELL := 3.9 ## 끌어다 팔기
 const FEED := 0.8 ## 기계에 한 번 넣기
 const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 쓸기: 빗자루, 큰 빗자루
@@ -38,9 +39,9 @@ func sweep_up(v: float) -> void:
 ## 살 수 있는 가장 비싼 것으로 한 장. 사람이 골라 둔 가격과 장수는 바꾸지 않는다
 func _buy() -> bool:
 	var i: int = game.s.lv.size
-	while i > 0 and game.s.cash < D.SIZE[i]:
+	while i > 0 and game.s.cash < D.SIZE[i] * SPARE[i]:
 		i -= 1
-	return game.buy("cash", 1, i)
+	return game.buy(1, i)
 
 
 func _target() -> String:
@@ -76,8 +77,12 @@ func step(dt: float) -> void:
 		return
 	var m := _target()
 	if not busy_mech and not s.cur.is_empty() and game.next_cell() >= 0: # 긁기
-		open_one.call(game.next_cell())
-		t = SCRATCH[s.lv.brush] / 7.0
+		var n: int = game.next_cell()
+		open_one.call(n)
+		t = SCRATCH[s.lv.brush] / (s.cur.open.size() + 1) if s.cur.k != "dodge" else 1.5 if n < 12 else 0.6
+	elif game.sellable() and s.lv.rat and not busy_mech: # 옆에 쌓아 두면 쥐가 판다
+		game.stack_ticket()
+		t = 0.5
 	elif game.sellable() and not s.lv.rat:
 		game.sell_current()
 		t = SELL

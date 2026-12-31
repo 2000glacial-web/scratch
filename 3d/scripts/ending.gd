@@ -130,7 +130,7 @@ func _build() -> void:
 	# 버려진 꽝 복권
 	for i in 7:
 		var tm := StandardMaterial3D.new()
-		tm.albedo_texture = load("res://art/ticket_%s.png" % ["cash", "slot", "push", "wheel"][i % 4])
+		tm.albedo_texture = load("res://art/ticket_%s.png" % ["cash", "count", "lucky", "jack"][i % 4])
 		tm.albedo_color = Color(0.7, 0.65, 0.6)
 		var st: int = [1, 3, 4, 7, 9, 10, 12][i]
 		K.plane(set_, Vector2(0.24, 0.15), tm, Vector3([0.5, -0.6, 0.1, 0.7, -0.4, 0.3, -0.7][i], st * 0.2 + 0.207, -0.28 - st * 0.32), Vector3(-90, i * 47, 0))

@@ -5,6 +5,7 @@ const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Table := preload("res://scripts/table.gd")
 const Ticket := preload("res://scripts/ticket.gd")
+const Cards := preload("res://scripts/cards.gd")
 const INK := Color("17120f")
 const AMBER := Color("ffb84a")
 const CREAM := Color("f3e6c8")
@@ -948,7 +949,7 @@ func _pick(name_: String, list: Array, now: Variant, f: Callable, ok: Callable) 
 
 ## 복권 고르기: 가격마다 복권 모습을 보고 고르고, 장수를 정하고, 산다
 func _p_tickets() -> void:
-	head("복권 고르기", "가격과 장수는 다시 바꿀 때까지 그대로예요.")
+	head("복권 고르기", "종류와 장수는 다시 바꿀 때까지 그대로예요. 비쌀수록 더 위험하고, 더 크게 터져요.")
 	var s: Dictionary = game.s
 	var r := HBoxContainer.new()
 	r.add_theme_constant_override("separation", 10)
@@ -958,7 +959,7 @@ func _p_tickets() -> void:
 		var b := button("", func(): game.set_size(i); again())
 		b.name = "price%d" % i
 		b.disabled = not have
-		b.custom_minimum_size = Vector2(158, 152)
+		b.custom_minimum_size = Vector2(158, 176)
 		if i == mini(s.sz, s.lv.size):
 			for st in ["normal", "hover", "pressed"]:
 				b.add_theme_stylebox_override(st, box(Color("7a4a12"), AMBER, 3, 9))
@@ -967,12 +968,12 @@ func _p_tickets() -> void:
 		v.mouse_filter = MOUSE_FILTER_IGNORE
 		b.add_child(v)
 		var pic := TextureRect.new()
-		pic.texture = load("res://art/ticket_cash.png")
+		pic.texture = load("res://art/ticket_%s.png" % D.KINDS[i])
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.custom_minimum_size = Vector2(142, 89)
 		pic.mouse_filter = MOUSE_FILTER_IGNORE
 		var foil := TextureRect.new()
-		foil.texture = load("res://art/foil.png")
+		foil.texture = load("res://art/foil_%s.png" % D.KINDS[i])
 		foil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		foil.position = Vector2(4, 35.5)
 		foil.size = Vector2(134, 50)
@@ -989,9 +990,12 @@ func _p_tickets() -> void:
 		pic.add_child(pl)
 		pic.modulate = Color.WHITE if have else Color(0.35, 0.35, 0.35)
 		v.add_child(pic)
-		var l := label("최고 " + Ticket.short(D.SIZE[i] * D.TICKET.cash.prize[-1][0]) if have else "상점에서 들여와요", 17 if have else 15, CREAM if have else DIM)
+		var l := label(D.TICKET[D.KINDS[i]].n, 19, CREAM if have else DIM)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
+		var l2 := label("위험 " + D.TICKET[D.KINDS[i]].risk if have else "상점에서 들여와요", 15, DIM)
+		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l2)
 		r.add_child(b)
 	var q := HBoxContainer.new()
 	q.add_theme_constant_override("separation", 8)
@@ -1016,19 +1020,19 @@ func _p_tickets() -> void:
 	var go := HBoxContainer.new()
 	go.add_theme_constant_override("separation", 12)
 	body.add_child(go)
-	for k in D.TICKET:
-		var b := button("%s 사기" % D.TICKET[k].n, func(): if game.buy(k): close())
-		b.add_theme_font_size_override("font_size", 24)
-		go.add_child(b)
-		live.append(func(): b.disabled = s.cash < game.size() * game.many())
+	var kind: String = D.KINDS[mini(s.sz, s.lv.size)]
+	var buy_ := button("%s 사기" % D.TICKET[kind].n, func(): if game.buy(): close())
+	buy_.add_theme_font_size_override("font_size", 24)
+	go.add_child(buy_)
+	live.append(func(): buy_.disabled = s.cash < game.size() * game.many())
 	live.append(func():
 		var n: int = game.many()
 		var all_: float = game.size() * n
 		now.text = D.comma(n) + "장"
 		sum.text = "모두 %s   (가진 돈 %s)" % [D.won(all_), D.won(s.cash)] + ("  돈이 모자라요" if all_ > s.cash else "")
 		sum.add_theme_color_override("font_color", CREAM if all_ <= s.cash else Color("ff8a70")))
-	var pr := D.TICKET.cash.prize.map(func(z): return "%s %s%%" % ["본전" if z[0] == 1 else "%d배" % z[0], D.short(z[1] * 100.0)])
-	body.add_child(label("돈: %s\n강화: 돈과 따로 %d%%, 나온 기계의 상금 +%d%% (기계마다 %d번까지)" % ["  ".join(pr), roundi(D.UP_CHANCE * 100), roundi(D.BOOST * 100), D.BOOST_MAX], 17, DIM, 760))
+	body.add_child(label("%s. 최고 %s" % [Cards.rule(kind, game.size()), Ticket.short(game.size() * Cards.top(kind))], 20, CREAM, 820))
+	body.add_child(label("%s\n강화: 돈과 따로 %d%%, 나온 기계의 상금 +%d%% (기계마다 %d번까지)" % [Cards.odds(kind), roundi(D.UP_CHANCE * 100), roundi(D.BOOST * 100), D.BOOST_MAX], 17, DIM, 820))
 
 
 func _p_intro() -> void:

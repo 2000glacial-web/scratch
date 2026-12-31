@@ -2,6 +2,7 @@ extends RefCounted
 ## 게임 규칙. 그림과 소리는 모르고, 일어난 일을 signal로 알려 준다.
 
 const D := preload("res://scripts/data.gd")
+const Cards := preload("res://scripts/cards.gd")
 
 signal sfx(name: String)
 signal said(text: String, seconds: float)
@@ -306,72 +307,46 @@ func ticket_done(t: Dictionary = s.cur) -> bool:
 	return not t.is_empty() and not t.open.has(false) and t.upo
 
 
-## 다음에 긁을 칸: 0~5는 그림 칸, 6은 강화 칸. 당첨이 나왔으면 강화 칸만 본다. 없으면 -1
+## 긁는 기계가 다음에 긁을 칸. 돈이 정해졌으면 강화 칸만 보고, 더 긁을 것이 없으면 -1
 func next_cell() -> int:
 	if s.cur.is_empty():
 		return -1
-	if not sellable():
+	if not ended() and not (s.cur.k == "dodge" and Cards.safe(s.cur) >= D.DODGE_STOP): # 꽝 피하기는 정해 둔 데서 멈춘다
 		return s.cur.open.find(false)
-	return -1 if s.cur.upo else 6
+	return -1 if s.cur.upo else Cards.UP
 
 
-## 당첨이 나왔거나 다 긁어서 팔 수 있는지. 한 장에 당첨은 하나뿐이라 나머지 칸은 안 긁어도 된다
+## 더 긁어도 돈이 달라지지 않는지 (당첨이 나왔거나, 꽝이거나, 다 긁었거나)
+func ended(t: Dictionary = s.cur) -> bool:
+	return not t.is_empty() and Cards.ended(t)
+
+
+## 팔 수 있는지. 꽝 피하기는 한 칸이라도 피했으면 언제든 멈추고 팔 수 있다
 func sellable(t: Dictionary = s.cur) -> bool:
-	return not t.is_empty() and (not t.open.has(false) or range(6).any(func(i): return t.open[i] and t.games[i].t == "won"))
+	return ended(t) or (not t.is_empty() and t.k == "dodge" and Cards.safe(t) > 0)
 
 
 func ticket_value(t: Dictionary) -> float:
-	var a := 0.0
-	for i in t.games.size():
-		if t.open[i]:
-			a += t.games[i].v
-	return a
+	return Cards.value(t)
 
 
 func _say(text: String, seconds := 3.5) -> void:
 	said.emit(text, seconds)
 
 
-# ───────── 복권: 게임 6개, 그림 2개가 같으면 당첨 ─────────
-## 표의 확률대로 상금을 뽑는다
-static func _prize(k: String) -> int:
-	var r := randf()
-	for z in D.TICKET[k].prize:
-		r -= z[1]
-		if r < 0:
-			return z[0]
-	return 0
-
-
-func _make_games(k: String, p: int) -> Array:
-	var v := _prize(k) * p
-	var pics: Array = D.PICS[k]
-	var out := []
-	for i in 6:
-		var g := {t = "x", v = 0.0, a = pics.pick_random(), b = 0}
-		if i == 0 and v > 0:
-			g.t = "won"
-			g.v = float(v)
-			g.b = g.a
-		else: # 꽝인 칸: 그림이 다르다
-			g.b = pics[(pics.find(g.a) + 1 + randi() % (pics.size() - 1)) % pics.size()]
-			g.lv = p * D.TICKET[k].prize.pick_random()[0]
-		out.append(g)
-	out.shuffle()
-	return out
-
-
+# ───────── 복권 (종류마다 다른 규칙은 cards.gd) ─────────
 ## 강화 칸: 돈 당첨과 상관없이 따로 뽑는다. 열린 기계 가운데 덜 키운 것에서만 나온다
-func _roll_up(k: String) -> String:
-	var l: Array = D.TICKET[k].ups.filter(func(m): return opened(m) and s.boost[m] < D.BOOST_MAX)
+func _roll_up() -> String:
+	var l: Array = D.PLAY.filter(func(m): return opened(m) and s.boost[m] < D.BOOST_MAX)
 	if l.is_empty():
 		return "max"
 	return l.pick_random() if randf() < D.UP_CHANCE else ""
 
 
-## 복권 사기. n장을 한 번에, i는 가격의 번호. 돈이 모자라면 하나도 사지 않는다
-func buy(k: String, n := many(), i: int = mini(s.sz, s.lv.size)) -> bool:
-	var p: int = D.SIZE[i]
+## 복권 사기. n장을 한 번에, i는 종류의 번호. 돈이 모자라면 하나도 사지 않는다
+func buy(n := many(), i: int = mini(s.sz, s.lv.size)) -> bool:
+	var k := D.KINDS[i]
+	var p := D.SIZE[i]
 	if s.cash < p * n:
 		_say("돈이 모자라요. %s은 %s이에요%s" % ["한 장" if n == 1 else D.comma(n) + "장", D.won(p * n), "\n초록 기계의 화면을 누르면 더 싼 복권을 고를 수 있어요" if i > 0 or n > 1 else ""])
 	else:
@@ -397,13 +372,16 @@ func _deal() -> void:
 	if b.has("t"): # 옛 저장본에서 온 복권
 		s.cur = b.t
 		return
-	var up := _roll_up(b.k)
-	s.cur = {k = b.k, p = b.p, no = s.made - waiting(), open = [false, false, false, false, false, false], games = _make_games(b.k, b.p), up = up, upo = up == "max"}
+	var open := []
+	open.resize(Cards.cells(b.k))
+	open.fill(false)
+	var up := _roll_up()
+	s.cur = {k = b.k, p = b.p, no = s.made - waiting(), open = open, games = Cards.make(b.k, b.p), up = up, upo = up == "max"}
 
 
 ## 팔 수 있는 복권은 옆에 쌓고 다음 복권을 놓는다
 func next_ticket() -> void:
-	if sellable() and s.cur.upo and not s.q.is_empty():
+	if ended() and s.cur.upo and not s.q.is_empty():
 		stack_ticket()
 		return
 	if s.cur.is_empty() and not s.q.is_empty():
@@ -424,25 +402,32 @@ func stack_ticket() -> void:
 
 func open_game(i: int) -> void:
 	var t: Dictionary = s.cur
-	if t.is_empty() or (t.upo if i == 6 else t.open[i]):
+	if t.is_empty() or (t.upo if i == Cards.UP else t.open[i]):
 		return
-	if i == 6: # 강화 칸
+	if i == Cards.UP:
 		t.upo = true
 		if t.up == "":
 			sfx.emit("blank")
 		_grow(t)
 		return
+	var was := Cards.ended(t)
+	var had := Cards.value(t)
 	t.open[i] = true
-	var g: Dictionary = t.games[i]
+	if t.k == "dodge" and not was: # 끝난 뒤에 열리는 칸은 보여 주기만 한다
+		if t.games[i].bad:
+			t.bust = true
+		else:
+			t.safe = t.get("safe", 0) + 1
 	game_opened.emit(i)
-	if g.t == "won":
-		var m: float = g.v / t.p
+	var v := Cards.value(t)
+	if v > had:
+		var m: float = v / t.p
 		sfx.emit("jack" if m >= 50 else "big" if m >= 5 else "hit")
-		popped.emit("+" + D.won(g.v), "ticket", true)
+		popped.emit("+" + D.won(v), "ticket", true)
 		if m >= 50:
 			boomed.emit(1.0, 0.5)
 	else:
-		sfx.emit("blank")
+		sfx.emit("no" if t.get("bust", false) and not was else "blank")
 
 
 ## 강화 칸에서 나온 기계를 키운다. 안 긁고 팔거나 쌓아도 잃지 않는다
@@ -670,7 +655,7 @@ func upgrade(u: Dictionary) -> bool:
 	s.cash -= c
 	s.lv[u.id] += 1
 	sfx.emit("big")
-	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s짜리 복권도 팔아요. 초록 기계의 화면을 눌러 골라요" % D.won(D.SIZE[s.lv.size]), band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈더미가 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요"}.get(u.id, u.n + " 설치!") + _later(u.id), 6)
+	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s 복권도 팔아요. 초록 기계의 화면을 눌러 골라요" % D.TICKET[D.KINDS[s.lv.size]].n, band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈더미가 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요"}.get(u.id, u.n + " 설치!") + _later(u.id), 6)
 	bought.emit(u.id)
 	return true
 
@@ -1300,7 +1285,7 @@ func _step_mech(dt: float) -> void:
 
 ## 테이블에서 치워도 되는 복권인지. 사람이 긁는 중에는 다 긁을 때까지 둔다 (당첨만 먼저 사라지면 꽝만 나오는 것처럼 보인다)
 func _tidy_ok() -> bool:
-	return not my_hand and (ticket_done() or (sellable() and s.cur.upo and s.lv.scratch > 0 and s.mech_on))
+	return not my_hand and (ticket_done() or (not s.cur.is_empty() and next_cell() < 0 and s.lv.scratch > 0 and s.mech_on))
 
 
 ## 다 열렸는데 당첨이 없는 복권. 손에 긁개를 쥐고 있어도 저절로 옆에 쌓인다
@@ -1459,10 +1444,10 @@ func restore(d: Variant) -> bool:
 
 ## 0.12판까지의 여섯 가지 복권을 지금 모양으로. 기계 복권이었으면 강화 칸에 그 기계를 넣어 준다
 func _old_ticket(t: Dictionary) -> Dictionary:
-	if not t.has("up"):
-		var m: String = t.k if t.k != "cash" else ""
-		t.up = "" if t.get("st", false) or not t.open.has(false) else m if m != "" else _roll_up("cash")
-		t.upo = t.up == "max" or not t.open.has(false)
-	if not D.TICKET.has(t.k):
-		t.k = "cash"
+	if t.has("up"):
+		return t
+	var m: String = t.k if t.k != "cash" else ""
+	t.up = "" if t.get("st", false) or not t.open.has(false) else m if m != "" else _roll_up()
+	t.upo = t.up == "max" or not t.open.has(false)
+	t.k = "cash" # 그때는 모두 짝 맞추기였다
 	return t

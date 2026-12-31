@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://x50keh8u1nv1"
-path="res://.godot/imported/ticket_stock.png-d499fbcb78e2201a2179763020cd12a4.ctex"
+uid="uid://qnx8cy6pxht8"
+path="res://.godot/imported/foil_dodge.png-78156b3913ff7e93d5910e6ef758bc8e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ticket_stock.png"
-dest_files=["res://.godot/imported/ticket_stock.png-d499fbcb78e2201a2179763020cd12a4.ctex"]
+source_file="res://art/foil_dodge.png"
+dest_files=["res://.godot/imported/foil_dodge.png-78156b3913ff7e93d5910e6ef758bc8e.ctex"]
 
 [params]
 

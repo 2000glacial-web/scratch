@@ -3,6 +3,7 @@ extends Node3D
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
+const Cards := preload("res://scripts/cards.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
 const Helpers := preload("res://scripts/helpers.gd")
@@ -385,7 +386,7 @@ func _model(id: String, n: Node3D) -> void:
 		"size": # 보통 복권 앞에 세운 큰 복권
 			for i in 2:
 				var m := StandardMaterial3D.new()
-				m.albedo_texture = load("res://art/ticket_%s.png" % ["slot", "cash"][i])
+				m.albedo_texture = load("res://art/ticket_%s.png" % ["cash", "count"][i])
 				m.albedo_color = Color(0.75, 0.75, 0.75)
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 				var big: float = [0.62, 1.0][i]
@@ -502,7 +503,8 @@ func info(id: String) -> Array:
 			note = i[1]
 		"size":
 			if c > 0:
-				name_ = "%s 복권" % D.won(D.SIZE[lv + 1])
+				name_ = "%s 복권" % D.TICKET[D.KINDS[lv + 1]].n
+				note = "한 장 %s. %s" % [D.won(D.SIZE[lv + 1]), Cards.rule(D.KINDS[lv + 1], D.SIZE[lv + 1])]
 		"rat":
 			if lv and c > 0:
 				name_ += " %d단계" % (lv + 1)

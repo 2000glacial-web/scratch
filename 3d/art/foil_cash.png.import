@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4lhto17lvyoa"
-path="res://.godot/imported/foil.png-ea78a996935dd134e0152fe37537825f.ctex"
+uid="uid://di8s6jtbvr7hy"
+path="res://.godot/imported/foil_cash.png-34a80430c08724ccc47e00ed461085f2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/foil.png"
-dest_files=["res://.godot/imported/foil.png-ea78a996935dd134e0152fe37537825f.ctex"]
+source_file="res://art/foil_cash.png"
+dest_files=["res://.godot/imported/foil_cash.png-34a80430c08724ccc47e00ed461085f2.ctex"]
 
 [params]
 

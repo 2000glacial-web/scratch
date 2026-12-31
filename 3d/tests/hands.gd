@@ -192,7 +192,7 @@ func run() -> void:
 	if a.size() and a[0] == "scaled": # 큰 화면에서도 누른 자리가 맞는지
 		root.size = Vector2i(2560, 1080)
 		await wait(5)
-		var p := find("buy_cash")
+		var p := find("buy_ticket")
 		var w: Vector2 = root.get_screen_transform() * p
 		for down in [true, false]:
 			var e := InputEventMouseButton.new()
@@ -211,7 +211,7 @@ func run() -> void:
 
 
 func basic() -> void:
-	for id in ["tool", "buy_cash", "size", "seller", "push", "plinko", "wheel", "slot", "heap", "floor"]:
+	for id in ["tool", "buy_ticket", "size", "seller", "push", "plinko", "wheel", "slot", "heap", "floor"]:
 		var p := find(id)
 		check("누를 수 있음: " + id, p.x >= 0, str(p))
 	check("복권 단추가 그림과 맞음", buttons_ok())
@@ -234,7 +234,7 @@ func basic() -> void:
 	await key(KEY_LEFT)
 	check("정면으로 돌아옴", main.view == 0 and main.yaw == 0.0)
 	# 복권
-	await click(find("buy_cash"))
+	await click(find("buy_ticket"))
 	check("복권 사기", s.cash == D.START - 10 and s.cur.k == "cash")
 	await click(find("ticket"))
 	check("동전 없이는 못 긁음", s.cur.open.count(true) == 0 and not main.held)
@@ -247,8 +247,8 @@ func basic() -> void:
 	await swing()
 	check("켜면 휘두르기만 해도 긁힘", s.cur.open.count(true) > 0, str(s.cur.open))
 	await click(at(Vector3(0.3, 0.755, -0.2)))
-	for g in s.cur.games: g.b = g.a if g.t == "won" else g.b
-	if s.cur.games.all(func(g): return g.t == "x"): s.cur.games[0].merge({t = "won", v = 10.0, b = s.cur.games[0].a}, true) # 당첨 복권은 그대로 놓여 있다
+	for g in s.cur.games: g.b = g.a if g.v > 0 else g.b
+	if s.cur.games.all(func(g): return g.v == 0): s.cur.games[0].merge({v = 10.0, b = s.cur.games[0].a}, true) # 당첨 복권은 그대로 놓여 있다
 	await scratch_all()
 	check("동전 쥐고 여섯 게임 긁기", main.game.ticket_done(), str(s.cur.get("open")))
 	check("동전을 쥐고 있음", main.held)
@@ -276,10 +276,10 @@ func basic() -> void:
 	# 그림만 긁어도 꽝이 분명하면 끝난 복권
 	s.cash = 100.0
 	for won in [false, true]:
-		await click(find("buy_cash"))
-		var pics: Array = D.PICS.cash
-		for g in s.cur.games: g.merge({v = 0.0, t = "x", a = pics[0], b = pics[1], lv = 10}, true)
-		if won: s.cur.games[5].merge({v = 20.0, t = "won", b = pics[0]}, true)
+		await click(find("buy_ticket"))
+		var pics: Array = D.TICKET.cash.pics
+		for g in s.cur.games: g.merge({v = 0.0, a = pics[0], b = pics[1], lv = 10}, true)
+		if won: s.cur.games[5].merge({v = 20.0, b = pics[0]}, true)
 		await wait(20)
 		var tk: Vector3 = main.ticket.position
 		s.cur.merge({up = "slot", upo = false}, true)
@@ -308,7 +308,7 @@ func basic() -> void:
 			await wait(150)
 			check("강화 칸을 안 봤으면 저절로 안 치움", s.pile.size() == pile0 and not s.cur.is_empty() and s.boost.slot == 0)
 			for dz in [-0.12, -0.09, -0.06, -0.03, 0.0, 0.03, 0.06, 0.09, 0.12]:
-				await drag(at(main.ticket.cell(6) + Vector3(-0.07, 0, dz)), at(main.ticket.cell(6) + Vector3(0.07, 0, dz)), 8)
+				await drag(at(main.ticket.cell(12) + Vector3(-0.07, 0, dz)), at(main.ticket.cell(12) + Vector3(0.07, 0, dz)), 8)
 			check("강화 칸을 긁으면 바로 커짐", s.boost.slot == 1 and is_equal_approx(main.game.bonus("slot"), 1.1), str(s.boost))
 			await wait(80)
 			check("꽝 복권은 저절로 옆에 쌓임", s.cur.is_empty() and s.pile.size() == pile0 + 1 and main.held)
@@ -320,9 +320,9 @@ func basic() -> void:
 	s.floor = 0.0
 	# 다 긁지 않은 복권 팔기
 	s.cash = 100.0
-	await click(find("buy_cash"))
-	for g in s.cur.games: g.merge({v = 0.0, t = "x"}, true)
-	s.cur.games[2].merge({v = 20.0, t = "won"}, true)
+	await click(find("buy_ticket"))
+	for g in s.cur.games: g.merge({v = 0.0}, true)
+	s.cur.games[2].merge({v = 20.0}, true)
 	main.game.open_game(0)
 	check("당첨이 안 나왔으면 못 팜", not main.game.sellable())
 	await click(find("tool"))
@@ -337,13 +337,13 @@ func basic() -> void:
 	s.floor = 0.0
 	s.cash = 100.0
 	for i in 3:
-		await click(find("buy_cash"))
+		await click(find("buy_ticket"))
 	check("기다리는 복권", main.game.waiting() == 2 and s.cur.k == "cash" and s.cash == 70)
 	s.boost.slot = 0
 	for i in 3:
 		s.cur.merge({up = "slot" if i == 1 else "", upo = i == 1}, true) # 안 긁고 쌓아도 강화를 잃지 않는다
-		for g in s.cur.games: g.merge({v = 0.0, t = "x"}, true)
-		s.cur.games[0].merge({v = 10.0, t = "won"}, true)
+		for g in s.cur.games: g.merge({v = 0.0}, true)
+		s.cur.games[0].merge({v = 10.0}, true)
 		s.cur.upo = false
 		for q in 6: main.ticket.reveal(q)
 		await wait(20)
@@ -452,17 +452,17 @@ func basic() -> void:
 	await press_button("+1")
 	check("장수 고르기", main.game.many() == 3 and s.many == 3)
 	await wait(3)
-	check("고른 만큼 사기", await press_button("복권 사기") and s.cash == 420 and main.game.waiting() == 2 and s.cur.p == 100 and main.ui.open == "", "%s %s" % [s.cash, s.q])
+	check("고른 만큼 사기", await press_button("개수 세기 사기") and s.cash == 420 and main.game.waiting() == 2 and s.cur.p == 100 and main.ui.open == "", "%s %s" % [s.cash, s.q])
 	s.cash = 60.0
 	var made: int = s.made
-	await click(find("buy_cash"))
+	await click(find("buy_ticket"))
 	check("돈이 모자라면 싼 것으로 안 바뀜", s.made == made and s.cash == 60 and s.sz == 1)
 	await wait(200)
 	check("더 싼 복권을 살 수 있으면 대출 창 없음", main.ui.open == "")
 	s.many = 0
 	s.sz = 0
 	s.cash = 1e6
-	check("살 수 있는 만큼 모두", main.game.buy("cash") and s.cash == 0 and main.game.waiting() == 100002 and s.q.size() == 2, "%s %s" % [s.cash, s.q])
+	check("살 수 있는 만큼 모두", main.game.buy() and s.cash == 0 and main.game.waiting() == 100002 and s.q.size() == 2, "%s %s" % [s.cash, s.q])
 	await wait(5)
 	var js: String = JSON.stringify(main.game.snapshot())
 	check("많이 사도 저장은 작음", js.length() < 6000, str(js.length()))
@@ -484,15 +484,15 @@ func basic() -> void:
 	await wait(300)
 	await wait(100)
 	check("쥐가 긁은 복권을 물어 가서 팜", s.lv.rat == 1 and s.sold == sold + 1 and s.cur.is_empty())
-	await click(find("buy_cash"))
-	for g in s.cur.games: g.merge({v = 0.0, t = "x"}, true)
-	s.cur.games[2].merge({v = 20.0, t = "won"}, true)
+	await click(find("buy_ticket"))
+	for g in s.cur.games: g.merge({v = 0.0}, true)
+	s.cur.games[2].merge({v = 20.0}, true)
 	await click(find("tool"))
 	main.game.open_game(2)
 	await wait(120)
 	check("긁는 동안에는 당첨 복권이 저절로 안 팔림", not s.cur.is_empty())
 	await click(at(Vector3(0.3, 0.755, -0.2)))
-	for i in 7: main.game.open_game(i)
+	for i in range(13): if i < s.cur.open.size() or i == 12: main.game.open_game(i)
 	await wait(80)
 	check("다 긁으면 더미로 옮겨짐", s.cur.is_empty())
 	await wait(260)
@@ -781,7 +781,7 @@ func basic() -> void:
 	# 0.12판의 저장: 도장, 기계 복권, 강화를 잃지 않는다
 	var o: Dictionary = main.game.snapshot()
 	for k in ["many"]: o.erase(k)
-	var tk_ := func(k: String, open_: bool): return {k = k, p = 10, no = 1, open = [open_, open_, open_, open_, open_, open_], games = main.game._make_games("cash", 10)}
+	var tk_ := func(k: String, open_: bool): return {k = k, p = 10, no = 1, open = [open_, open_, open_, open_, open_, open_], games = main.game.Cards.make("cash", 10)}
 	o.merge({v = 2, locks = 3, lock_t = [1.0, 2.0, 3.0], sh = 2.0, lp = 0.0, inv = 200.0, px = [100.0], cash = 1000.0}, true) # 주식이 있던 저장
 	o.lv.bot = 1
 	o.share.stock = 20
@@ -822,7 +822,7 @@ func soak() -> void:
 		for b in main.money.bodies:
 			if not b.has_meta("born"): b.set_meta("born", i)
 		worst = maxi(worst, main.money.bodies.size())
-		if i % 60 == 0 and main.game.waiting() < 5: main.game.buy("cash") # 사는 것은 사람 몫
+		if i % 60 == 0 and main.game.waiting() < 5: main.game.buy() # 사는 것은 사람 몫
 		if i % 1500 == 0:
 			var sum := 0.0
 			for b in main.money.bodies:

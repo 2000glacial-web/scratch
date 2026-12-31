@@ -5,6 +5,7 @@ extends SceneTree
 
 const D := preload("res://scripts/data.gd")
 const Game := preload("res://scripts/game.gd")
+const Cards := preload("res://scripts/cards.gd")
 const Tester := preload("res://scripts/tester.gd")
 
 
@@ -28,20 +29,28 @@ func _init() -> void:
 func odds() -> void:
 	seed(1)
 	var g := Game.new()
-	for k in D.TICKET:
-		var sum := 0.0
-		var hit := {}
-		var n := 200000
-		for i in n:
-			var v := 0.0
-			for t in g._make_games(k, 10):
-				if t.t == "won":
-					v += t.v
-			sum += v
-			hit[v] = hit.get(v, 0) + 1
-		var l := hit.keys()
-		l.sort()
-		print("%s: 평균 %.1f%%  " % [D.TICKET[k].n, sum / n * 10.0], "  ".join(l.map(func(v): return "%d원 %.2f%%" % [v, 100.0 * hit[v] / n])))
+	for k in D.KINDS:
+		for stop in (range(1, 8) if k == "dodge" else [99]): # 꽝 피하기는 몇 칸에서 멈추는지에 따라 다르다
+			var sum := 0.0
+			var hit := {}
+			var n := 100000
+			for i in n:
+				var t := {k = k, p = 100, open = [], games = Cards.make(k, 100)}
+				t.open.resize(Cards.cells(k))
+				t.open.fill(false)
+				for q in t.open.size():
+					if k == "dodge":
+						if Cards.safe(t) < 0 or Cards.safe(t) >= stop:
+							break
+						if t.games[q].bad: t.bust = true
+						else: t.safe = t.get("safe", 0) + 1
+					t.open[q] = true
+				var v: float = Cards.value(t)
+				sum += v
+				hit[v / 100] = hit.get(v / 100, 0) + 1
+			var l := hit.keys()
+			l.sort()
+			print("%s%s: 평균 %.1f%%  " % [D.TICKET[k].n, " %d칸에서 멈춤" % stop if k == "dodge" else "", sum / n], "  ".join(l.map(func(v): return "%s배 %.2f%%" % [v, 100.0 * hit[v] / n])))
 	for boost in [0, 10]:
 		var g2 := Game.new()
 		g2.s.cash = 1e9
