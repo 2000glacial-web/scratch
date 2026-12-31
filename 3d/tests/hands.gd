@@ -280,6 +280,7 @@ func basic() -> void:
 		await wait(20)
 		var tk: Vector3 = main.ticket.position
 		s.cur.merge({up = "slot", upo = false}, true)
+		s.boost.slot = 0 # 앞에서 산 복권에서 강화가 나왔을 수 있다
 		main.ticket.refresh()
 		await wait(3)
 		await click(find("tool"))
