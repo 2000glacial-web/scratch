@@ -14,10 +14,10 @@ func _init() -> void:
 	run.call_deferred()
 
 
+## 기다리는 동안은 그리지 않고, 사진 찍기 직전 몇 프레임만 그린다 (--fixed-fps가 있어야 한다)
 func wait(n: int) -> void:
-	# 찍지 않을 프레임은 그리지 않아서 빠르다. --fixed-fps 60 이 필요하고, GPU 입자를 쓰게 되면 빼야 한다
 	for i in n:
-		RenderingServer.render_loop_enabled = i >= n - 5
+		RenderingServer.render_loop_enabled = i >= n - 6
 		await process_frame
 	RenderingServer.render_loop_enabled = true
 
@@ -148,7 +148,7 @@ func run() -> void:
 						await shot("shopbuy_%d" % k)
 			"mech": # 긁는 기계와 쥐, 관
 				rich()
-				main.game.s.locks = 4
+				main.game.s.locks = 3
 				main.machines.set_open(true)
 				main.game.s.lv.merge({scratch = 2, rat = 2, feed = 2, crane = 3}, true)
 				main.game.s.share.slot = 25
@@ -173,9 +173,9 @@ func run() -> void:
 				await wait(260)
 			"tickets": # 복권 세 종류
 				rich()
-				main.game.s.locks = 4
+				main.game.s.locks = 3
 				main.game.s.cash = 1e6
-				for q in [["cash", "", 0], ["cash", "slot", 1], ["cash", "push", 2], ["cash", "", 3], ["cash", "wheel", 4], ["cash", "plinko", 0], ["stock", "stock", 1], ["cash", "max", 1]]:
+				for q in [["cash", "", 0], ["cash", "slot", 1], ["cash", "push", 2], ["cash", "", 3], ["cash", "wheel", 4], ["cash", "plinko", 0], ["cash", "max", 1]]:
 					main.game.s.cur = {}
 					main.game.s.q = []
 					main.game.buy(q[0], [1, 5, 30, 500, 1, 1, 1, 1][q[2]], 0)
@@ -278,7 +278,7 @@ func run() -> void:
 				await shot("floor_a")
 				await wait(12)
 			_:
-				rich(4 if ":" in w else 1)
+				rich(3 if ":" in w else 1)
 				if w.begins_with("fx"): # 명령어를 끈 모습. 예: fx-L5, fx-all
 					main.game.buy("cash")
 					for i in 4:
@@ -328,7 +328,7 @@ func run() -> void:
 					main.game.s.pile = [{k = "cash", p = 10, open = [], games = []}, {k = "cash", p = 10, open = [], games = []}]
 					await wait(160)
 				elif ":" in w:
-					main.game.s.lv.merge({feed = 3, bot = 1}, true)
+					main.game.s.lv.merge({feed = 3}, true)
 					main.game.s.cash = 5e6
 					main.game.s.send.merge({slot = 3, push = 2, wheel = 1}, true)
 					main.ui.show_panel(w.get_slice(":", 0), w.get_slice(":", 1))

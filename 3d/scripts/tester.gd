@@ -9,14 +9,11 @@ const SCRATCH: Array[float] = [19.0, 5.6, 4.2] ## 긁개 단계마다 한 장을
 const SELL := 3.9 ## 끌어다 팔기
 const FEED := 0.8 ## 기계에 한 번 넣기
 const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 쓸기: 빗자루, 큰 빗자루
-const TRADE := 1.5 ## 주식 사고팔기
 const CHANGE := 3.0 ## 초록 기계에서 돈 바꾸기
 
 var game: RefCounted
-var kind := "cash" ## 살 복권. "auto"면 주식이 열린 뒤 두 가지를 섞어 산다
 var into := "" ## 돈을 넣을 기계. ""이면 안 넣고, "all"이면 열린 기계에 돌아가며 넣는다
 var keep := 100.0 ## 이만큼은 남기고 기계에 넣는다
-var trade := false ## 주식도 사고판다
 var open_one: Callable ## 칸 하나 긁기
 var sweep: Callable ## 바닥의 돈 모으기
 var tickets := true ## false면 복권을 사지 않는다
@@ -38,19 +35,12 @@ func sweep_up(v: float) -> void:
 	game.collect(v)
 
 
-func pick_kind() -> String:
-	var k := kind
-	if k == "auto": # 일반 복권의 강화가 끝났거나 세 장에 한 장은 주식
-		k = "stock" if game.s.boost.stock < D.BOOST_MAX and game.s.made % 3 == 0 else "cash"
-	return k if k == "cash" or game.opened("stock") else "cash"
-
-
 ## 살 수 있는 가장 비싼 것으로 한 장. 사람이 골라 둔 가격과 장수는 바꾸지 않는다
 func _buy() -> bool:
 	var i: int = game.s.lv.size
 	while i > 0 and game.s.cash < D.SIZE[i]:
 		i -= 1
-	return game.buy(pick_kind(), 1, i)
+	return game.buy("cash", 1, i)
 
 
 func _target() -> String:
@@ -84,15 +74,6 @@ func step(dt: float) -> void:
 		game.borrow()
 		t = 2.0
 		return
-	if trade and game.opened("stock"):
-		if s.sh > 0 and s.up <= 0:
-			game.sell_stock()
-			t = TRADE
-			return
-		if s.sh <= 0 and s.up > 0 and s.up_t > 4.0 and s.cash > 100:
-			game.buy_stock(1.0)
-			t = TRADE
-			return
 	var m := _target()
 	if not busy_mech and not s.cur.is_empty() and game.next_cell() >= 0: # 긁기
 		open_one.call(game.next_cell())

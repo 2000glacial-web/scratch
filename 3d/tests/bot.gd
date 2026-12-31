@@ -69,9 +69,7 @@ func one(how: String, r: int) -> Dictionary:
 	g.quick = true
 	var b := Tester.new(g)
 	b.into = "" if how == "cash" else "slot" if how == "slot" else "all"
-	b.kind = "cash" if how in ["cash", "slot"] else "auto"
 	b.keep = 10.0 if how == "slot" else 100.0
-	b.trade = how in ["mixed", "lazy"]
 	b.tickets = how != "slot"
 	var dt := 0.05
 	var dir := [1.0, 1.0, 1.0]
@@ -83,26 +81,36 @@ func one(how: String, r: int) -> Dictionary:
 	g.sold.connect(func(_l, v): inc[-1].ticket = inc[-1].get("ticket", 0.0) + v)
 	g.earned.connect(func(m, v): inc[-1][m] = inc[-1].get(m, 0.0) + v)
 	var kind_t := 0.0
+	var spent := 0.0
+	var rate := [] # 5분마다 분당 번 돈 (산 것과 자물쇠 값은 빼지 않음)
+	var rate_t := 0.0
+	var rich := 0.0
 	while g.s.locks < D.LOCKS.size() and g.s.t < 10 * 3600 and not g.s.dead:
 		var s := g.s
 		kind_t -= dt
+		if s.t >= rate_t + 300:
+			rate_t += 300
+			var now: float = s.cash + s.floor + g.pots() + spent - s.borrowed
+			rate.append(int((now - rich) / 5.0))
+			rich = now
 		if kind_t <= 0:
 			kind_t = 5.0
 			if s.lv.feed:
 				for m in g.open_machines():
 					s.send[m] = 4
 					s.share[m] = {1: 25, 2: 20}.get(int(s.lv.feed), 15)
-			s.share.stock = 20
 		var c := g.lock_cost()
 		if s.cash >= c and s.debt > 0:
 			g.repay_now()
 		if s.cash >= c and g.unlock():
+			spent += c
 			inc.append({})
 			continue
 		for u in D.UP: # 살 만한 것부터: 가진 돈의 절반을 넘지 않고, 자물쇠 값의 40%보다 싼 것
 			var q := g.cost(u)
-			if q > 0 and useful(g, u) and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.rat) and not (u.id == "pins" and s.locks < 4):
+			if q > 0 and useful(g, u) and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.rat) and not (u.id == "pins" and s.locks < 3):
 				g.upgrade(u)
+				spent += q
 				log_.append("%s%d@%d" % [u.id, s.lv[u.id], s.t / 60])
 				break
 		if how != "lazy" or s.lv.feed == 0 or fmod(s.t, 180.0) < 45.0:
@@ -119,7 +127,7 @@ func one(how: String, r: int) -> Dictionary:
 				lane[i] = 0.0
 			dir[i] = g.cranes[i].dir
 		was = s.floor
-	return {dead = g.s.dead, t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_}
+	return {dead = g.s.dead, t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_, rate = rate}
 
 
 func times(how: String, runs: int, first := 0) -> void:
@@ -128,6 +136,7 @@ func times(how: String, runs: int, first := 0) -> void:
 		print("RUN %s %s 대출 %d 복권 %d 판 %d" % [how, ("게임오버 " if o.dead else "") + " ".join(o.t.map(func(x): return "%.0f" % x)), o.loans, o.sold, o.plays])
 		if r == 0 and first == 0:
 			print("LOG ", " ".join(o.log))
+			print("LOG 5분마다 분당 ", o.rate)
 			for q in o.inc:
 				print("LOG 번 돈 ", q)
 
@@ -137,5 +146,4 @@ func useful(g, u: Dictionary) -> bool:
 	match u.id:
 		"feed": return g.opened(D.FEED_ORDER[mini(g.s.lv.feed, D.FEED_ORDER.size() - 1)])
 		"pins": return g.opened("plinko")
-		"bot": return g.opened("stock")
 	return true

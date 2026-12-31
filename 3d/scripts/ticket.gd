@@ -2,8 +2,7 @@ extends Node3D
 ## 테이블 위 복권 한 장: 인쇄면, 은박, 긁기
 
 const K := preload("res://scripts/kit.gd")
-const ART := {cash = preload("res://art/ticket_cash.png"), slot = preload("res://art/ticket_slot.png"), push = preload("res://art/ticket_push.png"),
-	stock = preload("res://art/ticket_stock.png"), wheel = preload("res://art/ticket_wheel.png"), plinko = preload("res://art/ticket_plinko.png")} ## 기계 그림은 강화 칸에 쓴다
+const ART := {cash = preload("res://art/ticket_cash.png"), slot = preload("res://art/ticket_slot.png"), push = preload("res://art/ticket_push.png"), wheel = preload("res://art/ticket_wheel.png"), plinko = preload("res://art/ticket_plinko.png")} ## 기계 그림은 강화 칸에 쓴다
 const TINT: Array[Color] = [Color("d98a4e"), Color("5f9c6a"), Color("4a7fc0"), Color("8d5bbd"), Color("d8a51e")] ## 가격마다 다른 띠의 색
 const D := preload("res://scripts/data.gd")
 const SIZE := Vector2(0.84, 0.525)
@@ -148,8 +147,8 @@ func _paint() -> void:
 		if t.upo:
 			face.draw_rect(Rect2(410, 128, 88, 180), Color("ffd84a"))
 		face.draw_texture_rect_region(ART[t.up], Rect2(412, 136, 84, 76), Rect2(372, 6, 126, 114))
-		_text(big, Vector2(406, 240), {slot = "슬롯", push = "푸셔", wheel = "룰렛", plinko = "구슬", stock = "주식"}[t.up], 24, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(big, Vector2(406, 266), "상금" if t.up != "stock" else "이익", 20, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(big, Vector2(406, 240), {slot = "슬롯", push = "푸셔", wheel = "룰렛", plinko = "구슬"}[t.up], 24, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(big, Vector2(406, 266), "상금", 20, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(big, Vector2(406, 296), "+%d%%" % roundi(D.BOOST * 100), 26, Color("c3261c"), 96, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in 6:
 		var o := FOIL.position + Vector2((i / 3) * 190, (i % 3) * 60)

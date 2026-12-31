@@ -211,7 +211,7 @@ func run() -> void:
 
 
 func basic() -> void:
-	for id in ["tool", "buy_cash", "buy_stock", "size", "seller", "stock", "push", "plinko", "wheel", "slot", "heap", "floor"]:
+	for id in ["tool", "buy_cash", "size", "seller", "push", "plinko", "wheel", "slot", "heap", "floor"]:
 		var p := find(id)
 		check("누를 수 있음: " + id, p.x >= 0, str(p))
 	check("복권 단추가 그림과 맞음", buttons_ok())
@@ -224,7 +224,7 @@ func basic() -> void:
 	await key(KEY_LEFT)
 	check("왼쪽 뽑기는 숨김", main.view == 0)
 	await key(KEY_RIGHT)
-	for id in ["band", "brush", "size", "rat", "broom", "scratch", "crane", "feed", "reel", "bot", "pins"]:
+	for id in ["band", "brush", "size", "rat", "broom", "scratch", "crane", "feed", "reel", "pins"]:
 		check("상점 누를 수 있음: " + id, find("shop_" + id).x >= 0)
 	check("탈출문 누를 수 있음", find("door").x >= 0)
 	await click(find("door"))
@@ -234,8 +234,6 @@ func basic() -> void:
 	await key(KEY_LEFT)
 	check("정면으로 돌아옴", main.view == 0 and main.yaw == 0.0)
 	# 복권
-	await click(find("buy_stock"))
-	check("주식 복권은 자물쇠 뒤에", s.made == 0 and s.cash == D.START)
 	await click(find("buy_cash"))
 	check("복권 사기", s.cash == D.START - 10 and s.cur.k == "cash")
 	await click(find("ticket"))
@@ -373,7 +371,6 @@ func basic() -> void:
 	for m in ["push", "plinko", "wheel"]:
 		await click(find(m))
 		await drag(await coin(0), find(m))
-	await click(find("stock"))
 	check("잠긴 기계는 안 열림", main.ui.open == "" and s.n == n0)
 	var tops := []
 	for c in [10.0, 1990.0, 2000.0, 20000.0, 200000.0, 2000000.0, 1e9]:
@@ -455,7 +452,7 @@ func basic() -> void:
 	await press_button("+1")
 	check("장수 고르기", main.game.many() == 3 and s.many == 3)
 	await wait(3)
-	check("고른 만큼 사기", await press_button("일반 복권 사기") and s.cash == 420 and main.game.waiting() == 2 and s.cur.p == 100 and main.ui.open == "", "%s %s" % [s.cash, s.q])
+	check("고른 만큼 사기", await press_button("복권 사기") and s.cash == 420 and main.game.waiting() == 2 and s.cur.p == 100 and main.ui.open == "", "%s %s" % [s.cash, s.q])
 	s.cash = 60.0
 	var made: int = s.made
 	await click(find("buy_cash"))
@@ -600,15 +597,15 @@ func basic() -> void:
 	while s.t - t0 < 90: await process_frame
 	check("손 대신 하기", s.sold > sold0 + 2 and s.plays > 185, "복권 %d장, 기계 %d판" % [s.sold - sold0, s.plays - 180])
 	main.hands = false
-	for k in range(2, 7):
+	for k in range(2, 6):
 		main.ui.show_panel("test")
 		await wait(3)
 		await press_button(main.ui.JUMP[k])
 		await wait(30)
-		check("건너뛰기: " + main.ui.JUMP[k], s.locks == mini(k, 5) - 1 and (main.game.can_unlock() if main.game.has_method("can_unlock") else true), "%s원" % s.cash)
+		check("건너뛰기: " + main.ui.JUMP[k], s.locks == mini(k, 4) - 1 and (main.game.can_unlock() if main.game.has_method("can_unlock") else true), "%s원" % s.cash)
 	main.game.unlock()
 	await wait(20)
-	check("5번을 풀면 엔딩", main.ending.on and s.locks == 5)
+	check("4번을 풀면 엔딩", main.ending.on and s.locks == 4)
 	while main.ending.on and main.ui.open != "win": await wait(5)
 	check("엔딩 끝의 글", main.ui.open == "win")
 	await wait(3)
@@ -642,7 +639,7 @@ func basic() -> void:
 	# 규칙이 기준표와 맞는지
 	var g = main.Game.new()
 	g.s.n.wheel = 99
-	g.s.locks = 4
+	g.s.locks = 3
 	g.s.cash = 1e9
 	var got := [0.0]
 	g.spilled.connect(func(_m, v, _b): got[0] += v)
@@ -672,10 +669,10 @@ func basic() -> void:
 	st[1][1] = D.WILD
 	check("만능 그림도 맞음", main.Game.slot_eval(st, [1, 1, 1]).m >= D.SLOT_PAY[D.SEVEN])
 	s.cash = 5000.0
-	for id in ["change", "door", "test", "cmd", "menu", "reset", "intro", "sound", "loan", "ratio", "win", "stock"]:
+	for id in ["change", "door", "test", "cmd", "menu", "reset", "intro", "sound", "loan", "ratio", "win", "tickets"]:
 		if id == "ratio":
-			s.lv.merge({scratch = 1, feed = 3, bot = 1}, true)
-			s.locks = 4
+			s.lv.merge({scratch = 1, feed = 3}, true)
+			s.locks = 3
 		main.ui.show_panel(id)
 		await wait(3)
 		var r: Rect2 = main.ui.panel.get_global_rect()
@@ -688,7 +685,7 @@ func basic() -> void:
 	main.ui.close()
 	var snap: Dictionary = bytes_to_var(var_to_bytes(main.game.snapshot()))
 	main.game.reset()
-	check("저장본 불러오기", main.game.restore(snap) and s.locks == 4 and s.lv.scratch == 1)
+	check("저장본 불러오기", main.game.restore(snap) and s.locks == 3 and s.lv.scratch == 1)
 	var v11 := snap.duplicate(true)
 	v11.lv.erase("scratch"); v11.lv.merge({auto = 1, rat = 2, feed = 2}, true)
 	check("0.11.0판 저장 잇기", main.game.restore(v11) and s.lv.rat == 1 and s.lv.scratch == 2 and s.lv.feed == 4, str(s.lv))
@@ -785,7 +782,11 @@ func basic() -> void:
 	var o: Dictionary = main.game.snapshot()
 	for k in ["many"]: o.erase(k)
 	var tk_ := func(k: String, open_: bool): return {k = k, p = 10, no = 1, open = [open_, open_, open_, open_, open_, open_], games = main.game._make_games("cash", 10)}
-	o.locks = 1
+	o.merge({v = 2, locks = 3, lock_t = [1.0, 2.0, 3.0], sh = 2.0, lp = 0.0, inv = 200.0, px = [100.0], cash = 1000.0}, true) # 주식이 있던 저장
+	o.lv.bot = 1
+	o.share.stock = 20
+	o.pot.stock = 50.0
+	o.boost.stock = 3
 	o.stamp = {push = 0, plinko = 0, wheel = 0, slot = 2, stock = 0}
 	o.boost.slot = 4
 	o.cur = tk_.call("slot", false)
@@ -794,6 +795,7 @@ func basic() -> void:
 	check("옛 저장 불러오기", main.game.restore(bytes_to_var(var_to_bytes(o))))
 	s = main.game.s
 	check("옛 강화와 복권이 그대로", s.boost.slot == 5 and s.cur.k == "cash" and s.cur.up == "slot" and main.game.waiting() == 2 and s.q[0].t.up == "push" and s.pile.size() == 1, "%s %s" % [s.boost, s.q])
+	check("푼 자물쇠는 옮기고 주식 값은 돌려받음", s.locks == 2 and s.cash == 1000 + 200 + 50 + 400000 + 100000 and not s.share.has("stock") and s.lock_t.size() == 2, "%s %s" % [s.locks, s.cash])
 	await wait(5)
 	main.game.reset()
 	s = main.game.s
@@ -801,8 +803,8 @@ func basic() -> void:
 
 
 func soak() -> void:
-	s.locks = 4
-	s.lv.merge({brush = 2, size = 4, rat = 3, scratch = 3, crane = 3, feed = 5, bot = 1, pins = 4, s_swap = 5, s_wild = 3, s_hold = 3, s_combo = 2, s_devil = 3}, true)
+	s.locks = 3
+	s.lv.merge({brush = 2, size = 4, rat = 3, scratch = 3, crane = 3, feed = 5, pins = 4, s_swap = 5, s_wild = 3, s_hold = 3, s_combo = 2, s_devil = 3}, true)
 	for m in s.send: s.send[m] = 2
 	s.boost.merge({push = 10, plinko = 10, wheel = 10, slot = 10}, true)
 	main.machines.set_open(true)

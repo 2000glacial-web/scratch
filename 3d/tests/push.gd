@@ -20,7 +20,8 @@ func run() -> void:
 	var aim: String = a[4] if a.size() > 4 else "" # mid: 가운데에서만, front/back: 가운데이면서 밀판이 앞/뒤일 때만, edge: 양 끝에서만
 	var hist := [0, 0, 0, 0, 0, 0, 0]
 	p.coin_won.connect(g.coins_fell)
-	g.s.cash = 1e12
+	g.s.cash = 1e6
+	g.s.heap = [100000, 0, 0, 0, 0]
 	g.s.locks = 1
 	root.add_child(p)
 	var n := int(a[0])
@@ -39,7 +40,7 @@ func run() -> void:
 		var mid: bool = absf(p.drop_x()) < 0.45
 		var out: float = (p._face() - p.PF0) / p.STROKE
 		var ok: bool = {"": true, "mid": mid, "front": mid and out > 0.8, "back": mid and out < 0.2, "edge": absf(p.drop_x()) > 0.85}[aim]
-		if ok and t >= gap * (randf_range(0.7, 1.3) if aim == "" else 1.0) and g.feed("push"):
+		if ok and t >= gap * (randf_range(0.7, 1.3) if aim == "" else 1.0) and g.feed("push", 0):
 			hist[clampi(int((p.drop_x() / p.SWING + 1.0) * 3.5), 0, 6)] += 1
 			t = 0.0
 			fed += 1

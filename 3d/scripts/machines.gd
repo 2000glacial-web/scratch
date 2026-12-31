@@ -11,7 +11,7 @@ const MID := 1.34 ## 유리창 가운데 높이
 ## 앉은 사람을 둘러싸는 반원: 양 끝 두 대가 나를 향한다
 const SEAT := {push = Vector3(-2.55, 0, -3.245), plinko = Vector3(-0.85, 0, -3.57), wheel = Vector3(0.85, 0, -3.57), slot = Vector3(2.55, 0, -3.245)}
 const TURN := {push = 22.0, plinko = 3.0, wheel = -3.0, slot = -22.0}
-const BUY_KEY := Vector2(0.258, 0.118) ## 판매기에서 누르는 칸의 크기
+const BUY_KEY := Vector2(0.53, 0.118) ## 판매기에서 누르는 칸의 크기
 const PICK_KEY := Vector2(0.53, 0.082)
 const COLOR := {push = Color(0.12, 0.5, 1.0), plinko = Color(0.15, 0.9, 0.3), wheel = Color(1.0, 0.55, 0.08), slot = Color(1.0, 0.16, 0.12), gacha = Color(1.0, 0.72, 0.25), seller = Color(0.4, 1.0, 0.6)}
 const SIDE := {gacha = Vector3(-2.45, 0, 1.28), seller = Vector3(2.42, 0, -1.36)}
@@ -60,7 +60,6 @@ var inlet := Node3D.new() ## 판매기의 복권 넣는 틈. +z가 바깥
 var jolt := 0.0
 var last_draw := 0
 var buys := {}
-var buy_text := {}
 var slits := {} ## 돈 넣는 틈의 불빛
 var shut := 0 ## 게임 오버 장면에서 닫힌 기계 수
 var calling := false ## 돈을 끌고 있어서 틈이 깜박인다
@@ -581,11 +580,11 @@ func _seller() -> void:
 	K.box(f, Vector3(0.54, 0.13, 0.02), K.flat(Color(0.02, 0.05, 0.03)), Vector3(0, 0.23, 0.025))
 	info.seller = K.label(f, "복권 판매", 0.085, Color(0.45, 1.0, 0.6), Vector3(0, 0.23, 0.038), Vector3.ZERO, 1.6)
 	info.total = K.label(f, "", 0.05, Color(0.45, 1.0, 0.6), Vector3(0, 0.196, 0.038), Vector3.ZERO, 1.4)
-	# 누르는 칸: 복권 두 가지와 고르기. [이름, 색, 글, 자리, 크기]
-	for q in [["cash", Color(1.0, 0.5, 0.3), "일반", Vector2(-0.1375, 0.088), BUY_KEY], ["stock", Color(0.3, 0.85, 0.6), "주식", Vector2(0.1375, 0.088), BUY_KEY], ["pick", Color(0.85, 0.85, 0.7), "가격, 장수 고르기", Vector2(0, -0.042), PICK_KEY]]:
+	# 누르는 칸: 사기와 고르기. [이름, 색, 글, 자리, 크기]
+	for q in [["cash", Color(1.0, 0.5, 0.3), "복권 사기", Vector2(0, 0.088), BUY_KEY], ["pick", Color(0.85, 0.85, 0.7), "가격, 장수 고르기", Vector2(0, -0.042), PICK_KEY]]:
 		var at := Vector3(q[3].x, q[3].y, 0.03)
 		buys[q[0]] = K.box(f, Vector3(q[4].x, q[4].y, 0.03), K.glow(q[1], 0.55), at).material_override
-		buy_text[q[0]] = K.label(f, q[2], 0.095 if q[0] != "pick" else 0.058, Color(0.05, 0.03, 0.03), at + Vector3(0, 0, 0.018))
+		K.label(f, q[2], 0.095 if q[0] != "pick" else 0.058, Color(0.05, 0.03, 0.03), at + Vector3(0, 0, 0.018))
 		K.spot(f, "size" if q[0] == "pick" else "buy_" + q[0], Vector3(q[4].x + 0.01, q[4].y + 0.01, 0.03), at) # 앞으로 튀어나오면 위 칸을 가린다
 	K.spot(f, "size", Vector3(0.54, 0.12, 0.02), Vector3(0, 0.23, 0.026))
 	K.box(f, Vector3(0.54, 0.15, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.18, 0.02))
@@ -748,10 +747,7 @@ func _process(dt: float) -> void:
 		info[m].text = "" if not open else "+%d%%" % (s.boost[m] * 10)
 	for i in info.lcd.size():
 		info.lcd[i].text = D.won(game.gacha_cost(i))
-	for k in buys:
-		var can: bool = k != "stock" or game.opened("stock")
-		buys[k].emission_energy_multiplier = 0.55 if can else 0.04
-		buy_text[k].modulate = Color(0.05, 0.03, 0.03) if can else Color(0.62, 0.6, 0.55)
+	buys.cash.emission_energy_multiplier = 0.55 if s.cash >= game.size() * game.many() else 0.12
 	jolt = maxf(0.0, jolt - dt * 2.5)
 	node.seller.rotation.z = sin(t * 60.0) * 0.012 * jolt
 	sold_t -= dt

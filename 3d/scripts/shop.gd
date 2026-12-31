@@ -9,7 +9,7 @@ const Helpers := preload("res://scripts/helpers.gd")
 ## 파는 물건. 칸과 칸막이, 이름표의 너비는 이 목록의 길이에서 계산하므로 물건을 더하면 칸도 함께 늘어난다
 ## FRONT는 계산대 아래 진열장(왼쪽부터 한 칸씩), REAR는 유리 너머 선반(왼쪽 선반 두 단을 채우고 마지막 둘은 오른쪽 선반)
 const FRONT: Array[String] = ["band", "brush", "size", "rat", "broom", "sorter"]
-const REAR: Array[String] = ["scratch", "crane", "feed", "reel", "bot", "pins"]
+const REAR: Array[String] = ["scratch", "crane", "feed", "reel", "pins"]
 
 const SIZE := 1.02
 const WIDE := 3.9 ## 진열장 너비
@@ -463,16 +463,6 @@ func _model(id: String, n: Node3D) -> void:
 			K.box(n, Vector3(0.2, 0.05, 0.16), dark, Vector3(0, 0.025, 0))
 			for i in 7:
 				K.cyl(n, 0.034, 0.012, K.flat(Color(1.0, 0.68, 0.18), 0.35, 0.35), Vector3(cos(i * 2.4) * 0.06, 0.272 + i * 0.004, sin(i * 2.4) * 0.06), Vector3(20 * sin(i * 2.0), 0, 20 * cos(i * 3.0)), -1, 10)
-		"bot":
-			var g := K.tex("gray", 2.0, 0.2, 0.6, Color(1.3, 1.3, 1.25))
-			K.box(n, Vector3(0.2, 0.12, 0.13), g, Vector3(0, 0.08, 0))
-			K.box(n, Vector3(0.24, 0.14, 0.14), g, Vector3(0, 0.22, 0))
-			K.box(n, Vector3(0.19, 0.09, 0.006), K.flat(Color(0.02, 0.05, 0.08)), Vector3(0, 0.22, 0.071))
-			for x in [-0.045, 0.045]:
-				K.box(n, Vector3(0.025, 0.035, 0.004), K.glow(Color(0.3, 0.9, 1.0), 2.0), Vector3(x, 0.225, 0.076))
-				K.cyl(n, 0.018, 0.1, dark, Vector3(x * 2.8, 0.08, 0.0), Vector3(0, 0, 14 * signf(x)))
-			K.cyl(n, 0.004, 0.06, steel, Vector3(0, 0.32, 0))
-			K.ball(n, 0.012, K.glow(Color(1.0, 0.4, 0.2), 1.5), Vector3(0, 0.355, 0))
 
 
 ## 껌 떼는 스크래퍼. 날은 x 방향으로 w만큼 넓고, 손잡이는 +z 쪽으로 뻗는다

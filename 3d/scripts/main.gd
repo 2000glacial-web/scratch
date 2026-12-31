@@ -11,7 +11,6 @@ const Ticket := preload("res://scripts/ticket.gd")
 const Money := preload("res://scripts/money.gd")
 const Helpers := preload("res://scripts/helpers.gd")
 const UI := preload("res://scripts/ui.gd")
-const Chart := preload("res://scripts/chart.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Deco := preload("res://scripts/deco.gd")
@@ -220,39 +219,6 @@ func _ready() -> void:
 
 
 func _props() -> void:
-	# 주식 모니터: 테이블 뒤쪽 왼편에 작고 낮게
-	var m := Node3D.new()
-	m.position = Vector3(-0.77, 0.75, 0.04)
-	m.rotation_degrees.y = 27
-	add_child(m)
-	var shell := K.tex("gray", 2.0, 0.1, 0.8, Color(1.1, 1.05, 0.9))
-	K.box(m, Vector3(0.4, 0.27, 0.2), shell, Vector3(0, 0.155, -0.02), Vector3(-10, 0, 0))
-	K.box(m, Vector3(0.24, 0.03, 0.2), shell, Vector3(0, 0.012, 0))
-	var v := SubViewport.new()
-	v.size = Vector2i(288, 180)
-	v.disable_3d = true
-	v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(v)
-	var ch := Chart.new()
-	ch.game = game
-	ch.size = Vector2(288, 180)
-	v.add_child(ch)
-	var sm := StandardMaterial3D.new()
-	sm.albedo_color = Color(0.1, 0.1, 0.1)
-	sm.emission_enabled = true
-	sm.emission_texture = v.get_texture()
-	sm.emission_energy_multiplier = 1.15
-	sm.roughness = 0.2
-	K.plane(m, Vector2(0.34, 0.2125), sm, Vector3(0, 0.172, 0.084), Vector3(-10, 0, 0))
-	K.spot(m, "stock", Vector3(0.42, 0.3, 0.24), Vector3(0, 0.15, 0))
-	var l := OmniLight3D.new()
-	l.light_color = Color(0.35, 0.7, 1.0)
-	l.light_energy = 0.25
-	l.light_specular = 0.0
-	l.omni_range = 0.5
-	l.position = Vector3(0, 0.15, 0.2)
-	m.add_child(l)
-
 	add_child(tool_)
 	tool_.position = REST
 	_make_tool()
@@ -489,7 +455,7 @@ func _begin() -> void:
 	if not game.s.item.is_empty():
 		ui.show_panel("item")
 	elif game.s.made == 0:
-		ui.say("오른쪽 초록 기계에서 '일반' 단추를 눌러 복권을 사요", 14)
+		ui.say("오른쪽 초록 기계에서 '복권 사기' 단추를 눌러 복권을 사요", 14)
 
 
 ## 마지막 자물쇠를 풀었다: 엔딩
@@ -540,7 +506,7 @@ func _unlocked(i: int) -> void:
 	room.set_locks(i)
 	sound.play("latch")
 	bump(0.5, 0.2)
-	ui.say("%d번 자물쇠가 풀렸어요! %s" % [i, ["왼쪽(←)으로 돌아보면 동전 밀기가 열려요", "이제 테이블 위 화면에서 주식을 사고팔 수 있어요", "왼쪽(←)으로 돌아보면 룰렛이 열려요", "왼쪽(←)으로 돌아보면 구슬 배수가 열려요", ""][i - 1]], 9)
+	ui.say("%d번 자물쇠가 풀렸어요! %s" % [i, ["왼쪽(←)으로 돌아보면 동전 밀기가 열려요", "왼쪽(←)으로 돌아보면 룰렛이 열려요", "왼쪽(←)으로 돌아보면 구슬 배수가 열려요", ""][i - 1]], 9)
 
 
 ## 시험 모드로 들어간다. 하던 게임을 저장해 두고, 지금 상태에서 시작한다
@@ -571,7 +537,7 @@ func set_speed(k: int) -> void:
 	Engine.max_physics_steps_per_frame = 8 * k
 
 
-## 정해 둔 곳으로 건너뛴다: 0 처음, 1~5 그 자물쇠를 풀기 직전, 6 엔딩 직전. 강화는 봇이 그때쯤 가지고 있던 만큼
+## 정해 둔 곳으로 건너뛴다: 0 처음, 1~4 그 자물쇠를 풀기 직전, 5 엔딩 직전. 강화는 봇이 그때쯤 가지고 있던 만큼
 func test_jump(k: int) -> void:
 	if not testing:
 		return
@@ -579,15 +545,14 @@ func test_jump(k: int) -> void:
 	ui.toast_t = 0.0
 	var s := game.s
 	if k:
-		var n := mini(k, 5) - 1 # 이미 푼 자물쇠 수
+		var n := mini(k, 4) - 1 # 이미 푼 자물쇠 수
 		var price: int = D.LOCKS[n]
-		s.merge({made = 60 + n * 400, sold = 60 + n * 400, plays = 180 + n * 3500, t = [1200.0, 2400.0, 4200.0, 7300.0, 11600.0][n], cash = price * 1.02 if k == 6 else price * 0.97, locks = n}, true)
+		s.merge({made = 60 + n * 400, sold = 60 + n * 400, plays = 180 + n * 3500, t = [1200.0, 3600.0, 6600.0, 11000.0][n], cash = price * 1.02 if k == 5 else price * 0.97, locks = n}, true)
 		s.lv.merge([
 			{brush = 1, size = 1, rat = 1, band = 1, broom = 1},
 			{brush = 2, size = 2, rat = 2, band = 1, broom = 1, crane = 1, sorter = 1, feed = 1, s_swap = 2, s_devil = 1, s_wild = 1, s_hold = 1, s_combo = 1},
-			{brush = 2, size = 3, rat = 3, band = 1, broom = 1, crane = 2, sorter = 1, feed = 2, bot = 1, s_swap = 3, s_devil = 2, s_wild = 2, s_hold = 2, s_combo = 1},
-			{brush = 2, size = 4, rat = 3, band = 1, broom = 1, scratch = 1, crane = 3, sorter = 1, feed = 3, bot = 1, s_swap = 4, s_devil = 3, s_wild = 3, s_hold = 3, s_combo = 2},
-			{brush = 2, size = 4, rat = 3, band = 1, broom = 1, scratch = 3, crane = 3, sorter = 1, feed = 5, bot = 1, pins = 4, s_swap = 5, s_devil = 3, s_wild = 3, s_hold = 3, s_combo = 2}][n], true)
+			{brush = 2, size = 4, rat = 3, band = 1, broom = 1, scratch = 1, crane = 3, sorter = 1, feed = 3, s_swap = 4, s_devil = 3, s_wild = 3, s_hold = 3, s_combo = 2},
+			{brush = 2, size = 4, rat = 3, band = 1, broom = 1, scratch = 3, crane = 3, sorter = 1, feed = 5, pins = 4, s_swap = 5, s_devil = 3, s_wild = 3, s_hold = 3, s_combo = 2}][n], true)
 		s.sz = s.lv.size
 		s.seen = game.top_kind()
 		s.coin_v = float(game.price())
@@ -641,7 +606,7 @@ func pick(p: Vector2) -> String:
 	var q := PhysicsRayQueryParameters3D.create(r[0], r[0] + r[1] * 9.0, 2)
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	var id: String = h.collider.get_meta("id") if h else ""
-	if view == 0 and id not in ["ticket", "table", "tool", "pile", "stock", "seller", "size", "press"] and not id.begins_with("buy_"): # 언덕이 앞을 가리면 언덕을 누른 것
+	if view == 0 and id not in ["ticket", "table", "tool", "pile", "seller", "size", "press"] and not id.begins_with("buy_"): # 언덕이 앞을 가리면 언덕을 누른 것
 		var t: float = money.heap.hit(r[0], r[1])
 		if (t > 0 and (not h or r[0].distance_to(h.position) > t - 0.05)) or (id == "floor" and money.heap.kind_at(r[0], r[1]) >= 0):
 			return "heap"
@@ -671,9 +636,6 @@ func _news(text: String, where: String, _good: bool) -> void:
 		machines.hit(where)
 		if not text.begins_with("+"):
 			machines.show_board(where, text)
-	elif where == "stock":
-		Chart.note = text
-		Chart.note_end = Time.get_ticks_msec() + 2600
 	elif where == "ticket" and not text.begins_with("+"):
 		ui.say(text)
 
@@ -795,15 +757,10 @@ func _press(p: Vector2) -> void:
 				drag = {k = "card", from = "pile", start = p}
 				_paint_card(card, game.hand[-1])
 				sound.play("paper")
-		"buy_cash", "buy_stock":
+		"buy_cash":
 			game.buy(id.trim_prefix("buy_"))
 		"seller":
 			ui.show_panel("change")
-		"stock":
-			if game.opened("stock"):
-				ui.show_panel("stock")
-			else:
-				ui.say(shut("stock"))
 		"door":
 			ui.show_panel("door")
 		"size":
@@ -1059,10 +1016,9 @@ func hint() -> String:
 		"door":
 			var c := game.lock_cost()
 			return "탈출문: 열려 있어요" if c < 0 else "탈출문: 눌러서 %d번 자물쇠 풀기" % (game.s.locks + 1) if game.s.cash >= c else "탈출문: %d번 자물쇠까지 %s" % [game.s.locks + 1, D.won(c - game.s.cash)]
-		"stock": return "눌러서 크게 보기" if game.opened("stock") else shut("stock")
 		"size": return "눌러서 복권의 가격과 장수 고르기"
 		"valve": return "밸브: 눌러서 돈을 보내는 비율 바꾸기"
-		"buy_cash", "buy_stock": return ticket_note(over.trim_prefix("buy_"))
+		"buy_cash": return ticket_note(over.trim_prefix("buy_"))
 	if over.begins_with("gacha"):
 		var g := int(over.trim_prefix("gacha"))
 		return "%s 뽑기: 한 번 %s\n%s" % [D.ROW_NAME[g / 3], D.won(game.gacha_cost(g)), "효과 있는 것이 나올 확률 %d%%" % int(D.CAP_FX[g % 3] * 100) if g < 6 else "좋은 것 %d%%, 희귀한 것 %d%%" % [int(D.CAP_RARE[g % 3][1] * 100), int(D.CAP_RARE[g % 3][2] * 100)]]
@@ -1079,10 +1035,8 @@ func hint() -> String:
 
 ## 복권 단추에 적을 말
 func ticket_note(k: String) -> String:
-	if k == "stock" and not game.opened("stock"):
-		return "%s: %d번 자물쇠를 풀면 나와요" % [D.TICKET[k].n, D.OPEN_AT.stock]
 	var n: int = game.many()
-	return "%s %s장 사기: %s\n%s" % [D.TICKET[k].n, D.comma(n), D.won(game.size() * n), "돈과 기계 강화를 따로 뽑아요" if k == "cash" else "돈과 주식 강화를 따로 뽑아요"]
+	return "%s %s장 사기: %s\n%s" % [D.TICKET[k].n, D.comma(n), D.won(game.size() * n), "돈과 기계 강화를 따로 뽑아요"]
 
 
 # ───────── 시간 흐름 ─────────

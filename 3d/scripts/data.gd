@@ -2,9 +2,9 @@ extends RefCounted
 ## 게임의 숫자와 이름을 모아 둔 곳. 돈의 단위는 원이고, 가장 작은 돈은 10원짜리 동전이다.
 ## 숫자를 바꾸면 tests/bot.gd로 클리어 시간을 다시 재 보세요.
 
-## 탈출문의 자물쇠 5개. 기한도 벌칙도 없다. 5번을 풀면 문이 열린다
-const LOCKS: Array[int] = [3000, 100000, 10000000, 200000000, 400000000]
-const OPEN_AT := {slot = 0, push = 1, stock = 2, wheel = 3, plinko = 4} ## 자물쇠를 몇 개 풀면 열리는지
+## 탈출문의 자물쇠 4개. 기한도 벌칙도 없다. 4번을 풀면 문이 열린다
+const LOCKS: Array[int] = [3000, 1000000, 100000000, 400000000]
+const OPEN_AT := {slot = 0, push = 1, wheel = 2, plinko = 3} ## 자물쇠를 몇 개 풀면 열리는지
 const EXTRA := false ## 음식, 배고픔, 뽑기, 장신구. 지금은 숨겨 둔다
 
 const START := 100.0 ## 처음 가진 돈
@@ -29,7 +29,6 @@ const UP := [
 	{id = "s_wild", n = "만능 그림", d = "", cost = [9000, 600000, 40000000]},
 	{id = "s_hold", n = "릴 붙잡기", d = "", cost = [15000, 900000, 50000000]},
 	{id = "s_combo", n = "겹줄 보너스", d = "", cost = [25000, 30000000]},
-	{id = "bot", n = "자동 매매기", d = "주식을 알아서 사고팔아요", cost = [400000]},
 ]
 const BRUSH_NAME: Array[String] = ["동전", "껌 스크래퍼", "대왕 스크래퍼"]
 const BRUSH_NOTE: Array[String] = ["", "두 번 밀면 한 장이 다 긁혀요", "한 번만 밀면 한 장이 다 긁혀요"]
@@ -54,7 +53,6 @@ const M := {
 	plinko = {n = "구슬 배수"},
 	wheel = {n = "룰렛"},
 	gacha = {n = "뽑기"},
-	stock = {n = "주식"},
 }
 const PLAY: Array[String] = ["push", "plinko", "wheel", "slot"] ## 돈을 넣는 기계 (왼쪽부터)
 
@@ -161,22 +159,16 @@ static func strips(swap: int, wild: int) -> Array:
 ## 복권: m은 키워 주는 기계, prize는 [산 값의 몇 배, 확률]이고 나머지는 꽝
 const TICKET := {
 	cash = {n = "일반 복권", ups = ["slot", "push", "wheel", "plinko"], prize = [[1, 0.32], [2, 0.22], [5, 0.09], [10, 0.018], [50, 0.002]]},
-	stock = {n = "주식 복권", ups = ["stock"], prize = [[1, 0.32], [2, 0.22], [5, 0.09], [10, 0.018], [50, 0.002]]},
 }
 ## 대출: 돈이 10원보다 적으면 빌려준다. 기한은 없고, 번 돈에서 조금씩 갚는다. 다 갚아야 자물쇠를 풀 수 있다
-const LOAN: Array[int] = [100, 200, 500, 2000, 10000, 10000] ## 자물쇠를 푼 개수마다 빌려주는 돈
+const LOAN: Array[int] = [100, 200, 2000, 10000, 10000] ## 자물쇠를 푼 개수마다 빌려주는 돈
 const LOAN_RATE: Array[float] = [1.2, 1.3, 1.4, 1.5] ## 다 갚기 전에 또 빌리면 갚을 돈이 더 붙는다
-const LOAN_MAX: Array[int] = [500, 1000, 2500, 10000, 50000, 50000] ## 빚의 한도 (푼 자물쇠 수). 넘으면 게임 오버이고 처음부터 다시 한다
+const LOAN_MAX: Array[int] = [500, 1000, 10000, 50000, 50000] ## 빚의 한도 (푼 자물쇠 수). 넘으면 게임 오버이고 처음부터 다시 한다
 const LOAN_CUT := 0.2 ## 번 돈에서 떼어 갚는 몫
 
-## 주식: 가진 돈의 절반까지, 그리고 푼 자물쇠 수마다 정해진 만큼까지 산다
-const STOCK_MAX: Array[int] = [0, 0, 200000, 3000000, 20000000, 20000000]
-const STOCK_UP := 0.5 ## 움직일 때 오르는 쪽일 확률. 주식 강화로 STOCK_LUCK씩 커진다
-const STOCK_LUCK := 0.03
 ## 복권 종류마다 다른 그림 (art/icons.png의 칸 번호)
 const PICS := {
 	cash = [0, 1, 2, 3, 4, 5, 6, 7],
-	stock = [24, 25, 26, 27, 28, 29],
 }
 
 ## 음식: k는 나오는 곳(food 음식 뽑기, drink 음료 뽑기, shop 상점), full은 배를 채우는 양, fx는 효과
