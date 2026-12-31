@@ -12,7 +12,7 @@ const MID := 1.34 ## 유리창 가운데 높이
 const SEAT := {push = Vector3(-2.55, 0, -3.245), plinko = Vector3(-0.85, 0, -3.57), wheel = Vector3(0.85, 0, -3.57), slot = Vector3(2.55, 0, -3.245)}
 const TURN := {push = 22.0, plinko = 3.0, wheel = -3.0, slot = -22.0}
 const COLOR := {push = Color(0.12, 0.5, 1.0), plinko = Color(0.15, 0.9, 0.3), wheel = Color(1.0, 0.55, 0.08), slot = Color(1.0, 0.16, 0.12), gacha = Color(1.0, 0.72, 0.25), seller = Color(0.4, 1.0, 0.6)}
-const SIDE := {gacha = Vector3(-2.45, 0, 1.28), seller = Vector3(1.95, 0, -0.95)}
+const SIDE := {gacha = Vector3(-2.45, 0, 1.28), seller = Vector3(2.42, 0, -1.36)}
 
 var game: RefCounted
 var node := {}
@@ -184,6 +184,8 @@ static func padlock(p: Node3D, no: int, size: float, at: Vector3) -> Node3D:
 
 
 ## 자물쇠를 푼 기계의 셔터를 올린다. now면 움직임 없이 바로
+var wait_ := false ## 자물쇠 값을 내는 돈이 날아가는 동안은 셔터를 열지 않는다
+
 func set_open(now := false) -> void:
 	if now:
 		for m in D.PLAY:
@@ -557,47 +559,51 @@ func _seller() -> void:
 	var n := Node3D.new()
 	n.position = SIDE.seller
 	n.rotation_degrees.y = -38
-	n.scale = Vector3(1.25, 1.02, 1.1)
+	n.scale = Vector3(1.38, 1.08, 1.2)
 	add_child(n)
 	node.seller = n
 	var p := K.tex("green", 1.2, 0.35, 0.7)
 	K.box(n, Vector3(0.6, 0.6, 0.46), p, Vector3(0, 0.3, 0))
-	# 돈이 쏟아져 나오는 홈통: 왼쪽 옆구리에서 방 가운데 바닥으로 뻗어 있다
-	var a := Vector3(1.62, 0.6, -1.16)
-	var b: Vector3 = Vector3(1.2, 0.4, -1.5)
-	var ch := Node3D.new()
-	add_child(ch)
-	ch.look_at_from_position((a + b) / 2, b)
+	# 앞면 아래의 돈 나오는 구멍: 앉은 사람을 보고 있고, 돈은 바로 앞 바닥으로 떨어진다
 	var tin := K.flat(Color(0.6, 0.6, 0.62), 0.7, 0.35)
-	K.box(ch, Vector3(0.3, 0.02, a.distance_to(b)), tin, Vector3.ZERO)
-	for x in [-1, 1]:
-		K.box(ch, Vector3(0.02, 0.1, a.distance_to(b)), p, Vector3(x * 0.15, 0.05, 0))
+	K.box(n, Vector3(0.38, 0.2, 0.012), K.flat(Color(0.01, 0.015, 0.012)), Vector3(0, 0.25, 0.232))
+	for q in [[Vector3(0.42, 0.025, 0.05), Vector3(0, 0.36, 0.245)], [Vector3(0.025, 0.24, 0.05), Vector3(-0.2, 0.25, 0.245)], [Vector3(0.025, 0.24, 0.05), Vector3(0.2, 0.25, 0.245)]]:
+		K.box(n, q[0], tin, q[1])
+	K.box(n, Vector3(0.4, 0.015, 0.13), tin, Vector3(0, 0.135, 0.28), Vector3(24, 0, 0))
+	K.label(n, "돈 나오는 곳", 0.062, Color(0.8, 1.0, 0.85), Vector3(0, 0.415, 0.236))
 	var f := Node3D.new() # 앉은 사람 쪽으로 누운 앞판
-	f.position = Vector3(0, 0.67, 0.06)
-	f.rotation_degrees.x = -42
+	f.position = Vector3(0, 0.78, 0.07)
+	f.rotation_degrees.x = -26
 	n.add_child(f)
-	K.box(f, Vector3(0.6, 0.52, 0.14), p, Vector3(0, 0, -0.05))
-	K.box(f, Vector3(0.54, 0.13, 0.02), K.flat(Color(0.02, 0.05, 0.03)), Vector3(0, 0.17, 0.025))
-	info.seller = K.label(f, "복권 판매", 0.085, Color(0.45, 1.0, 0.6), Vector3(0, 0.17, 0.038), Vector3.ZERO, 1.6)
+	K.box(f, Vector3(0.6, 0.62, 0.14), p, Vector3(0, 0, -0.05))
+	K.box(f, Vector3(0.54, 0.13, 0.02), K.flat(Color(0.02, 0.05, 0.03)), Vector3(0, 0.23, 0.025))
+	info.seller = K.label(f, "복권 판매", 0.085, Color(0.45, 1.0, 0.6), Vector3(0, 0.23, 0.038), Vector3.ZERO, 1.6)
 	var kinds := [["cash", Color(1.0, 0.5, 0.3), "행운"], ["slot", Color(1.0, 0.25, 0.2), "슬롯"], ["push", Color(0.35, 0.6, 1.0), "푸셔"], ["stock", Color(0.3, 0.85, 0.6), "주식"], ["wheel", Color(1.0, 0.65, 0.15), "룰렛"], ["plinko", Color(0.7, 0.5, 1.0), "구슬"]]
 	for i in 6:
 		var x := (i % 3 - 1) * 0.18
-		var y := 0.055 - i / 3 * 0.088
-		buys[kinds[i][0]] = K.box(f, Vector3(0.168, 0.078, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, y, 0.03)).material_override
-		buy_text[kinds[i][0]] = K.label(f, kinds[i][2], 0.07, Color(0.05, 0.03, 0.03), Vector3(x, y, 0.048))
-		K.spot(f, "buy_" + kinds[i][0], Vector3(0.178, 0.086, 0.03), Vector3(x, y, 0.03)) # 앞으로 튀어나오면 위 칸을 가린다
-	K.spot(f, "size", Vector3(0.54, 0.13, 0.02), Vector3(0, 0.17, 0.026))
-	K.box(f, Vector3(0.46, 0.09, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.15, 0.02))
-	K.box(f, Vector3(0.4, 0.025, 0.02), K.glow(Color(0.3, 1.0, 0.5), 1.6), Vector3(0, -0.125, 0.035))
-	inlet.position = Vector3(0, -0.125, 0.05)
+		var y := 0.1 - i / 3 * 0.118
+		buys[kinds[i][0]] = K.box(f, Vector3(0.168, 0.106, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, y, 0.03)).material_override
+		buy_text[kinds[i][0]] = K.label(f, kinds[i][2], 0.072, Color(0.05, 0.03, 0.03), Vector3(x, y, 0.048))
+		K.spot(f, "buy_" + kinds[i][0], Vector3(0.178, 0.116, 0.03), Vector3(x, y, 0.03)) # 앞으로 튀어나오면 위 칸을 가린다
+	K.spot(f, "size", Vector3(0.54, 0.12, 0.02), Vector3(0, 0.23, 0.026))
+	K.box(f, Vector3(0.54, 0.15, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.18, 0.02))
+	K.box(f, Vector3(0.4, 0.025, 0.02), K.glow(Color(0.3, 1.0, 0.5), 1.6), Vector3(0, -0.135, 0.035))
+	inlet.position = Vector3(0, -0.135, 0.05)
 	f.add_child(inlet)
-	K.label(f, "긁은 복권 넣는 곳", 0.045, Color(0.8, 1.0, 0.85), Vector3(0, -0.165, 0.038))
+	K.label(f, "긁은 복권 넣는 곳", 0.054, Color(0.8, 1.0, 0.85), Vector3(0, -0.205, 0.038))
 	var o := OmniLight3D.new()
 	o.position = Vector3(0, 1.1, 0.3)
 	o.light_color = Color(0.4, 1.0, 0.6)
 	o.light_energy = 0.25
 	o.omni_range = 0.9
 	n.add_child(o)
+	var pay_ := OmniLight3D.new() # 구멍 앞 바닥을 밝혀 나온 돈이 잘 보이게
+	pay_.position = Vector3(0, 0.5, 0.6)
+	pay_.light_color = Color(1.0, 0.85, 0.55)
+	pay_.light_energy = 0.7
+	pay_.light_specular = 0.2
+	pay_.omni_range = 1.1
+	n.add_child(pay_)
 	K.spot(n, "seller", Vector3(0.6, 0.6, 0.46), Vector3(0, 0.3, 0))
 	K.spot(f, "seller", Vector3(0.6, 0.52, 0.1), Vector3(0, 0, -0.05)) # 단추보다 뒤에 있어야 단추가 눌린다
 
@@ -609,9 +615,9 @@ func mouth(m: String) -> Array:
 	return [node[m].to_global(Vector3(q * 0.3, 0.34, 0.42)), (node[m].global_basis.z + Vector3(q * side, 0, 0)).normalized()]
 
 
-## 판매기에서 돈이 나오는 자리와 방향: 옆구리의 홈통을 타고 앞에서 잘 보이는 바닥으로
+## 판매기에서 돈이 나오는 자리와 방향: 앉은 사람을 보는 앞면의 구멍에서 바로 앞 바닥으로
 func chute() -> Array:
-	return [Vector3(1.12, 0.46, -1.6), Vector3(-0.4, 0, -0.42)]
+	return [node.seller.to_global(Vector3(0, 0.24, 0.28)), node.seller.global_basis.z.normalized() * 0.4]
 
 
 ## 손에서 놓은 돈이 기계의 틈으로 빨려 들어간다
@@ -707,7 +713,7 @@ func _process(dt: float) -> void:
 			open = false
 			roll[m] = minf(1.0, roll[m] + dt * 5.0)
 			lock[m].scale.y = maxf(0.03, roll[m])
-		elif open and roll[m] > 0.0 and seen: # 정면을 볼 때 드르륵 올라간다
+		elif open and roll[m] > 0.0 and seen and not wait_: # 정면을 볼 때 드르륵 올라간다
 			if roll[m] == 1.0:
 				jingle.emit("shutter")
 			roll[m] = maxf(0.0, roll[m] - dt * 0.55)

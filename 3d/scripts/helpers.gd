@@ -1,5 +1,5 @@
 extends Node3D
-## 자동화 친구들: 긁은 복권을 물어 가는 생쥐, 복권을 긁는 기계, 바닥 돈을 미는 꼬마 크레인
+## 자동화 친구들: 긁은 복권을 물어 가는 생쥐, 복권을 긁는 기계, 바닥 돈을 미는 꼬마 크레인 세 대
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
@@ -10,10 +10,7 @@ var money: Node3D
 var rat := Node3D.new()
 var tail: Array[Node3D] = []
 var legs: Array[Node3D] = []
-var crane := Node3D.new()
-var arm: Node3D
-var wheels: Array[MeshInstance3D] = []
-var beacon: StandardMaterial3D
+var cranes: Array[Dictionary] = [] ## {n, arm, wheels, beacon}
 var t := 0.0
 var hat := Node3D.new() ## 동물 세트
 var flowers := Node3D.new() ## 식물 세트
@@ -26,8 +23,7 @@ var cards: Array[MeshInstance3D] = []
 var plank := Node3D.new()
 var mech: Node3D ## 긁는 기계의 팔
 const MECH := Vector3(0.14, 0.7525, -0.33)
-const LANE := -2.2 ## 크레인이 지나는 줄
-const RIGHT := 2.1 ## 더 가면 판매기에 가린다
+const RIGHT := 2.0 ## 더 가면 판매기에 가린다
 
 
 func _ready() -> void:
@@ -62,24 +58,9 @@ func _ready() -> void:
 	mech.position = MECH
 	add_child(mech)
 
-	add_child(crane)
-	crane.rotation_degrees.y = 180 # 왼쪽 구석으로 민다
-	var y := K.tex("amber", 2.0, 0.4, 0.6)
-	var dk := K.tex("dark", 2.0, 0.5)
-	K.box(crane, Vector3(0.3, 0.09, 0.3), y, Vector3(-0.05, 0.13, 0))
-	K.box(crane, Vector3(0.16, 0.15, 0.18), y, Vector3(-0.1, 0.25, 0))
-	K.box(crane, Vector3(0.02, 0.08, 0.13), K.glow(Color(0.5, 0.9, 1.0), 0.7), Vector3(-0.015, 0.27, 0))
-	for x in [-0.15, 0.05]:
-		for z in [-0.15, 0.15]:
-			wheels.append(K.cyl(crane, 0.06, 0.05, dk, Vector3(x, 0.06, z), Vector3(90, 0, 0), -1, 8))
-	arm = Node3D.new()
-	arm.position = Vector3(0.08, 0.15, 0)
-	crane.add_child(arm)
-	for z in [-0.12, 0.12]:
-		K.box(arm, Vector3(0.18, 0.03, 0.03), dk, Vector3(0.08, -0.03, z))
-	K.box(arm, Vector3(0.03, 0.17, 1.05), K.tex("red", 1.5, 0.5), Vector3(0.18, -0.055, 0), Vector3(0, 0, 8))
-	beacon = K.glow(Color(1.0, 0.5, 0.1), 2.0)
-	K.cyl(crane, 0.022, 0.04, beacon, Vector3(-0.1, 0.345, 0))
+	for i in 3:
+		cranes.append(_make_crane())
+	var crane: Node3D = cranes[0].n
 	crane.add_child(flowers)
 	for i in 13: # 지붕과 옆구리의 꽃
 		var a := Vector3(-0.1 + cos(i * 2.4) * 0.09, 0.33, sin(i * 2.4) * 0.1) if i < 7 else Vector3(-0.05 + (i - 9.5) * 0.055, 0.185, -0.155)
@@ -87,7 +68,6 @@ func _ready() -> void:
 		for k in 5:
 			K.ball(flowers, 0.02, K.flat([Color(0.9, 0.3, 0.45), Color(0.95, 0.9, 0.85), Color(0.55, 0.4, 0.85)][i % 3], 0.0, 0.7), a + Vector3(cos(k * TAU / 5) * 0.028, 0.004, sin(k * TAU / 5) * 0.028), Vector3(1, 0.5, 1), 6)
 	K.bake(flowers)
-	crane.visible = false
 
 
 func _process(dt: float) -> void:
@@ -96,7 +76,8 @@ func _process(dt: float) -> void:
 	flowers.visible = game.has_set("plant")
 	_draw_rat()
 	_draw_mech(dt)
-	_draw_crane()
+	for i in 3:
+		_draw_crane(i)
 
 
 ## 쥐는 더미에서 복권을 물고 널빤지를 건너 판매기로 간다. 할 일이 없으면 테이블 구석에서 기다린다
@@ -199,22 +180,75 @@ func _draw_mech(dt: float) -> void:
 	bend(mech, tip, press)
 
 
-func _draw_crane() -> void:
-	crane.visible = game.s.lv.crane > 0
-	if not crane.visible:
+func _draw_crane(i: int) -> void:
+	var c := cranes[i]
+	var n: Node3D = c.n
+	n.visible = game.s.lv.crane > i
+	if not n.visible:
 		return
-	var x := lerpf(RIGHT, -2.25, game.crane.x)
-	var old := crane.position.x
-	crane.position = Vector3(x, 0.002 * sin(t * 40.0), LANE)
-	var push: bool = game.crane.dir > 0
-	arm.rotation.z = lerpf(arm.rotation.z, 0.0 if push else 0.75, 0.12) # 돌아갈 때는 삽을 든다
-	for w in wheels:
-		w.rotation.y = x / 0.06
-	beacon.emission_energy_multiplier = 1.0 + 3.0 * maxf(0.0, sin(t * 7.0))
-	var v := (x - old) / maxf(0.001, get_process_delta_time())
-	if push and v < 0 and v > -20:
+	var now := crane_at(i, game.cranes[i].x)
+	var push: bool = game.cranes[i].dir > 0
+	var go := (crane_at(i, minf(1.0, game.cranes[i].x + 0.03)) - crane_at(i, maxf(0.0, game.cranes[i].x - 0.03))).normalized()
+	var old := n.position
+	n.position = now + Vector3(0, 0.002 * sin(t * 40.0 + i * 2.0), 0)
+	n.rotation.y = atan2(-go.z, go.x)
+	c.arm.rotation.z = lerpf(c.arm.rotation.z, 0.0 if push else 0.75, 0.12) # 돌아갈 때는 삽을 든다
+	for w in c.wheels:
+		w.rotation.y = -now.x / 0.04
+	c.beacon.emission_energy_multiplier = 1.0 + 3.0 * maxf(0.0, sin(t * 7.0 + i))
+	var v := Vector2(now.x - old.x, now.z - old.z).length() / maxf(0.001, get_process_delta_time())
+	if push and v > 0 and v < 20: # 삽 앞에 있는 돈만 민다
+		var side := Vector3(-go.z, 0, go.x)
 		for b in money.bodies:
-			if b.visible and b.position.y < 0.3 and b.position.x < x + 0.5 and b.position.x > x - 0.34 and absf(b.position.z - LANE) < 0.8:
+			var q: Vector3 = b.position - now
+			var ahead := q.dot(go)
+			var off := q.dot(side)
+			if b.visible and b.position.y < 0.3 and ahead > -0.3 and ahead < 0.24 and absf(off) < D.CRANE_W / 2:
 				b.sleeping = false
 				b.set_meta("pushed", true)
-				b.linear_velocity = Vector3(minf(b.linear_velocity.x, v * 1.12 - 0.12), minf(b.linear_velocity.y, 0.2), b.linear_velocity.z * 0.8 - (b.position.z - LANE) * 0.3)
+				var u: Vector3 = go * maxf(b.linear_velocity.dot(go), v * 1.12 + 0.12) - side * off * 0.8
+				b.linear_velocity = Vector3(u.x, minf(b.linear_velocity.y, 0.2), u.z)
+
+
+## 크레인이 지나는 길. 첫 대는 판매기 앞에서 나와 앞줄로 접어든다
+func crane_at(i: int, u: float) -> Vector3:
+	var lane := D.CRANE_LANE[i]
+	var end := Vector3(money.heap.edge(lane) + 0.1, 0, lane)
+	var way := [Vector3(RIGHT, 0, lane), end]
+	if i == 0:
+		way = [Vector3(2.5, 0, -0.62), Vector3(1.74, 0, -0.74), Vector3(1.68, 0, -1.4), Vector3(1.4, 0, lane), end]
+	var len_ := 0.0
+	for k in way.size() - 1:
+		len_ += way[k].distance_to(way[k + 1])
+	var s := u * len_
+	for k in way.size() - 1:
+		var d: float = way[k].distance_to(way[k + 1])
+		if s <= d or k == way.size() - 2:
+			return way[k].lerp(way[k + 1], s / maxf(d, 0.01))
+		s -= d
+	return end
+
+
+func _make_crane() -> Dictionary:
+	var crane := Node3D.new()
+	add_child(crane)
+	crane.scale = Vector3.ONE * 0.68
+	var y := K.tex("amber", 2.0, 0.4, 0.6)
+	var dk := K.tex("dark", 2.0, 0.5)
+	K.box(crane, Vector3(0.3, 0.09, 0.3), y, Vector3(-0.05, 0.13, 0))
+	K.box(crane, Vector3(0.16, 0.15, 0.18), y, Vector3(-0.1, 0.25, 0))
+	K.box(crane, Vector3(0.02, 0.08, 0.13), K.glow(Color(0.5, 0.9, 1.0), 0.7), Vector3(-0.015, 0.27, 0))
+	var wheels: Array[MeshInstance3D] = []
+	for x in [-0.15, 0.05]:
+		for z in [-0.15, 0.15]:
+			wheels.append(K.cyl(crane, 0.06, 0.05, dk, Vector3(x, 0.06, z), Vector3(90, 0, 0), -1, 8))
+	var arm := Node3D.new()
+	arm.position = Vector3(0.08, 0.15, 0)
+	crane.add_child(arm)
+	for z in [-0.12, 0.12]:
+		K.box(arm, Vector3(0.18, 0.03, 0.03), dk, Vector3(0.08, -0.03, z))
+	K.box(arm, Vector3(0.03, 0.17, 0.66), K.tex("red", 1.5, 0.5), Vector3(0.18, -0.055, 0), Vector3(0, 0, 8))
+	var beacon := K.glow(Color(1.0, 0.5, 0.1), 2.0)
+	K.cyl(crane, 0.022, 0.04, beacon, Vector3(-0.1, 0.345, 0))
+	crane.visible = false
+	return {n = crane, arm = arm, wheels = wheels, beacon = beacon}

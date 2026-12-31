@@ -28,15 +28,18 @@ func shot(n: String) -> void:
 	print("shot ", n)
 
 
+func _put(m: String) -> void:
+	main.game.make(0)
+	main.game.feed(m, 0)
+
+
 func rich(locks := 1) -> void:
 	var s: Dictionary = main.game.s
-	s.cash = 1845.0 if locks == 0 else 2347.0
+	s.cash = 1840.0 if locks == 0 else 2350.0
 	s.locks = locks
 	s.made = 60
 	s.lv.merge({brush = 1, size = 1, rat = 1}, true)
 	s.sz = 1
-	s.bet = 2
-	s.bet_seen = 3
 	s.boost.slot = 4
 	s.stamp.slot = 1
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
@@ -70,9 +73,9 @@ func run() -> void:
 				await wait(12)
 				for i in 2:
 					main._scratch(Vector3(-0.38, 0.755, 0.2 + i * 0.06), Vector3(-0.1, 0.755, 0.19 + i * 0.06))
-				main.game.feed("slot")
-				if w == "play": main.game.feed("push")
-				main.game.pay("slot", 537, 50)
+				_put("slot")
+				if w == "play": _put("push")
+				main.game.pay("slot", 5370, 100)
 				await wait(40)
 			"unlock": # 자물쇠를 풀고 셔터가 올라가는 차례
 				rich(0)
@@ -88,6 +91,26 @@ func run() -> void:
 				for k in 3:
 					await wait([45, 30, 60][k])
 					await shot("unlock_%d" % (k + 2))
+			"river": # 쌓인 돈이 문으로 빨려 들어가는 차례
+				rich(2)
+				main.game.s.cash = 10100000.0
+				main.game.even_heap()
+				main.money.show_cash(main.game.s.cash, main.game.s.heap, false, 0.0, true)
+				await wait(20)
+				main.game.unlock()
+				for k in 6:
+					await wait([40, 40, 50, 50, 40, 90][k])
+					await shot("river_%d" % k)
+			"carry": # 지폐를 들고 기계로 가져가는 모습
+				rich(1)
+				main.game.s.cash = 60000.0
+				main.game.s.heap = [90, 121, 27, 2, 0]
+				main.game.s.cash = float(main.game.total(main.game.s.heap))
+				main.money.show_cash(main.game.s.cash, main.game.s.heap, false, 0.0, true)
+				main.purse = true
+				main.purse_k = 2
+				main.mouse = main.cam.unproject_position(Vector3(1.2, 1.2, -2.6))
+				await wait(20)
 			"sell": # 저절로 팔리는 차례
 				rich()
 				main.game.buy("cash")
@@ -114,7 +137,7 @@ func run() -> void:
 				rich()
 				main.game.s.locks = 4
 				main.machines.set_open(true)
-				main.game.s.lv.merge({scratch = 2, rat = 2, feed = 2, crane = 1}, true)
+				main.game.s.lv.merge({scratch = 2, rat = 2, feed = 2, crane = 3}, true)
 				main.game.s.share.slot = 25
 				main.game.s.pot.slot = 5000.0
 				for i in 6: main.game.buy("cash")
@@ -124,7 +147,7 @@ func run() -> void:
 				await shot("mech_1")
 			"over":
 				rich(0)
-				main.game.s.cash = 3.0
+				main.game.s.cash = 0.0
 				main.game.s.debt = 390
 				main.game.s.loan_n = 3
 				main.game.lack = 2.0
@@ -172,12 +195,12 @@ func run() -> void:
 				await wait(200)
 				main.testing = false
 			"loan":
-				main.game.s.cash = 4.0
+				main.game.s.cash = 0.0
 				main.game.s.made = 3
 				await wait(100)
 			"ending":
 				rich(4)
-				main.game.s.cash = 5e7
+				main.game.s.cash = 1.2e9
 				main.view = 1
 				main.yaw = -90.0
 				await wait(10)
@@ -185,13 +208,38 @@ func run() -> void:
 				for k in 9:
 					await wait([20, 120, 90, 60, 50, 60, 100, 130, 150][k])
 					await shot("ending_%d" % k)
+			"heap": # 돈더미가 자라는 모습
+				rich(4)
+				main.game.s.lv.merge({feed = 4, crane = 3, rat = 0}, true)
+				for q in [["0", 100.0], ["1", 2900.0], ["2", 95000.0], ["3", 9000000.0], ["4", 190000000.0], ["5", 390000000.0], ["6", 390000000.0]]:
+					main.game.s.heap = [0, 0, 0, 0, 0]
+					var part_ := [0.02, 0.06, 0.2, 0.4, 1.0]
+					for k in 5:
+						main.game.s.cash = snappedf(q[1] * part_[k], 10.0)
+						if k < 4 and q[1] * part_[k] / D.MONEY[k] > 1: # 섞인 더미처럼 작은 돈도 남긴다
+							main.game.s.heap[k] += int((main.game.s.cash - main.game.total(main.game.s.heap)) / D.MONEY[k])
+					main.game.s.cash = q[1]
+					main.game.s.lv.sorter = 1 if q[0] == "6" else 0
+					main.game.even_heap()
+					main.money.show_cash(main.game.s.cash, main.game.s.heap, q[0] == "6", 0.0, true)
+					await wait(30)
+					await shot("heap_" + q[0])
+			"chute": # 판매기 앞으로 돈이 나오는 모습
+				rich(1)
+				main.game.s.lv.merge({crane = 1, rat = 1}, true)
+				main.game.cranes[0].x = 0.5
+				for k in 3:
+					main.game.s.floor += 1500
+					var c: Array = main.machines.chute()
+					main.money.spill(c[0], 1500, 6.0, c[1], 0.12)
+					await wait([14, 60, 150][k])
+					await shot("chute_%d" % k)
 			"floor0": # 손으로 줍기
 				rich(1)
 				main.game.pay("slot", 230, 50)
 				main.game.pay("push", 60, 50)
 				await wait(100)
 				await shot("floor_a")
-				main.money.pick(Vector3(1.6, 0.03, -2.2), 0.3)
 				await wait(12)
 			_:
 				rich(4 if ":" in w else 1)
@@ -244,6 +292,9 @@ func run() -> void:
 					main.game.s.pile = [{k = "cash", p = 10, open = [], games = []}, {k = "cash", p = 10, open = [], games = []}]
 					await wait(160)
 				elif ":" in w:
+					main.game.s.lv.merge({feed = 3, bot = 1}, true)
+					main.game.s.cash = 5e6
+					main.game.s.send.merge({slot = 3, push = 2, wheel = 1}, true)
 					main.ui.show_panel(w.get_slice(":", 0), w.get_slice(":", 1))
 				await wait(12)
 		main.ui.toast_t = 0.0

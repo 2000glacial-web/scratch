@@ -10,6 +10,7 @@ const SELL := 3.9 ## 끌어다 팔기
 const FEED := 0.8 ## 기계에 한 번 넣기
 const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 쓸기: 빗자루, 큰 빗자루
 const TRADE := 1.5 ## 주식 사고팔기
+const CHANGE := 3.0 ## 초록 기계에서 돈 바꾸기
 
 var game: RefCounted
 var kind := "cash" ## 살 복권. "auto"면 덜 키운 기계의 복권부터 산다
@@ -23,12 +24,18 @@ var t := 0.0
 var fed := 0
 var turn := 0
 var stock_up := false
+var most := 9 ## 이보다 큰 모양은 걸지 않는다
 
 
 func _init(g: RefCounted) -> void:
 	game = g
 	open_one = func(i): game.open_game(i)
-	sweep = func(): game.collect(game.s.floor)
+	sweep = func(): sweep_up(game.s.floor)
+
+
+## 바닥 돈을 모은다. 모양은 큰돈부터 맞춰 쌓인다
+func sweep_up(v: float) -> void:
+	game.collect(v)
 
 
 func pick_kind() -> String:
@@ -53,6 +60,16 @@ func _target() -> String:
 		if game.has_room(o[turn % o.size()]):
 			return o[turn % o.size()]
 	return ""
+
+
+## 걸 수 있는 가장 큰 돈을 하나 넣는다. 돈더미에 그 모양이 없으면 먼저 바꾼다
+func _put(m: String) -> bool:
+	var k := mini(game.top_kind(), most)
+	t = FEED
+	if game.s.heap[k] == 0:
+		game.make(k)
+		t += CHANGE
+	return game.feed(m, k)
 
 
 func step(dt: float) -> void:
@@ -85,9 +102,8 @@ func step(dt: float) -> void:
 		fed = 0
 		sweep.call()
 		t = PICK[s.lv.broom]
-	elif m != "" and fed < 5 and s.cash >= keep and game.feed(m):
+	elif m != "" and fed < 5 and s.cash >= keep and _put(m):
 		fed += 1
-		t = FEED
 	elif tickets and (s.cur.is_empty() or (busy_mech and s.q.size() < (9 if stock_up else 3))) and s.cash >= D.SIZE[0]:
 		fed = 5 if s.floor >= 1 else 0
 		if busy_mech: # 기계가 긁을 것을 한꺼번에 사 둔다

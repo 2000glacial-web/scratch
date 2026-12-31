@@ -56,7 +56,7 @@ var mech := {i = -1, t = 0.0} ## 긁는 기계: i번 칸을 긁는 중. -1이면
 var rat := {} ## 복권을 나르는 쥐 {t 0~1, cards}. 비었으면 쉰다
 var tidy := 0.0
 var slot_rest := 0.0 ## 슬롯이 멈춘 뒤 다음 판까지 남은 시간
-var crane := {x = 0.0, dir = 1.0} ## 복도 위 위치 0~1
+var cranes: Array[Dictionary] = [{x = 0.0, dir = 1.0}, {x = 0.35, dir = 1.0}, {x = 0.7, dir = 1.0}] ## 줄마다 크레인의 위치 0~1
 var quick := false ## 시험용: 동전 밀기를 평균값으로 빠르게 계산
 var quick_rtp := 1.19
 var quick_t := 0.0
@@ -79,12 +79,12 @@ static func fresh() -> Dictionary:
 		px.append(100.0)
 	return {
 		v = 2, cash = D.START, floor = 0.0, t = 0.0, locks = 0, lock_t = [],
-		lv = {brush = 0, size = 0, band = 0, broom = 0, rat = 0, scratch = 0, crane = 0, feed = 0, bot = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
-		boost = {push = 0, plinko = 0, wheel = 0, slot = 0, stock = 0}, stamp = {push = 0, plinko = 0, wheel = 0, slot = 0, stock = 0}, sz = 0, bet = 0, bet_seen = 0,
+		lv = {brush = 0, size = 0, band = 0, broom = 0, rat = 0, scratch = 0, crane = 0, sorter = 0, feed = 0, bot = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
+		boost = {push = 0, plinko = 0, wheel = 0, slot = 0, stock = 0}, stamp = {push = 0, plinko = 0, wheel = 0, slot = 0, stock = 0}, sz = 0, seen = 0, send = {push = 0, plinko = 0, wheel = 0, slot = 0}, owe = {}, rem = 0.0,
 		coin_v = 10.0, push_in = 0.0, debt = 0, dead = false, loans = 0, loan_n = 0, borrowed = 0, out = false, loose = [],
 		n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		gauge = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
-		share = {push = 10, plinko = 0, wheel = 0, slot = 20, stock = 0}, pot = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0, stock = 0.0}, heap = [0, 0, 0, 0, 0, 0, 0], mech_on = true,
+		share = {push = 10, plinko = 0, wheel = 0, slot = 20, stock = 0}, pot = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0, stock = 0.0}, heap = [int(D.START) / D.MONEY[0], 0, 0, 0, 0], mech_on = true,
 		q = [], cur = {}, pile = [], made = 0, up = 0, up_t = 0.0, px = px, lp = 0.0, sh = 0.0, inv = 0.0,
 		plays = 0, sold = 0, best = 0.0, deco = [], deck = {}, hold_n = 0, devil = 0, wager = Array(D.RED), risk = 1, item = {},
 		full = 80.0, bag = [], fx = {}, ate = [], meals = 0, faints = 0,
@@ -121,22 +121,112 @@ func reset() -> void:
 
 
 # ───────── 계산 ─────────
+## k 모양을 지금 걸 수 있는지. 전 재산은 못 걸게 가진 돈의 20분의 1까지만 된다. 동전은 언제나 된다
+func can_bet(k: int) -> bool:
+	return k == 0 or D.MONEY[k] <= s.cash * D.BET_CAP
+
+
+## 지금 걸 수 있는 가장 큰 모양
+func top_kind() -> int:
+	var k := D.MONEY.size() - 1
+	while not can_bet(k):
+		k -= 1
+	return k
+
+
 func price() -> int:
-	return mini(D.BET[s.bet], bet_max())
+	return D.MONEY[top_kind()]
 
 
-## 지금 걸 수 있는 가장 큰 돈. 전 재산은 못 걸게 막는다
-func bet_max() -> int:
-	var a := D.BET[0]
-	for b in D.BET:
-		if b <= s.cash * D.BET_CAP and b <= D.BET_TOP[s.locks]:
-			a = b
-	return a
+# ───────── 돈더미 ─────────
+static func total(have: Array) -> int:
+	var n := 0
+	for k in have.size():
+		n += have[k] * D.MONEY[k]
+	return n
 
 
-func set_bet(i: int) -> void:
-	s.bet = clampi(i, 0, D.BET.size() - 1)
-	sfx.emit("buy")
+## 돈더미의 합을 n원에 맞춘다. 가진 모양은 되도록 그대로 두고, 모자란 만큼만 얹거나 덜어 낸다
+static func fit(have: Array, n: int) -> void:
+	var d := n - total(have)
+	for k in range(D.MONEY.size() - 1, -1, -1):
+		if d >= D.MONEY[k] and (k == 0 or D.MONEY[k] * 10 < n): # 가진 돈에 비해 너무 큰 모양으로는 받지 않는다
+			have[k] += d / D.MONEY[k]
+			d %= D.MONEY[k]
+	while d <= -D.MONEY[0]:
+		var k := D.MONEY.size() - 1
+		while k >= 0 and (have[k] == 0 or D.MONEY[k] > -d):
+			k -= 1
+		if k >= 0:
+			var c := mini(have[k], -d / D.MONEY[k])
+			have[k] -= c
+			d += c * D.MONEY[k]
+		else: # 거스름돈: 가장 작은 큰돈 하나를 헐어 작은 돈 열 개로
+			k = 1
+			while have[k] == 0:
+				k += 1
+			have[k] -= 1
+			have[k - 1] += 10
+
+
+## 돈더미를 가진 돈에 맞춘다. 분류 기계가 있으면 넘치는 작은 돈은 큰돈으로, 모자란 작은 돈은 큰돈을 헐어 채운다
+func even_heap() -> void:
+	var n := int(s.cash)
+	if total(s.heap) != n:
+		fit(s.heap, n)
+	elif not s.lv.sorter:
+		return
+	if s.lv.sorter:
+		var last: int = s.heap.size() - 1
+		for k in last:
+			if s.heap[k] >= D.KEEP + 10:
+				var c: int = (s.heap[k] - D.KEEP) / 10
+				s.heap[k] -= c * 10
+				s.heap[k + 1] += c
+		for k in range(last, 0, -1):
+			if s.heap[k - 1] < 10 and s.heap[k] > 1:
+				s.heap[k] -= 1
+				s.heap[k - 1] += 10
+
+
+## 손으로 돈 바꾸기. up이면 k 모양 열 개를 큰돈 하나로, 아니면 하나를 작은 돈 열 개로. all이면 되는 만큼 모두
+func change(k: int, up: bool, all := false) -> bool:
+	even_heap()
+	var c: int = s.heap[k] / 10 if up else s.heap[k]
+	var to := k + 1 if up else k - 1
+	if c < 1 or to < 0 or to >= s.heap.size():
+		sfx.emit("no")
+		return false
+	if not all:
+		c = 1
+	s.heap[k] -= c * (10 if up else 1)
+	s.heap[to] += c * (1 if up else 10)
+	sfx.emit("coin")
+	return true
+
+
+## k 모양이 적어도 하나는 있게 다른 돈을 바꾼다 (손 대신 하기와 시험용)
+func make(k: int) -> void:
+	even_heap()
+	var c := mini(10, int(s.cash) / D.MONEY[k])
+	if s.heap[k] == 0 and c > 0:
+		fit(s.heap, int(s.cash) - c * D.MONEY[k])
+		s.heap[k] += c
+
+
+## 가장 작은 돈으로 나누어떨어지지 않는 끝전은 다음에 받을 돈에 보탠다
+func whole(v: float) -> float:
+	v += s.rem
+	s.rem = fposmod(v, D.MONEY[0])
+	return v - s.rem
+
+
+## 몫을 떼되 끝전은 이름마다 모아 두었다가 다음에 뗀다
+func part(k: String, v: float, most: float) -> float:
+	var a: float = s.owe.get(k, 0.0) + v
+	var b := floorf(minf(a, most) / D.MONEY[0] + 0.0001) * D.MONEY[0]
+	s.owe[k] = minf(a - b, D.MONEY[0] * 2.0)
+	return b
 
 
 ## 지금 사는 복권 한 장 값. 돈이 모자라면 살 수 있는 크기로 바뀐다
@@ -404,27 +494,31 @@ func sell_top() -> void:
 
 
 # ───────── 돈 ─────────
-## 바닥에서 주운 돈을 받는다. 빚이 있으면 조금 떼어 갚고, 분배기가 있으면 비율대로 나눈다
-func collect(v: float) -> void:
+## 바닥에서 모은 돈을 받는다. k는 그 돈의 모양. 빚이 있으면 조금 떼어 갚고, 분배기가 있으면 비율대로 나눈다
+func collect(v: float, k := -1) -> void:
 	v = minf(v, s.floor)
 	if v <= 0:
 		return
 	s.floor -= v
 	v = _repay(v)
 	var w := v
-	for k in s.share:
-		if sharing(k):
-			var a := minf(floorf(v * s.share[k] / 100.0), maxf(0.0, pot_max(k) - s.pot[k])) # 칸이 차면 나머지는 내 돈으로
-			s.pot[k] += a
+	for m in s.share:
+		if sharing(m):
+			var a := part(m, v * s.share[m] / 100.0, minf(w, maxf(0.0, pot_max(m) - s.pot[m]))) # 칸이 차면 나머지는 내 돈으로
+			s.pot[m] += a
 			w -= a
+	even_heap()
 	s.cash += w
+	if k >= 0 and w >= D.MONEY[k]: # 온 모양 그대로 쌓인다
+		s.heap[k] += 1
+	even_heap()
 
 
 ## 번 돈에서 빚을 조금 갚고 남은 돈을 돌려준다
 func _repay(v: float) -> float:
 	if s.debt <= 0:
 		return v
-	var a := mini(s.debt, ceili(v * D.LOAN_CUT))
+	var a := mini(s.debt, int(part("debt", v * D.LOAN_CUT, v)))
 	pay_debt(a)
 	return v - a
 
@@ -512,7 +606,17 @@ func change_share(k: String, d: int) -> void:
 
 ## 분배기의 칸마다 담을 수 있는 돈: 서른 판쯤
 func pot_max(k: String) -> float:
-	return stock_max() if k == "stock" else price() * 30.0
+	return stock_max() if k == "stock" else send_value(k) * 30.0
+
+
+## 관으로 한 번에 보내는 돈. 고른 돈이 지금 걸기에 너무 크면 걸 수 있는 것으로 낮춘다
+func send_value(m: String) -> int:
+	return D.MONEY[mini(s.send[m], top_kind())]
+
+
+func set_send(m: String, k: int) -> void:
+	s.send[m] = clampi(k, 0, D.MONEY.size() - 1)
+	sfx.emit("buy")
 
 
 func pots() -> float:
@@ -543,7 +647,7 @@ func upgrade(u: Dictionary) -> bool:
 	if u.id == "size":
 		s.sz = s.lv.size
 	sfx.emit("big")
-	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s짜리 복권을 팔아요. 초록 기계의 화면을 누르면 크기를 바꿔요" % D.won(D.SIZE[s.lv.size]), band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = "크레인이 바닥을 오가며 돈을 모아요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요", bot = "매매기가 주식을 사고팔아요. 맡길 돈은 '자동화'에서 정해요"}.get(u.id, u.n + " 설치!"), 6)
+	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s짜리 복권을 팔아요. 초록 기계의 화면을 누르면 크기를 바꿔요" % D.won(D.SIZE[s.lv.size]), band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈더미가 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요", bot = "매매기가 주식을 사고팔아요. 맡길 돈은 '자동화'에서 정해요"}.get(u.id, u.n + " 설치!"), 6)
 	bought.emit(u.id)
 	return true
 
@@ -559,7 +663,7 @@ func has_room(m: String, more := 0) -> bool:
 
 ## 분배기: 칸에 든 돈에서 한 판 값을 관으로 굴려 보낸다. 기계에 닿으면 그때 돌아간다
 func send(m: String) -> bool:
-	var p := price()
+	var p := send_value(m)
 	if not opened(m) or s.pot[m] < p or not has_room(m, pipe.filter(func(q): return q.m == m).size()):
 		return false
 	s.pot[m] -= p
@@ -578,12 +682,14 @@ func _step_pipe(dt: float) -> void:
 			_play(q.m, q.p, true)
 
 
-## 판돈 한 번 넣기
-func feed(m: String) -> bool:
-	var p := price()
-	if not opened(m) or not has_room(m) or s.cash < p:
+## 돈더미의 k 모양 하나를 기계에 넣는다
+func feed(m: String, k: int) -> bool:
+	even_heap()
+	if not opened(m) or not has_room(m) or s.heap[k] < 1 or not can_bet(k):
 		return false
+	var p := D.MONEY[k]
 	s.cash -= p
+	s.heap[k] -= 1
 	_play(m, p, false)
 	return true
 
@@ -597,7 +703,7 @@ func _play(m: String, p: int, auto: bool) -> void:
 	match m:
 		"push":
 			pusher.q += 1
-			s.coin_v = lerpf(s.coin_v, p, 0.02) # 판 위의 동전 값은 넣은 돈을 천천히 따라간다. 싸게 넣고 비싸게 받지 못하게
+			s.coin_v = lerpf(s.coin_v, p, 0.05) # 판 위의 동전 값은 넣은 돈을 천천히 따라간다. 싸게 넣고 비싸게 받지 못하게
 			if s.n.push <= D.FIRST:
 				s.push_in += p
 			s.gauge.push += fill()
@@ -672,7 +778,7 @@ func _note(m: String, mult: float, n: int = s.n[m]) -> void:
 
 ## 기계가 돈을 바닥에 쏟는다. bet은 이번에 건 돈
 func pay(m: String, v: float, bet: float) -> void:
-	v = roundf(v * bonus(m))
+	v = whole(v * bonus(m))
 	if v <= 0:
 		return
 	s.floor += v
@@ -1106,9 +1212,9 @@ func sell_shelf(i: int) -> void:
 
 
 # ───────── 주식 ─────────
-func buy_stock(part := 1.0, auto := false) -> void:
+func buy_stock(share := 1.0, auto := false) -> void:
 	var room: float = stock_max() - s.inv
-	var a := floorf(minf(room, s.pot.stock if auto else stock_max() * part))
+	var a := floorf(minf(room, s.pot.stock if auto else stock_max() * share) / D.MONEY[0]) * D.MONEY[0]
 	if a < D.SIZE[0] or (not auto and s.cash < a):
 		if not auto:
 			_say("지금은 더 살 수 없어요. 가진 돈의 절반까지만 살 수 있어요" if room < D.SIZE[0] else "돈이 모자라요")
@@ -1136,7 +1242,8 @@ func sell_stock(auto := false) -> void:
 	s.inv = 0.0
 	sfx.emit("cash" if w >= 0 else "down")
 	if w > 0:
-		v = roundf(s_in + _repay(w))
+		v = s_in + _repay(w)
+	v = whole(v)
 	if auto: # 자동 매매는 본전을 다시 굴리고, 번 돈만 돈더미로 보낸다
 		s.pot.stock += minf(v, s_in)
 		v = maxf(0.0, v - s_in)
@@ -1145,9 +1252,9 @@ func sell_stock(auto := false) -> void:
 		earned.emit("stock", v)
 
 
-## 주식에 넣을 수 있는 돈: 가진 돈의 절반, 많아도 가장 큰 판돈의 STOCK_MAX배
+## 주식에 넣을 수 있는 돈: 가진 돈의 절반, 많아도 STOCK_MAX까지
 func stock_max() -> float:
-	return floorf(minf((s.cash + s.inv + s.pot.stock) * 0.5, D.BET_TOP[s.locks] * D.STOCK_MAX))
+	return floorf(minf((s.cash + s.inv + s.pot.stock) * 0.5, D.STOCK_MAX[s.locks]))
 
 
 func _step_stock(dt: float) -> void:
@@ -1209,11 +1316,12 @@ func step(dt: float) -> void:
 	_step_slot(fast)
 	_step_mech(dt)
 	_step_rat(dt)
-	if s.lv.crane:
-		crane.x += (1.0 if crane.dir > 0 else -2.2) * dt / D.CRANE_TIME[s.lv.crane] # 돌아올 때는 빠르게
-		if crane.x > 1.0 or crane.x < 0.0:
-			crane.x = clampf(crane.x, 0.0, 1.0)
-			crane.dir = -crane.dir
+	for i in s.lv.crane:
+		var q := cranes[i]
+		q.x += (1.0 if q.dir > 0 else -2.2) * dt / D.CRANE_TIME # 돌아올 때는 빠르게
+		if q.x > 1.0 or q.x < 0.0:
+			q.x = clampf(q.x, 0.0, 1.0)
+			q.dir = -q.dir
 	if not cap.is_empty():
 		cap.t += dt
 		if cap.t > 1.3:
@@ -1221,6 +1329,7 @@ func step(dt: float) -> void:
 			cap = {}
 			sfx.emit(("jack" if D.DECO[s.item.i].g == 2 else "big") if not s.item.has("f") else "big" if D.food(s.item.f).fx != "" else "hit")
 			item_ready.emit()
+	even_heap()
 	_step_broke(dt)
 
 
@@ -1319,8 +1428,9 @@ func snapshot() -> Dictionary:
 		back += spin.p
 	if not wheel.is_empty():
 		back += wheel.p
-	c.cash += back + pusher.q * roundf(s.coin_v)
-	c.floor += roundf(pusher.won * s.coin_v * bonus("push"))
+	c.cash += back + snappedf(pusher.q * s.coin_v, D.MONEY[0])
+	c.floor += snappedf(pusher.won * s.coin_v * bonus("push"), D.MONEY[0])
+	fit(c.heap, int(c.cash))
 	if not cap.is_empty():
 		c.item = cap.it
 	c.pile.append_array(hand.duplicate(true))
@@ -1345,16 +1455,24 @@ func restore(d: Variant) -> bool:
 			if typeof(d[k]) != typeof(f[k]):
 				return false
 			f[k] = d[k]
-	for k in ["lv", "boost", "stamp", "n", "first", "gauge", "share", "pot"]:
+	for k in ["lv", "boost", "stamp", "n", "first", "gauge", "share", "pot", "send"]:
 		f[k].merge(fresh()[k])
 	for u in D.UP: # 단계는 지금 있는 데까지만
 		f.lv[u.id] = clampi(int(f.lv[u.id]), 0, u.cost.size())
 	if d.get("big") == true: # 0.10판의 큰 복권
 		f.sz = 1
-	if f.heap.size() != 7 or not f.heap.all(func(q): return q is int and q >= 0):
-		f.heap = fresh().heap
+	if f.heap.size() != D.MONEY.size() or not f.heap.all(func(q): return q is int and q >= 0):
+		f.heap = [0, 0, 0, 0, 0] # 0.11판까지는 동전이 1원이었다. 끝전은 올려 준다
+		f.debt = snappedi(f.debt, D.MONEY[0])
+		f.floor = ceilf(f.floor / D.MONEY[0]) * D.MONEY[0]
+		f.loose = []
+		for m in f.pot:
+			f.cash += f.pot[m]
+			f.pot[m] = 0.0
+		f.inv = ceilf(f.inv / D.MONEY[0]) * D.MONEY[0]
+	f.cash = ceilf(f.cash / D.MONEY[0]) * D.MONEY[0]
+	fit(f.heap, int(f.cash))
 	f.sz = clampi(f.sz, 0, f.lv.size)
-	f.bet = clampi(f.bet, 0, D.BET.size() - 1)
 	f.locks = clampi(f.locks, 0, D.LOCKS.size())
 	reset()
 	s = f

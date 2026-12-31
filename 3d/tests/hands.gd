@@ -116,12 +116,31 @@ func scratch_all() -> void:
 		await drag(a if r % 2 else b, b if r % 2 else a, 10)
 
 
+## 돈더미에서 k 모양을 집을 수 있는 화면 자리
+func coin(k: int) -> Vector2:
+	main.game.even_heap()
+	await wait(3)
+	var h = main.money.heap
+	for i in h.EACH:
+		var q: MeshInstance3D = h.picks[k * h.EACH + i]
+		if q.visible:
+			var p := at(q.global_position)
+			if main.pick(p) == "heap" and main.heap_kind(p) == k:
+				return p
+	return Vector2(-1, -1)
+
+
 ## 오른쪽에서 왼쪽 구석까지 쓴다
 func sweep_floor(n: int) -> void:
+	for r in ceili(n / 4.0): # 판매기 앞에서 큰길로
+		for q in [Vector3(2.35, 0.03, -0.85), Vector3(2.1, 0.03, -0.62), Vector3(1.85, 0.03, -0.62)]:
+			await drag(at(q), at(Vector3(0.9, 0.03, -1.9)), 40)
 	for r in n:
-		var z: float = [-2.75, -2.45, -2.15, -1.85][r % 4]
+		var z: float = [-2.95, -2.6, -2.2, -1.85][r % 4]
 		var a := at(Vector3(2.1, 0.03, z))
 		if main.pick(a) != "floor":
+			a = at(Vector3(1.65, 0.03, z))
+		if main.pick(a) not in ["floor", "slot"]:
 			a = at(Vector3(1.0, 0.03, z))
 		await drag(a, at(Vector3(-2.8, 0.03, z)), 60)
 	await wait(60)
@@ -134,7 +153,7 @@ func buttons_ok() -> bool:
 		for m in main.machines.node.seller.find_children("*", "MeshInstance3D", true, false):
 			if m.material_override == main.machines.buys[k]:
 				for q in [Vector2.ZERO, Vector2(-0.45, -0.45), Vector2(0.45, -0.45), Vector2(-0.45, 0.45), Vector2(0.45, 0.45)]:
-					var got: String = main.pick(at(m.to_global(Vector3(q.x * 0.168, q.y * 0.078, 0.015))))
+					var got: String = main.pick(at(m.to_global(Vector3(q.x * 0.168, q.y * 0.106, 0.015))))
 					if got != "buy_" + k:
 						print("  ", k, q, " -> ", got)
 						ok = false
@@ -241,7 +260,7 @@ func basic() -> void:
 	await wait(60)
 	check("누르기만 해서는 안 모임", s.floor == lie and s.cash == cash, "바닥 %s 내 돈 %s" % [s.floor, s.cash])
 	await sweep_floor(10)
-	check("빗자루로 쓸어서 모두 모으기", s.floor < lie * 0.2 and is_equal_approx(s.cash + s.floor, cash + lie), "바닥 %s에서 %s로" % [lie, s.floor])
+	check("빗자루로 쓸어서 모두 모으기", s.floor < lie * 0.2 and is_equal_approx(s.cash + s.floor, cash + lie), "바닥 %s에서 %s로 %s" % [lie, s.floor, main.money.bodies.map(func(b): return b.position)])
 	# 다 긁지 않은 복권 팔기
 	s.cash = 100.0
 	await click(find("buy_cash"))
@@ -289,37 +308,59 @@ func basic() -> void:
 	var n0: Dictionary = s.n.duplicate()
 	for m in ["push", "plinko", "wheel"]:
 		await click(find(m))
-		await drag(find("heap"), find(m))
+		await drag(await coin(0), find(m))
 	await click(find("stock"))
 	check("잠긴 기계는 안 열림", main.ui.open == "" and s.n == n0)
-	s.cash = 300.0
-	main.game.set_bet(3)
-	check("가진 돈의 5%까지만", main.game.price() == 10)
+	var tops := []
+	for c in [10.0, 1990.0, 2000.0, 20000.0, 200000.0, 2000000.0, 1e9]:
+		s.cash = c
+		tops.append(main.game.top_kind())
+	check("가진 돈의 20분의 1까지만 걸기", tops == [0, 0, 1, 2, 3, 4, 4], str(tops))
 	s.cash = 1000.0
-	check("1,000원이면 50원", main.game.price() == 50)
-	s.cash = 1e6
-	check("많아도 100원까지", main.game.price() == 100)
-	s.locks = 1
-	main.game.set_bet(9)
-	check("자물쇠를 풀면 200원까지", main.game.price() == 200)
-	s.locks = 0
-	s.cash = 0.0
-	check("10원은 언제나", main.game.price() == 10)
-	main.game.set_bet(0)
+	s.heap = [0, 10, 0, 0, 0]
+	await wait(30)
+	var bill: Vector2 = await coin(1)
+	check("돈더미의 지폐가 보임", bill.x >= 0, str(bill))
+	await drag(bill, find("slot"), 12)
+	check("너무 큰 돈은 안 들어감", s.n == n0 and s.cash == 1000.0)
+	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await drag(await coin(1), find("seller"))
+	check("초록 기계에 놓으면 돈 바꾸기 창", main.ui.open == "change", main.ui.open)
+	await wait(3)
+	check("지폐 하나를 동전 열 개로", await press_button("1개를 동전으로") and s.heap == [10, 9, 0, 0, 0] and s.cash == 1000.0, str(s.heap))
+	main.game.change(0, true)
+	check("동전 열 개를 지폐 하나로", s.heap == [0, 10, 0, 0, 0], str(s.heap))
+	main.ui.close()
+	# 분류 기계
+	s.cash = 54320.0
+	s.heap = [5432, 0, 0, 0, 0]
+	await wait(5)
+	check("분류 기계가 없으면 그대로 쌓임", s.heap == [5432, 0, 0, 0, 0], str(s.heap))
+	s.lv.sorter = 1
+	await wait(5)
+	check("분류 기계가 넘치는 돈을 바꿈", main.game.total(s.heap) == 54320 and s.heap.max() < D.KEEP + 10 and s.heap[0] >= 10, str(s.heap))
+	for k in 4:
+		await wait(40)
+		check("분류한 돈더미에서 %s 집기" % D.MONEY_NAME[k], s.heap[k] == 0 or (await coin(k)).x >= 0, str(s.heap))
+	s.lv.sorter = 0
+	# 끝전은 다음으로
+	var g0 = main.Game.new()
+	g0.s.floor = 0.0
+	for i in 4: g0.pay("slot", 25, 10)
+	check("끝전은 버리지 않고 모음", g0.s.floor == 100.0 and g0.s.rem == 0.0, "%s %s" % [g0.s.floor, g0.s.rem])
 	# 돈이 떨어지면 대출
 	s.pile.clear()
 	main._draw_cards()
 	main.money.clear()
 	s.floor = 0.0
-	s.cash = 3.0
+	s.cash = 0.0
 	await wait(200)
-	check("3원 남으면 대출 창", main.ui.open == "loan")
-	check("빌리기", await press_button("100원 빌리기") and s.cash == 103 and s.debt == 120 and main.ui.open == "", "%s %s" % [s.cash, s.debt])
-	main.game.collect(main.game.pay("slot", 50, 10) if false else 0.0)
+	check("돈이 떨어지면 대출 창", main.ui.open == "loan")
+	check("빌리기", await press_button("100원 빌리기") and s.cash == 100 and s.debt == 120 and main.ui.open == "", "%s %s" % [s.cash, s.debt])
 	s.floor = 50.0
 	main.game.collect(50.0)
-	check("번 돈에서 20%씩 갚음", s.debt == 110 and s.cash == 143, "%s %s" % [s.cash, s.debt])
-	s.cash = 9.0
+	check("번 돈에서 20%씩 갚음", s.debt == 110 and s.cash == 140, "%s %s" % [s.cash, s.debt])
+	s.cash = 0.0
 	await wait(200)
 	check("빚이 남아도 또 빌려줌", main.ui.open == "loan" and await press_button("100원 빌리기") and s.debt > 230, str(s.debt))
 	s.cash = 5000.0
@@ -332,18 +373,18 @@ func basic() -> void:
 	main.ui.close()
 	s.floor = 0.0
 	# 상점
-	s.cash = 700.0
+	s.cash = 1100.0
 	await key(KEY_RIGHT)
 	await click(find("shop_brush"))
 	await click(find("shop_size"))
-	check("상점에서 사기", s.lv.brush == 1 and s.lv.size == 1 and s.cash == 420, str(s.cash))
+	check("상점에서 사기", s.lv.brush == 1 and s.lv.size == 1 and s.cash == 720, str(s.cash))
 	await key(KEY_LEFT)
 	check("큰 복권을 사면 바로 바뀜", s.sz == 1)
 	await click(find("size"))
 	check("보통 복권으로 바꾸기", s.sz == 0 and main.game.size() == 10)
 	await click(find("size"))
 	await click(find("buy_cash"))
-	check("큰 복권 30원", s.sz == 1 and s.cur.p == 30 and s.cash == 390, "%s %s %s" % [s.sz, s.cur.get("p"), s.cash])
+	check("큰 복권 100원", s.sz == 1 and s.cur.p == 100 and s.cash == 620, "%s %s %s" % [s.sz, s.cur.get("p"), s.cash])
 	await wait(20)
 	await click(find("tool"))
 	var tk: Vector3 = main.ticket.position
@@ -374,8 +415,9 @@ func basic() -> void:
 	s.cash = 1000.0
 	s.floor = 0.0
 	main.money.clear()
+	main.game.change(1, false, true)
 	for i in 10:
-		await drag(find("heap"), find("slot"), 12)
+		await drag(await coin(0), find("slot"), 12)
 		while main.game.slot_q.size() > 3: await wait(5)
 		await wait(3)
 	while not main.game.spin.is_empty() or not main.game.slot_q.is_empty():
@@ -388,7 +430,8 @@ func basic() -> void:
 	check("빈 곳을 누르면 돈을 내려놓음", not main.purse)
 	var k0: int = s.n.slot
 	var sp := find("slot")
-	move(find("heap")); mouse(find("heap"), true); await wait(3)
+	var c1: Vector2 = await coin(0)
+	move(c1); mouse(c1, true); await wait(3)
 	move(sp); await wait(150)
 	check("누르고 있어도 안 들어감", s.n.slot == k0)
 	mouse(sp, false); await wait(5)
@@ -412,15 +455,20 @@ func basic() -> void:
 	await click(find("door"))
 	await wait(3)
 	check("자물쇠 풀기", await press_button("돈 내고") and s.locks == 1 and s.cash == 100.0 and main.ui.open == "", "%s %s %s" % [s.cash, s.debt, main.ui.open])
+	await wait(330) # 돈이 문으로 빨려 들어가는 동안은 구경한다
 	await key(KEY_LEFT)
 	await wait(150)
 	check("셔터가 올라감", not main.machines.lock.push.visible and main.machines.lock.wheel.visible)
 	await click(find("buy_push"))
 	check("푸셔 복권 사기", s.cur.k == "push")
-	s.cash = 1000.0
+	s.cash = 3000.0
+	s.heap = [100, 20, 0, 0, 0]
+	await wait(60)
 	var pu: Node3D = main.machines.pusher
 	var n1: int = s.n.push
-	await drag(find("heap"), find("push"), 12)
+	var cp: float = s.cash
+	await drag(await coin(1), find("push"), 12)
+	check("지폐를 넣으면 100원씩", s.cash == cp - 100, str(s.cash - cp))
 	await wait(40)
 	await click(find("press"))
 	await wait(40)
@@ -429,14 +477,11 @@ func basic() -> void:
 	await click(find("push"))
 	check("기계 창", main.ui.open == "machine")
 	await wait(3)
-	await press_button("20원")
-	await wait(3)
-	check("창에서 거는 돈 바꾸기", main.game.price() == 20)
 	check("창에 돈 넣기 단추가 없음", not await press_button("돈 넣기"))
 	main.ui.show_panel("machine", "slot")
 	await wait(3)
 	var n2: int = s.n.slot
-	await drag(find("heap"), find("slot"), 12)
+	await drag(await coin(0), find("slot"), 12)
 	await wait(40)
 	check("창을 띄운 채로 돈 넣기", s.n.slot == n2 + 1 and main.ui.open == "machine", "%s %s" % [s.n.slot - n2, main.ui.open])
 	await click(Vector2(60, 60))
@@ -516,15 +561,15 @@ func basic() -> void:
 	for k in 700:
 		g.s.gauge.wheel = 0.0
 		got[0] = 0.0
-		g.feed("wheel")
+		g._play("wheel", 100, false)
 		g.step(0.02)
 		g.step(0.02)
 		var was: float = g.ball_a
 		g.step(0.02)
 		if g.ball_a >= was: ok.turn += 1
 		while not g.wheel.is_empty(): g.step(0.1)
-		var need: int = 5 if g.last_num == 0 else 20 if g.last_num in D.RED else 0
-		ok[["half", "red", "lose"][[5, 20, 0].find(need)]] += 1
+		var need: int = 50 if g.last_num == 0 else 200 if g.last_num in D.RED else 0
+		ok[["half", "red", "lose"][[50, 200, 0].find(need)]] += 1
 		if got[0] != need: ok.wrong += 1
 	check("빨강은 두 배, 0은 절반, 공은 반대로", ok.wrong == 0 and ok.turn == 0 and ok.half > 0, str(ok))
 	# 슬롯: 가로 3줄과 대각선 2줄
@@ -538,7 +583,7 @@ func basic() -> void:
 	st[1][1] = D.WILD
 	check("만능 그림도 맞음", main.Game.slot_eval(st, [1, 1, 1]).m >= D.SLOT_PAY[D.SEVEN])
 	s.cash = 5000.0
-	for id in ["bet", "door", "test", "cmd", "menu", "reset", "intro", "sound", "loan", "ratio", "win", "stock"]:
+	for id in ["change", "door", "test", "cmd", "menu", "reset", "intro", "sound", "loan", "ratio", "win", "stock"]:
 		if id == "ratio":
 			s.lv.merge({scratch = 1, feed = 3, bot = 1}, true)
 			s.locks = 4
@@ -558,17 +603,46 @@ func basic() -> void:
 	var v11 := snap.duplicate(true)
 	v11.lv.erase("scratch"); v11.lv.merge({auto = 1, rat = 2, feed = 2}, true)
 	check("0.11.0판 저장 잇기", main.game.restore(v11) and s.lv.rat == 1 and s.lv.scratch == 2 and s.lv.feed == 4, str(s.lv))
-	var h := [0, 0, 0, 0, 0, 0, 0]
+	var old11 := snap.duplicate(true) # 0.11판의 일곱 모양 돈더미와 1원 단위 돈
+	old11.merge({heap = [7, 3, 0, 1, 0, 0, 0], cash = 12347.0, floor = 33.0, pot = {push = 15.0, slot = 0.0}}, true)
+	check("0.11판의 돈을 새 돈으로", main.game.restore(old11) and s.cash == 12370.0 and main.game.total(s.heap) == 12370 and s.floor == 40.0, "%s %s" % [s.cash, s.heap])
+	var h := [0, 0, 0, 0, 0]
 	var fine := true
 	var c := 0
 	seed(4)
 	for i in 4000:
-		c = maxi(0, c + (randi() % 3000 - 1200) * [1, 1, 100, 5000][randi() % 4])
-		main.Money.fit(h, c)
-		fine = fine and main.Money.total(h) == c and h.min() >= 0 and range(6).all(func(k): return h[k] <= main.Money.HEAP_MAX[k])
+		c = maxi(0, c + (randi() % 3000 - 1200) * [1, 1, 100, 5000][randi() % 4] * 10)
+		main.Game.fit(h, c)
+		fine = fine and main.Game.total(h) == c and h.min() >= 0
 	check("돈더미의 합은 늘 가진 돈", fine)
-	h = [0, 5, 0, 0, 0, 0, 0]; h[1] += 3; main.Money.fit(h, 80)
-	check("지폐를 가져가면 지폐로 쌓임", h[1] == 8 and h[0] == 0, str(h))
+	main.game.reset()
+	s.cash = 500.0; s.heap = [0, 5, 0, 0, 0]; s.floor = 300.0
+	for i in 3: main.game.collect(100.0, 1)
+	check("지폐를 가져가면 지폐로 쌓임", s.heap == [0, 8, 0, 0, 0], str(s.heap))
+	# 관마다 보낼 돈
+	s.locks = 1; s.lv.feed = 2; s.cash = 50000.0; s.pot.slot = 5000.0; s.pot.push = 5000.0
+	main.game.set_send("slot", 2); main.game.set_send("push", 1)
+	check("관마다 고른 돈을 보냄", main.game.send("slot") and main.game.send("push") and s.pot.slot == 4000 and s.pot.push == 4900, str(s.pot))
+	s.cash = 3000.0
+	check("너무 크면 걸 수 있는 돈으로 낮춤", main.game.send_value("slot") == 100)
+	# 돈의 양 설정
+	main.set_amount(0)
+	check("돈의 양 줄이기", main.money.most == 110 and main.money.heap.layers_[0].visible_instance_count == 1680)
+	main.set_amount(2)
+	# 크레인: 자리마다 놓은 돈을 치우는지
+	for n in [1, 3]:
+		main.game.reset(); main._begin(); main.ui.close()
+		s.locks = 3
+		s.lv.crane = n
+		s.floor = 1200.0
+		for q in 6:
+			var k: Vector3 = [Vector3(2.0, 0.3, -0.75), Vector3(0.8, 0.3, -1.85), Vector3(0.8, 0.3, -2.4), Vector3(0.8, 0.3, -2.9), Vector3(1.4, 0.3, -2.1), Vector3(-1.0, 0.3, -2.9)][q]
+			main.money.spill(k, 200, 1.0, Vector3(0, 0, 0.01))
+		await wait(60 * 70)
+		var left := {}
+		for b in main.money.bodies:
+			left[Vector2(snappedf(b.position.x, 0.1), snappedf(b.position.z, 0.1))] = b.get_meta("v")
+		check("크레인 %d대가 치우고 남은 돈" % n, s.floor > 0 if n == 1 else s.floor <= 60, "%s %s" % [s.floor, left])
 	# 게임 오버
 	main.game.reset(); main._begin(); main.ui.close()
 	var steps := 0
@@ -592,7 +666,7 @@ func basic() -> void:
 func soak() -> void:
 	s.locks = 4
 	s.lv.merge({brush = 2, size = 4, rat = 3, scratch = 3, crane = 3, feed = 5, bot = 1, pins = 4, s_swap = 5, s_wild = 3, s_hold = 3, s_combo = 2, s_devil = 3}, true)
-	s.bet = 3
+	for m in s.send: s.send[m] = 2
 	s.boost.merge({push = 10, plinko = 10, wheel = 10, slot = 10}, true)
 	main.machines.set_open(true)
 	s.n = {push = 99, plinko = 99, wheel = 99, slot = 99}
@@ -601,9 +675,13 @@ func soak() -> void:
 	for m in s.pot: s.pot[m] = 40000.0
 	s.cash = 1e6
 	var worst := 0
+	var i_now := 0
 	var t0 := Time.get_ticks_msec()
 	for i in 36000 / 4:
 		await wait(1)
+		i_now = i
+		for b in main.money.bodies:
+			if not b.has_meta("born"): b.set_meta("born", i)
 		worst = maxi(worst, main.money.bodies.size())
 		if i % 60 == 0 and s.q.size() < 5: main.game.buy("cash") # 사는 것은 사람 몫
 		if i % 1500 == 0:
@@ -616,6 +694,14 @@ func soak() -> void:
 				sum += maxf(0.0, f.v)
 			print("%3d초 바닥 %d원 (조각 %d개, 합 %d원) 내 돈 %d원 판 복권 %d장" % [i / 60, s.floor, main.money.bodies.size(), sum, s.cash, s.sold])
 			check("바닥 돈과 조각 값이 같음", absf(sum - s.floor) < 2.0)
-	check("크레인이 바닥을 치움", s.floor < 60000, "남은 돈 %d원, 조각은 가장 많을 때 %d개" % [s.floor, worst])
+			main.game.even_heap()
+			check("내 돈과 돈더미의 합이 같음", main.game.total(s.heap) == int(s.cash) and fmod(s.cash, 10.0) == 0.0, str(s.cash))
+	var old_ := {}
+	for b in main.money.bodies:
+		if i_now - b.get_meta("born", i_now) > 1200:
+			var q := Vector2(snappedf(b.position.x, 0.5), snappedf(b.position.z, 0.25))
+			old_[q] = old_.get(q, 0) + 1
+	print("20초 넘게 남은 조각 ", old_)
+	check("크레인이 바닥을 치움", old_.values().reduce(func(a, b): return a + b, 0) <= 12, "남은 돈 %d원, 조각은 가장 많을 때 %d개" % [s.floor, worst])
 	check("복권이 저절로 팔림", s.sold >= 25, str(s.sold))
 	print("한 프레임 평균 %.2fms" % ((Time.get_ticks_msec() - t0) / 9000.0))

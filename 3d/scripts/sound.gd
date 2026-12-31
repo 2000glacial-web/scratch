@@ -75,7 +75,7 @@ func gain(kind: String) -> float:
 	return vol.all * vol[kind] / 0.8
 
 
-func play(k: String, db := 0.0) -> void:
+func play(k: String, db := 0.0, pitch := 1.0) -> void:
 	var g := gain(OF.get(k, "button"))
 	if g <= 0.0:
 		return
@@ -84,7 +84,7 @@ func play(k: String, db := 0.0) -> void:
 	var j: float = JITTER.get(k, 0.04)
 	p.stream = _streams[k]
 	p.volume_db = db + linear_to_db(g)
-	p.pitch_scale = 1.0 + randf_range(-j, j)
+	p.pitch_scale = pitch * (1.0 + randf_range(-j, j))
 	p.play()
 
 

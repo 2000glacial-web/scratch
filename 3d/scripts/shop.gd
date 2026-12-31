@@ -5,9 +5,9 @@ const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
-## 놓는 자리: 계산대 아래 유리 진열장 5개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
+## 놓는 자리: 계산대 아래 유리 진열장 6개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
 const Helpers := preload("res://scripts/helpers.gd")
-const FRONT: Array[String] = ["band", "brush", "size", "rat", "broom"]
+const FRONT: Array[String] = ["band", "brush", "size", "rat", "broom", "sorter"]
 const REAR: Array[String] = ["scratch", "crane", "feed", "reel", "bot", "pins"]
 
 const SIZE := 1.02
@@ -94,7 +94,7 @@ func _ready() -> void:
 		K.cyl(self, 0.014, q[1], m, q[0], Vector3(0, 0, 90), -1, 8)
 	for i in FRONT.size():
 		if FRONT[i] != "":
-			_place(FRONT[i], Vector3((i - 2) * 0.78, 0.31, -0.2))
+			_place(FRONT[i], Vector3((i - 2.5) * 0.65, 0.31, -0.2))
 	for i in REAR.size():
 		_place(REAR[i], Vector3(SPOT[i].x, SPOT[i].y, -1.03))
 	for i in TOP.size():
@@ -297,7 +297,7 @@ func _place(id: String, at: Vector3) -> void:
 	var f := Node3D.new()
 	f.position = Vector3(0, 0.055, 0.155) if top else Vector3(0, -0.13, 0.285) if front else Vector3(0, -0.085, 0.145)
 	f.rotation_degrees.x = -28 if top else -12 if front else 0
-	f.scale = Vector3.ONE * (0.52 if top else 1.1 if front else 0.98)
+	f.scale = Vector3.ONE * (0.52 if top else 0.98)
 	n.add_child(f)
 	K.box(f, Vector3(0.61, 0.2, 0.012), K.flat(Color(0.84, 0.76, 0.56), 0.0, 0.9), Vector3.ZERO)
 	K.box(f, Vector3(0.63, 0.22, 0.008), K.flat(Color(0.62, 0.1, 0.06), 0.0, 0.7), Vector3(0, 0, -0.004))
@@ -306,7 +306,7 @@ func _place(id: String, at: Vector3) -> void:
 	if top:
 		K.spot(n, "shop_" + id, Vector3(0.32 if id != "pawn" else 0.44, 0.34, 0.34), Vector3(0, 0.14, 0.05))
 		return
-	K.spot(n, "shop_" + id, Vector3(0.74, 0.56, 0.3) if front else Vector3(0.64, 0.52, 0.34), Vector3(0, 0.13, 0.14) if front else Vector3(0, 0.1, 0.0))
+	K.spot(n, "shop_" + id, Vector3(0.64, 0.56, 0.3) if front else Vector3(0.64, 0.52, 0.34), Vector3(0, 0.13, 0.14) if front else Vector3(0, 0.1, 0.0))
 
 
 func size_of(id: String) -> float:
@@ -405,6 +405,21 @@ func _model(id: String, n: Node3D) -> void:
 			K.box(n, Vector3(0.1, 0.02, 0.02), dark, Vector3(0.14, 0.09, 0.05))
 			K.box(n, Vector3(0.02, 0.12, 0.26), K.tex("red", 2.0, 0.5), Vector3(0.19, 0.065, 0))
 			n.rotation_degrees.y = -6
+		"sorter": # 위로 돈을 부으면 종류별 칸으로 나뉘어 떨어진다
+			K.box(n, Vector3(0.4, 0.13, 0.17), K.tex("green", 2.0, 0.3), Vector3(0, 0.19, 0))
+			K.cyl(n, 0.045, 0.08, steel, Vector3(0, 0.29, 0), Vector3.ZERO, 0.11, 12)
+			K.box(n, Vector3(0.42, 0.014, 0.2), dark, Vector3(0, 0.007, 0.01))
+			for i in 6:
+				K.box(n, Vector3(0.01, 0.12, 0.17), dark, Vector3((i - 2.5) * 0.08, 0.065, 0.01))
+			var c := K.flat(Color(1.0, 0.68, 0.18), 0.35, 0.35)
+			for i in 4:
+				K.cyl(n, 0.028, 0.012, c, Vector3(-0.16, 0.022 + i * 0.013, 0.03), Vector3.ZERO, -1, 10)
+			K.box(n, Vector3(0.06, 0.04, 0.09), K.flat(Color(0.37, 0.61, 0.42)), Vector3(-0.08, 0.035, 0.03))
+			K.box(n, Vector3(0.06, 0.05, 0.09), K.flat(Color(0.42, 0.56, 0.77)), Vector3(0, 0.04, 0.03))
+			K.box(n, Vector3(0.05, 0.05, 0.09), K.flat(Color(1.0, 0.78, 0.25), 0.5, 0.22), Vector3(0.08, 0.04, 0.03))
+			K.ball(n, 0.028, K.glow(Color(0.4, 0.95, 1.0), 0.8), Vector3(0.16, 0.045, 0.03), Vector3.ONE, 6)
+			for i in 3:
+				K.cyl(n, 0.009, 0.01, K.glow([Color(1, 0.4, 0.2), Color(1, 0.8, 0.2), Color(0.3, 1, 0.5)][i], 1.6), Vector3(-0.06 + i * 0.06, 0.2, 0.088), Vector3(90, 0, 0), -1, 8)
 		"feed":
 			K.cyl(n, 0.05, 0.14, K.tex("amber", 2.0, 0.4), Vector3(0, 0.2, 0), Vector3.ZERO, 0.13, 12) # 깔때기
 			K.cyl(n, 0.03, 0.1, steel, Vector3(0, 0.09, 0))
@@ -471,7 +486,10 @@ func info(id: String) -> Array:
 			var i := step(id, lv)
 			name_ = i[0]
 			note = i[1]
-		"scratch", "crane":
+		"crane":
+			name_ = "꼬마 크레인 %d대째" % mini(lv + 1, 3) if lv else name_
+			note = ["초록 기계 앞과 앞줄을 맡아요. 한 대로는 다 못 치워요", "바닥의 가운데 줄을 맡아요", "마지막 뒷줄을 맡아요. 세 대면 쓸지 않아도 돼요"][mini(lv, 2)]
+		"scratch":
 			if lv and c > 0:
 				name_ += " %d단계" % (lv + 1)
 				note = "더 빨라져요"

@@ -3,9 +3,9 @@ extends Node3D
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
-const MAX := 240 ## 바닥에 놓일 수 있는 돈 조각의 최대 개수
-const PILE := Vector3(-2.95, 0.0, -1.95) ## 돈더미가 있는 구석
-const ZONE_X := -2.35 ## 빗자루나 크레인이 이 선 너머로 밀면 모은 돈
+const Heap := preload("res://scripts/heap.gd")
+
+var most := 240 ## 바닥에 놓일 수 있는 돈 조각의 최대 개수 ('돈의 양' 설정)
 
 signal got(v: float, k: int) ## 구석에 닿은 돈의 값과 모양
 signal clinked(k: float)
@@ -15,9 +15,8 @@ var meshes := []
 var shapes := []
 var bodies: Array[RigidBody3D] = []
 var flying := []
-var heap: Array[MultiMesh] = []
-var spots := [[], [], [], [], [], [], []]
-var shown := -1
+var heap := Heap.new()
+var line: MeshInstance3D
 var broom: Node3D
 var clink_t := 0.0
 
@@ -25,7 +24,7 @@ var clink_t := 0.0
 func _ready() -> void:
 	var green := StandardMaterial3D.new()
 	mats = [K.flat(Color(1.0, 0.68, 0.18), 0.35, 0.35)]
-	for f in ["bill10", "bill100", "bill1000"]:
+	for f in ["bill100", "bill1000"]:
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = load("res://art/%s.png" % f)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
@@ -33,12 +32,11 @@ func _ready() -> void:
 		m.uv1_scale = Vector3(3, 2, 1)
 		mats.append(m)
 	mats.append(K.flat(Color(1.0, 0.74, 0.2), 0.45, 0.25))
-	mats.append(K.flat(Color(1.0, 0.86, 0.45), 0.5, 0.2))
 	var gem := StandardMaterial3D.new()
-	gem.albedo_color = Color(0.4, 0.95, 1.0)
+	gem.albedo_color = Color(0.15, 0.7, 0.9)
 	gem.emission_enabled = true
 	gem.emission = Color(0.2, 0.7, 1.0)
-	gem.emission_energy_multiplier = 0.7
+	gem.emission_energy_multiplier = 0.3
 	gem.roughness = 0.08
 	mats.append(gem)
 	var c := CylinderMesh.new()
@@ -48,17 +46,17 @@ func _ready() -> void:
 	c.radial_segments = 10
 	c.rings = 1
 	meshes = [c]
-	for z in [Vector3(0.15, 0.007, 0.075), Vector3(0.15, 0.035, 0.075), Vector3(0.16, 0.06, 0.08), Vector3(0.15, 0.05, 0.07), Vector3(0.21, 0.075, 0.1)]:
+	for z in [Vector3(0.15, 0.007, 0.075), Vector3(0.15, 0.04, 0.075), Vector3(0.16, 0.055, 0.075)]:
 		var b := BoxMesh.new()
 		b.size = z
 		meshes.append(b)
 	var g := SphereMesh.new()
-	g.radius = 0.06
-	g.height = 0.1
+	g.radius = 0.052
+	g.height = 0.09
 	g.radial_segments = 6
 	g.rings = 2
 	meshes.append(g)
-	for i in 7:
+	for i in 5:
 		meshes[i].material = mats[i]
 		var s: Shape3D
 		if i == 0:
@@ -67,24 +65,22 @@ func _ready() -> void:
 			s.height = 0.016
 		else:
 			s = BoxShape3D.new()
-			s.size = (meshes[i].size if i < 6 else Vector3(0.1, 0.09, 0.1)) + Vector3(0, 0.008 if i == 1 else 0.0, 0)
+			s.size = (meshes[i].size if i < 4 else Vector3(0.1, 0.09, 0.1)) + Vector3(0, 0.008 if i == 1 else 0.0, 0)
 		shapes.append(s)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = meshes[i]
-		mm.instance_count = 320 if i == 0 else 40
-		mm.visible_instance_count = 0
-		heap.append(mm)
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.position = PILE
-		add_child(mi)
-	_plan_heap()
+	add_child(heap)
+	heap.setup(meshes, [
+		{tint = Vector3(1.0, 0.68, 0.18), metal = 0.35, rough = 0.35},
+		{tex = mats[1].albedo_texture, rep = Vector2(3, 2), rough = 0.85},
+		{tex = mats[2].albedo_texture, rep = Vector2(3, 2), rough = 0.85},
+		{tint = Vector3(1.0, 0.78, 0.25), metal = 0.5, rough = 0.22, glow = 0.05},
+		{tint = Vector3(0.12, 0.62, 0.85), rough = 0.12, glow = 0.12},
+	])
 	# 돈더미 자리: 바닥에 칠한 노란 줄과 나무 턱
 	var tape := K.flat(Color(0.75, 0.55, 0.08), 0.0, 0.9)
-	K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(ZONE_X, 0.003, -2.2))
-	K.spot(self, "heap", Vector3(1.2, 0.5, 1.0), Vector3(ZONE_X - 0.65, 0.2, -2.0))
+	line = K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(Heap.EDGE, 0.003, -2.2))
+	K.spot(self, "heap", Vector3(1.2, 0.34, 1.0), Vector3(Heap.EDGE - 0.65, 0.12, -2.0))
 	K.spot(self, "floor", Vector3(9, 0.02, 1.9), Vector3(0, -0.01, -2.3))
+	K.spot(self, "floor", Vector3(1.2, 0.02, 1.1), Vector3(2.0, -0.01, -0.85)) # 판매기 앞
 	# 빗자루
 	broom = Node3D.new()
 	add_child(broom)
@@ -94,106 +90,21 @@ func _ready() -> void:
 	broom.visible = false
 
 
-func _plan_heap() -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 3
-	var y := 0.008
-	var rad := 0.36
-	while spots[0].size() < 320: # 동전: 둥글게 쌓인 더미
-		var n := int(rad * rad / (0.034 * 0.034) * 0.6) + 1
-		for i in n:
-			var a := i * 2.399
-			var d := rad * sqrt((i + 0.5) / n)
-			var tilt := Basis.from_euler(Vector3(r.randf_range(-0.3, 0.3), r.randf() * 3, r.randf_range(-0.3, 0.3)))
-			spots[0].append(Transform3D(tilt, Vector3(cos(a) * d * 0.95 - 0.05, y + r.randf() * 0.012, sin(a) * d + 0.18)))
-		y += 0.017
-		rad = maxf(0.05, rad - 0.027)
-	# 지폐와 금괴: 줄 맞춰 쌓은 탑
-	var at := [null, Vector3(-0.32, 0, -0.38), Vector3(-0.1, 0, -0.44), Vector3(0.14, 0, -0.44), Vector3(0.42, 0, -0.42), Vector3(0.46, 0, -0.12), Vector3(0.42, 0, 0.22)]
-	for k in range(1, 7):
-		var h: float = [0, 0.008, 0.037, 0.062, 0.052, 0.077, 0.09][k]
-		for i in 40:
-			var col := i % 2
-			var yy: float = (i / 2 + 0.5) * h
-			var b := Basis(Vector3.UP, r.randf_range(-0.09, 0.09) + (0.0 if k < 4 else 0.0))
-			if k == 6: # 가장 큰돈은 네 줄로 낮게
-				spots[k].append(Transform3D(b, at[k] + Vector3((i % 4 / 2) * 0.12, (i / 4 + 0.5) * h, (col - 0.5) * 0.12)))
-				continue
-			spots[k].append(Transform3D(b, at[k] + Vector3((col - 0.5) * 0.02 if k < 4 else 0.0, yy, (col - 0.5) * (0.085 if k < 5 else 0.11))))
-
-
-const HEAP_MAX: Array[int] = [300, 40, 40, 40, 40, 40, 1000000] ## 모양마다 돈더미에 쌓아 두는 개수. 넘치면 열 개를 큰돈 하나로
-
-
-## 돈더미에 k 모양 한 개를 얹는다. 합은 show_cash가 가진 돈에 맞춘다
-func stack(have: Array, k: int) -> void:
-	have[k] += 1
-	shown = -1
-
-
-static func total(have: Array) -> int:
-	var n := 0
-	for k in 7:
-		n += have[k] * D.MONEY[k]
-	return n
-
-
-## have의 합을 n원에 맞춘다. 가진 모양은 되도록 그대로 두고, 모자란 만큼만 얹거나 덜어 낸다
-static func fit(have: Array, n: int) -> void:
-	var d := n - total(have)
-	if d > 0 and d == n: # 빈 자리에 처음 쌓을 때는 동전부터
-		var c := d if d <= 300 else 100 + d % 100
-		have[0] += c
-		d -= c
-	for k in range(6, 0, -1):
-		if d >= D.MONEY[k] and (k > 1 or d >= 60):
-			have[k] += d / D.MONEY[k]
-			d %= D.MONEY[k]
-	if d > 0:
-		have[0] += d
-	while d < 0:
-		var k := 6
-		while k >= 0 and (have[k] == 0 or D.MONEY[k] > -d):
-			k -= 1
-		if k >= 0:
-			var c := mini(have[k], -d / D.MONEY[k])
-			have[k] -= c
-			d += c * D.MONEY[k]
-		else: # 거스름돈: 가장 작은 큰돈 하나를 헐어 작은 돈 열 개로
-			k = 1
-			while have[k] == 0:
-				k += 1
-			have[k] -= 1
-			have[k - 1] += 10
-	for k in 6:
-		while have[k] > HEAP_MAX[k]:
-			have[k] -= 10
-			have[k + 1] += 1
-
-
-## 돈더미 그리기: 쓸어 온 모양 그대로 쌓인다
-func show_cash(v: float, have: Array) -> void:
-	var n := int(v)
-	if n == shown:
-		return
-	shown = n
-	fit(have, n)
-	for k in 7:
-		var use := mini(have[k], heap[k].instance_count)
-		for i in use:
-			heap[k].set_instance_transform(i, spots[k][i])
-		heap[k].visible_instance_count = use
+## 돈더미 그리기. 떨어진 돈이 없는 구석의 선은 언덕에 묻히면 숨긴다
+func show_cash(v: float, have: Array, sort: bool, dt: float, now := false) -> void:
+	heap.draw(v, have, sort, dt, now)
+	line.visible = heap.edge() <= Heap.EDGE
 
 
 ## v원을 돈 조각으로 나눈다. 되도록 동전이 많이 쏟아지게 작은 돈으로 쪼갠다
 static func split(v: float, want := 34) -> Array[int]:
 	var n := int(roundf(v))
-	var c: Array[int] = [0, 0, 0, 0, 0, 0, 0]
-	for k in range(6, -1, -1):
+	var c: Array[int] = [0, 0, 0, 0, 0]
+	for k in range(4, -1, -1):
 		c[k] = n / D.MONEY[k]
 		n %= D.MONEY[k]
 	var sum := func() -> int: return c.reduce(func(a, b): return a + b, 0)
-	for k in range(6, 0, -1):
+	for k in range(4, 0, -1):
 		while c[k] > 0 and sum.call() + 9 <= want:
 			c[k] -= 1
 			c[k - 1] += 10
@@ -201,20 +112,20 @@ static func split(v: float, want := 34) -> Array[int]:
 
 
 ## ratio는 판돈의 몇 배인지. 많이 딸수록 더 많은 조각이 쏟아진다
-func spill(from: Vector3, v: float, ratio := 3.0, dir := Vector3(0, 0, 1)) -> void:
-	var room := MAX - bodies.size()
+func spill(from: Vector3, v: float, ratio := 3.0, dir := Vector3(0, 0, 1), wide := 0.22) -> void:
+	var room := most - bodies.size()
 	if room < 40: # 바닥이 가득 차면 작은 돈 열 개를 큰돈 하나로 바꾼다
 		_change()
-		room = MAX - bodies.size()
+		room = most - bodies.size()
 	if room < 12:
 		var b: RigidBody3D = bodies.pick_random()
 		b.set_meta("v", b.get_meta("v") + v)
 		return
 	var c := split(v, mini(room - 4, clampi(int((8.0 + 9.0 * log(1.0 + ratio) / log(2.0)) * (1.0 if bodies.size() < 80 else 0.45)), 6, 64)))
 	var i := 0
-	for k in range(6, -1, -1):
+	for k in range(4, -1, -1):
 		for j in c[k]:
-			_drop(k, from + Vector3(randf_range(-0.22, 0.22), randf() * 0.1, 0.05), i * 0.022, dir)
+			_drop(k, from + Vector3(dir.z, 0, -dir.x).normalized() * randf_range(-wide, wide) + Vector3(0, randf() * 0.1, 0.05 if wide > 0.2 else 0.0), i * 0.022, dir)
 			i += 1
 
 
@@ -257,7 +168,7 @@ func _drop(k: int, at: Vector3, wait: float, dir: Vector3) -> void:
 				o.process_mode = Node.PROCESS_MODE_INHERIT
 				o.visible = true)
 	add_child(b)
-	b.linear_velocity = dir * randf_range(0.6, 1.9) + Vector3(randf_range(-0.6, 0.6), randf_range(0.6, 1.9), 0)
+	b.linear_velocity = dir * randf_range(0.6, 1.9) + Vector3(randf_range(-0.6, 0.6), randf_range(0.6, 1.9), 0) * (1.0 if dir.length() > 0.5 else 0.45)
 	b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-6, 6), randf_range(-12, 12))
 
 
@@ -281,8 +192,8 @@ func near(p: Vector3, r: float) -> bool:
 
 ## 작은 돈 열 개를 그 자리에서 열 배짜리 하나로 바꾼다. 합은 그대로다
 func _change() -> void:
-	for k in 6:
-		while MAX - bodies.size() < 80:
+	for k in 4:
+		while most - bodies.size() < most / 3:
 			var ten := []
 			for b in bodies:
 				if b.visible and b.get_meta("k") == k and b.get_meta("v") == D.MONEY[k]:
@@ -311,8 +222,8 @@ func save() -> Array:
 ## 저장한 자리에 다시 놓고, 놓은 돈의 합을 돌려준다
 func put(list: Array) -> float:
 	var sum := 0.0
-	for q in list.slice(0, MAX):
-		if not (q is Array and q.size() == 4 and q[0] is int and q[0] >= 0 and q[0] < 7 and q[1] is float and q[1] > 0 and q[2] is Vector3 and q[3] is Quaternion):
+	for q in list.slice(0, most):
+		if not (q is Array and q.size() == 4 and q[0] is int and q[0] >= 0 and q[0] < 5 and q[1] is float and q[1] > 0 and q[2] is Vector3 and q[3] is Quaternion):
 			continue
 		var b := _body(q[0])
 		b.position = q[2]
@@ -331,7 +242,10 @@ func _take(b: RigidBody3D) -> void:
 	b.freeze = true
 	b.collision_layer = 0
 	b.collision_mask = 0
-	flying.append([b, b.position, PILE + Vector3(randf_range(-0.2, 0.2), 0.12, randf_range(-0.1, 0.35)), 0.0])
+	var to := Vector3(heap.c.x + heap.r.x * randf_range(0.1, 0.6), 0, b.position.z * 0.6 + heap.c.y * 0.4)
+	to.x = minf(to.x, b.position.x - 0.1)
+	to.y = maxf(0.0, heap.height(to.x, to.z)) + 0.04
+	flying.append([b, b.position, to, 0.0])
 
 
 func _physics_process(dt: float) -> void:
@@ -340,22 +254,32 @@ func _physics_process(dt: float) -> void:
 		var b := bodies[i]
 		if not b.visible:
 			continue
-		# 모니터와 판매기 뒤는 안 보이니, 들어간 돈은 보이는 바닥으로 굴러 나온다
+		# 판매기 뒤는 안 보이니, 들어간 돈은 보이는 바닥으로 굴러 나온다
 		var x := b.position.x
-		if b.position.y < 0.3 and x > 1.75:
+		if b.position.y < 0.3 and x > 1.75 and b.position.z < -1.6:
 			b.sleeping = false
 			b.linear_velocity.x = minf(b.linear_velocity.x, -0.9)
-		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > 0.0 or b.position.z < -4.5:
+		elif b.position.y < 0.3 and ((x < 1.5 and x > heap.edge(b.position.z) + 0.2 and b.position.z > -1.4) or (x >= 1.5 and b.position.z > -0.55)): # 테이블 밑도 마찬가지
+			b.sleeping = false
+			b.linear_velocity.z = minf(b.linear_velocity.z, -0.8)
+		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > -0.2 or b.position.z < -4.5:
 			b.position = Vector3(randf_range(-1, 1), 0.3, -2.3) # 방 밖으로 샌 돈은 되돌린다
 			b.linear_velocity = Vector3.ZERO
-		if b.position.x < ZONE_X and b.position.y < 0.6 and b.has_meta("pushed"):
+		if b.position.x > 0.6 and b.position.x > heap.edge():
+			_clink(b)
+			continue
+		var line_x := heap.edge(b.position.z)
+		var up := maxf(0.0, heap.height(b.position.x, b.position.z))
+		if b.position.x < line_x and b.position.y < up + 0.6 and b.has_meta("pushed"):
 			_take(b)
-		elif b.position.x < ZONE_X + 0.05 and b.position.y < 0.3 and not b.has_meta("pushed"): # 저절로 굴러 들어가지는 않는다
+		elif b.position.x < line_x + 0.05 and b.position.y < up + 0.12 and not b.has_meta("pushed"): # 저절로 들어가지는 않는다. 언덕에 떨어진 돈은 비탈을 굴러 내려온다
 			b.sleeping = false
-			b.linear_velocity.x = maxf(b.linear_velocity.x, 0.5)
-		elif clink_t <= 0 and b.linear_velocity.length() > 0.8 and b.position.y < 0.06:
-			clink_t = 0.05
-			clinked.emit(b.linear_velocity.length())
+			b.linear_velocity.x = maxf(b.linear_velocity.x, 0.5 + up * 2.2)
+			if b.position.y < up + 0.02:
+				b.position.y = up + 0.03
+				b.linear_velocity.y = maxf(b.linear_velocity.y, 0.1)
+		else:
+			_clink(b)
 	for i in range(flying.size() - 1, -1, -1):
 		var f: Array = flying[i]
 		f[3] += dt * 3.2
@@ -367,6 +291,12 @@ func _physics_process(dt: float) -> void:
 			f[0].queue_free()
 			flying.remove_at(i)
 			got.emit(v, k)
+
+
+func _clink(b: RigidBody3D) -> void:
+	if clink_t <= 0 and b.linear_velocity.length() > 0.8 and b.position.y < 0.06:
+		clink_t = 0.05
+		clinked.emit(b.linear_velocity.length())
 
 
 ## 바닥의 돈을 모두 구석으로 보낸다 (시험 모드의 손 대신 하기)

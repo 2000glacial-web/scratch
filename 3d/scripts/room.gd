@@ -56,7 +56,15 @@ func _shell() -> void:
 		K.box(self, Vector3(0.16, 0.14, 6), K.tex("rust", 0.8, 0.4, 0.8), Vector3(x, TOP - 0.07, -1))
 	# 돈이 부딪히는 벽: 바닥, 테이블 뒤, 기계 앞, 양옆, 뚜껑
 	K.wall(self, Vector3(9, 1, 5), Vector3(0, -0.5, -2.2))
-	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, -1.12))
+	K.wall(self, Vector3(6.05, 3, 1.5), Vector3(-1.475, 1.5, -0.87))
+	# 판매기 앞 바닥: 테이블에 가리지 않는 곳까지만 막고, 뒤쪽으로 쓸어 낼 길을 열어 둔다
+	K.wall(self, Vector3(2.4, 3, 1), Vector3(2.75, 1.5, 0.12))
+	K.wall(self, Vector3(1.4, 3, 0.6), Vector3(3.2, 1.5, -0.85))
+	var box := Node3D.new()
+	box.position = Vector3(2.42, 0, -1.36)
+	box.rotation_degrees.y = -38
+	add_child(box)
+	K.wall(box, Vector3(0.83, 3, 0.56), Vector3(0, 1.5, 0))
 	K.wall(self, Vector3(9, 3, 1), Vector3(0, 1.5, BACK - 0.12))
 	for x in [-1, 1]: # 비스듬히 선 양 끝 기계의 앞면
 		var c := Node3D.new()

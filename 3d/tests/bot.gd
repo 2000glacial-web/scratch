@@ -8,6 +8,14 @@ const Game := preload("res://scripts/game.gd")
 const Tester := preload("res://scripts/tester.gd")
 
 
+const LANE: Array[float] = [0.4, 0.3, 0.2, 0.1] ## 크레인의 줄마다 떨어지는 돈의 몫 (짐작)
+
+
+func _one(g: RefCounted) -> bool:
+	g.make(3)
+	return g.feed("slot", 3)
+
+
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a[0] == "odds":
@@ -40,19 +48,18 @@ func odds() -> void:
 		g2.s.boost.slot = boost
 		g2.s.n.slot = 10
 		g2.s.first.slot = 14.0
-		g2.s.bet = 3
 		var got := [0.0]
 		g2.spilled.connect(func(_m, v, _r): got[0] += v)
 		var plays := 60000
 		var fed := 0
 		while fed < plays:
-			if g2.has_room("slot") and g2.feed("slot"):
+			if g2.has_room("slot") and _one(g2):
 				fed += 1
 			g2.step(0.25)
 			g2.s.floor = 0.0
 		for i in 60:
 			g2.step(0.25)
-		print("슬롯 (강화 %d번): 평균 %.1f%%" % [boost, got[0] / plays])
+		print("슬롯 (강화 %d번): 평균 %.1f%%" % [boost, got[0] / plays / 100.0])
 
 
 ## how: mixed 이것저것 섞어서, lazy 자동화에 맡기고 가끔만 손대기, cash 행운 복권만, slot 거의 슬롯만
@@ -67,7 +74,9 @@ func one(how: String, r: int) -> Dictionary:
 	b.trade = how in ["mixed", "lazy"]
 	b.tickets = how != "slot"
 	var dt := 0.05
-	var dir := 1.0
+	var dir := [1.0, 1.0, 1.0]
+	var lane := [0.0, 0.0, 0.0, 0.0] # 크레인 세 대가 맡는 줄과 그 밖의 바닥에 떨어진 돈
+	var was := 0.0
 	var log_ := []
 	var inc := [{}] # 자물쇠 단계마다 어디서 얼마 벌었는지 (건 돈은 빼지 않음)
 	g.spilled.connect(func(m, v, _r): inc[-1][m] = inc[-1].get(m, 0.0) + v)
@@ -76,12 +85,12 @@ func one(how: String, r: int) -> Dictionary:
 	var kind_t := 0.0
 	while g.s.locks < D.LOCKS.size() and g.s.t < 10 * 3600 and not g.s.dead:
 		var s := g.s
-		s.bet = D.BET.size() - 1 if how != "cash" else 0
 		kind_t -= dt
 		if kind_t <= 0:
 			kind_t = 5.0
 			if s.lv.feed:
 				for m in g.open_machines():
+					s.send[m] = 4
 					s.share[m] = {1: 25, 2: 20}.get(int(s.lv.feed), 15)
 			s.share.stock = 20
 		var c := g.lock_cost()
@@ -99,9 +108,17 @@ func one(how: String, r: int) -> Dictionary:
 		if how != "lazy" or s.lv.feed == 0 or fmod(s.t, 180.0) < 45.0:
 			b.step(dt)
 		g.step(dt)
-		if g.crane.dir < 0 and dir > 0 and s.lv.crane:
-			g.collect(s.floor)
-		dir = g.crane.dir
+		if s.floor < was: # 쓸었거나 크레인이 가져갔다
+			lane = [0.0, 0.0, 0.0, 0.0]
+			was = 0.0
+		for i in 4:
+			lane[i] += (s.floor - was) * LANE[i]
+		for i in s.lv.crane:
+			if g.cranes[i].dir < 0 and dir[i] > 0:
+				g.collect(snappedf(lane[i] + (lane[3] if i == 2 else 0.0), 10.0))
+				lane[i] = 0.0
+			dir[i] = g.cranes[i].dir
+		was = s.floor
 	return {dead = g.s.dead, t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_}
 
 

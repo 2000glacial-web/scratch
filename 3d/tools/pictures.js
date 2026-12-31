@@ -107,8 +107,7 @@ const bill = (c, d, n) => `<svg ${FULL} width="96" height="48"><rect width="96" 
   await shot(wheel(), 1024, 1024, 'wheel.png');
   for (const k in bgs) await shot(bg(k), 512, 320, `ticket_${k}.png`);
   await shot(foil(), 380, 180, 'foil.png');
-  await shot(bill('#5f9c6a', '#24563a', 10), 96, 48, 'bill10.png');
-  await shot(bill('#c98d55', '#6d3f1a', 100), 96, 48, 'bill100.png');
+  await shot(bill('#5f9c6a', '#24563a', 100), 96, 48, 'bill100.png');
   await shot(bill('#6b8fc4', '#24406d', '1천'), 96, 48, 'bill1000.png');
   await b.close();
 })();

@@ -165,7 +165,7 @@ func _ready() -> void:
 	bar.offset_bottom = -12
 	bar.add_theme_constant_override("separation", 5)
 	add_child(bar)
-	for b in [["거는 돈", "bet"], ["자동화", "ratio"], ["대출", "loan"], ["자물쇠", "door"], ["장신구", "shelf"], ["시험 모드", "test"], ["명령어", "cmd"], ["메뉴", "menu"]]:
+	for b in [["돈 바꾸기", "change"], ["자동화", "ratio"], ["대출", "loan"], ["자물쇠", "door"], ["장신구", "shelf"], ["시험 모드", "test"], ["명령어", "cmd"], ["메뉴", "menu"]]:
 		var q := button(b[0], func(): show_panel(b[1]) if open != b[1] else close())
 		q.name = b[1]
 		q.add_theme_font_size_override("font_size", 17)
@@ -177,6 +177,8 @@ func _ready() -> void:
 		q.grow_horizontal = GROW_DIRECTION_END if v < 0 else GROW_DIRECTION_BEGIN
 		q.offset_left = 12 if v < 0 else -12
 		q.offset_right = 12 if v < 0 else -12
+		q.offset_top = -120
+		q.offset_bottom = -120 # 복권 단추를 가리지 않게
 		add_child(q)
 		turns.append(q)
 
@@ -262,8 +264,7 @@ func _process(dt: float) -> void:
 	var s: Dictionary = game.s
 	dt /= main.speed_k # 글씨가 떠 있는 시간은 배속을 따라가지 않는다
 	cash.text = D.won(main.shown_cash)
-	var over_bet: bool = game.price() < D.BET[s.bet]
-	sub.text = "거는 돈 %s" % D.won(game.price()) + (" (가진 돈의 5%까지)" if over_bet else "") + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n관에 든 돈 %s" % D.won(game.pots()) if game.pots() >= 1 else "") + ("\n빚 %s / 한도 %s" % [D.won(s.debt), D.won(game.debt_max())] if s.debt > 0 else "")
+	sub.text = "%s까지 걸 수 있어요" % D.MONEY_NAME[game.top_kind()] + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n관에 든 돈 %s" % D.won(game.pots()) if game.pots() >= 1 else "") + ("\n빚 %s / 한도 %s" % [D.won(s.debt), D.won(game.debt_max())] if s.debt > 0 else "")
 	bar.get_node("ratio").visible = s.lv.feed > 0 or s.lv.bot > 0 or s.lv.scratch > 0
 	bar.get_node("loan").visible = s.debt > 0 or game.is_broke()
 	for q in [hud, bar, goal, tip, test_strip]:
@@ -299,11 +300,11 @@ func _process(dt: float) -> void:
 			speeds[i].modulate = Color.WHITE if on else Color(0.62, 0.62, 0.62)
 		hand_btn.text = "손 대신 하기: " + ("켬" if main.hands else "끔")
 	# 더 큰 돈을 걸 수 있게 되면 한 번 알려 준다
-	var top_: int = D.BET.find(game.bet_max())
-	if top_ > s.bet_seen:
-		s.bet_seen = top_
+	var top_: int = game.top_kind()
+	if top_ > s.seen:
+		s.seen = top_
 		if open == "":
-			say("이제 한 번에 %s까지 걸 수 있어요. 오른쪽 아래 '거는 돈'에서 바꿔요" % D.won(D.BET[top_]), 6)
+			say("이제 %s(%s)까지 기계에 걸 수 있어요" % [D.MONEY_NAME[top_], D.won(D.MONEY[top_])], 6)
 	night.visible = game.dark > 0.4 and game.dark < 3.4
 	toast_t -= dt
 	toast.visible = toast_t > 0 and not main.scene_on()
@@ -473,7 +474,9 @@ func _p_ratio() -> void:
 		var p := label("", 17, DIM)
 		p.custom_minimum_size.x = 190
 		r.add_child(p)
-		live.append(func(): p.text = "  든 돈 %s" % D.won(s.pot[k]) + (" (가득)" if s.pot[k] >= game.pot_max(k) else ""))
+		if k != "stock":
+			r.add_child(button("%s 보내기" % D.MONEY_NAME[s.send[k]], func(): game.set_send(k, (s.send[k] + 1) % D.MONEY.size()); again()))
+		live.append(func(): p.text = "  든 돈 %s" % D.won(s.pot[k]) + (" (가득)" if s.pot[k] >= game.pot_max(k) else "") + ("\n  지금은 %s씩" % D.won(game.send_value(k)) if k != "stock" and game.send_value(k) < D.MONEY[s.send[k]] else ""))
 		body.add_child(r)
 	body.add_child(label("나머지 %d%%와 넘친 돈은 내 돈더미로 가요." % game.share_rest(), 20))
 	body.add_child(button("든 돈 모두 꺼내기", func(): game.take_pot()))
@@ -520,11 +523,11 @@ const ODDS := {
 
 func _p_machine() -> void:
 	var m := open_arg
-	# 창은 테이블 위에 낮고 넓게 뜬다: 왼쪽은 거는 돈, 오른쪽은 족보. 기계와 돈더미를 가리지 않는다
+	# 창은 테이블 위에 낮고 넓게 뜬다: 왼쪽은 상금 강화, 오른쪽은 족보. 기계와 돈더미를 가리지 않는다
 	head(D.M[m].n)
 	var top := body.get_child(0)
 	top.get_child(0).size_flags_horizontal = SIZE_FILL
-	var how := label("    왼쪽 구석의 돈더미를 끌어다 기계에 놓으면 돌아가요", 18, Color("8fe0a4"))
+	var how := label("    왼쪽 돈더미에서 고른 돈 하나가 거는 돈이에요. 끌어다 기계에 놓아요", 18, Color("8fe0a4"))
 	how.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(how)
 	top.move_child(how, 1)
@@ -540,7 +543,9 @@ func _p_machine() -> void:
 	live.append(func():
 		var n: int = game.s.boost[m]
 		bo.text = "상금 +%d%%" % (n * 10) + ("  (끝까지 키웠어요)" if n >= D.BOOST_MAX else "\n%s 복권 %d장 더 긁으면 +10%%" % [{slot = "슬롯", push = "푸셔", wheel = "룰렛", plinko = "구슬"}[m], D.STAMP - int(game.s.stamp[m])]))
-	_bet_row(2)
+	var cap := label("", 18, CREAM, 200)
+	body.add_child(cap)
+	live.append(func(): cap.text = "지금 걸 수 있는 돈:\n" + ", ".join(range(game.top_kind() + 1).map(func(k): return D.MONEY_NAME[k])))
 	body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 6)
 	both.add_child(body)
@@ -774,6 +779,7 @@ func _p_menu() -> void:
 	body.add_child(button("전체 화면 (F11)", func(): main.toggle_fullscreen()))
 	body.add_child(button("당첨 효과: " + ("차분하게" if main.party.soft else "화려하게"), func(): main.party.soft = not main.party.soft; again()))
 	body.add_child(button("화면 품질: " + ["가볍게", "보통", "높게"][main.quality], func(): main.set_quality((main.quality + 1) % 3); again()))
+	body.add_child(button("돈의 양: " + ["적게 (느린 컴퓨터용)", "보통", "많이"][main.amount], func(): main.set_amount((main.amount + 1) % 3); again()))
 	body.add_child(button("처음부터 다시 하기", func(): show_panel("reset")))
 	body.add_child(button("저장하고 끝내기", func(): main.quit()))
 	body.add_child(label("놀이 시간 %d시간 %d분, 판 복권 %s장, 기계 %s판" % [int(game.s.t / 3600), int(game.s.t / 60) % 60, D.comma(game.s.sold), D.comma(game.s.plays)], 18, DIM))
@@ -863,38 +869,36 @@ func _p_door() -> void:
 			row("%d번 자물쇠  %s" % [i + 1, D.won(D.LOCKS[i])], gift, "", Callable(), Callable(), 420)
 
 
-## 거는 돈과 복권 크기
-func _p_bet() -> void:
-	head("거는 돈", "기계에 한 번 넣는 돈이에요. 가진 돈의 5%%까지, 지금은 가장 많게 %s까지 걸 수 있어요. 자물쇠를 풀면 더 커져요. 10원은 언제나 돼요." % D.won(D.BET_TOP[game.s.locks]))
-	_bet_row()
-	if game.s.lv.size:
-		body.add_child(label("복권 크기", 24, AMBER))
+## 돈 바꾸기: 작은 돈 열 개와 큰돈 하나를 맞바꾼다
+func _p_change() -> void:
+	var s: Dictionary = game.s
+	head("돈 바꾸기", "작은 돈 열 개는 큰돈 하나와 같아요. " + ("분류 기계가 저절로 바꿔 줘서 손으로 바꿀 일이 거의 없어요." if s.lv.sorter else "상점의 분류 기계를 사면 저절로 바뀌어요."))
+	for k in range(D.MONEY.size() - 1, -1, -1):
 		var r := HBoxContainer.new()
-		for i in game.s.lv.size + 1:
-			var b := button(D.won(D.SIZE[i]), func(): game.set_size(i); again())
-			b.custom_minimum_size.x = 104
-			if game.s.sz == i:
-				b.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
-			r.add_child(b)
+		r.name = "kind%d" % k
+		var a := label("%s  %s" % [D.MONEY_NAME[k], D.won(D.MONEY[k])], 21, CREAM)
+		a.custom_minimum_size.x = 210
+		r.add_child(a)
+		var n := label("", 21, AMBER)
+		n.custom_minimum_size.x = 90
+		r.add_child(n)
+		live.append(func(): n.text = "%s개" % D.comma(s.heap[k]))
+		for up in [false, true]:
+			var to: int = k + (1 if up else -1)
+			var b := button("", func(): game.change(k, up))
+			var c := button("모두", func(): game.change(k, up, true))
+			for q in [b, c]:
+				q.visible = to >= 0 and to < D.MONEY.size()
+				live.append(func(): q.disabled = s.heap[k] < (10 if up else 1))
+				r.add_child(q)
+			if b.visible:
+				b.text = "10개를 %s로" % D.MONEY_NAME[to] if up else "1개를 %s으로" % D.MONEY_NAME[to] if to == 0 else "1개를 %s로" % D.MONEY_NAME[to]
+			b.custom_minimum_size.x = 190
+			if not b.visible: # 줄을 맞춘다
+				var gap := Control.new()
+				gap.custom_minimum_size.x = 252
+				r.add_child(gap)
 		body.add_child(r)
-
-
-func _bet_row(cols := 4) -> void:
-	body.add_child(label("거는 돈", 20))
-	var r := GridContainer.new()
-	r.columns = cols
-	r.add_theme_constant_override("h_separation", 8)
-	r.add_theme_constant_override("v_separation", 6)
-	for i in D.BET.size():
-		if D.BET[i] > D.BET_TOP[game.s.locks]:
-			break
-		var b := button(D.won(D.BET[i]), func(): game.set_bet(i); again())
-		b.custom_minimum_size.x = 104 if cols == 4 else 96
-		if game.s.bet == i:
-			b.add_theme_stylebox_override("normal", box(Color("7a4a12"), AMBER, 3, 9))
-		r.add_child(b)
-		live.append(func(): b.disabled = game.bet_max() < D.BET[i])
-	body.add_child(r)
 
 
 # ───────── 시험 모드 ─────────
@@ -974,7 +978,7 @@ func _pick(name_: String, list: Array, now: Variant, f: Callable, ok: Callable) 
 func _p_intro() -> void:
 	head("이 방에서 나가려면")
 	body.add_child(label("탈출문에 자물쇠가 5개 걸려 있어요.\n돈을 벌어서 하나씩 풀면 나갈 수 있어요. 기한은 없어요.", 22, CREAM, 600))
-	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 빗자루로 왼쪽 구석까지 쓸어 모아야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
+	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 빗자루로 왼쪽 구석까지 쓸어 모아야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요.\n돈더미에서 고른 돈이 거는 돈이에요. 동전은 10원, 지폐는 100원이에요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
 	body.add_child(button("시작하기", func():
 		close()
 		if game.s.made == 0: say("오른쪽 초록 기계에서 '행운' 단추를 눌러 복권을 사요", 14)))
