@@ -3,7 +3,7 @@ extends RefCounted
 ## 숫자를 바꾸면 tests/bot.gd로 클리어 시간을 다시 재 보세요.
 
 ## 탈출문의 자물쇠 4개. 기한도 벌칙도 없다. 4번을 풀면 문이 열린다
-const LOCKS: Array[int] = [3000, 1000000, 200000000, 400000000]
+const LOCKS: Array[int] = [3000, 1000000, 250000000, 500000000]
 const OPEN_AT := {slot = 0, push = 1, wheel = 2, plinko = 3} ## 자물쇠를 몇 개 풀면 열리는지
 const GIFT := 200 ## 코인푸셔를 처음 열었을 때 판에 쌓여 있는 비싼 동전의 수
 const GIFT_V := 100.0 ## 그 동전 하나의 값
@@ -40,6 +40,8 @@ const RAT_TIME: Array[float] = [0.0, 3.0, 2.2, 1.5] ## 쥐가 판매기까지 �
 const RAT_CARRY: Array[int] = [0, 1, 3, 10] ## 쥐가 한 번에 물고 가는 복권 수
 const RAT_GRAB := 0.5 ## 다녀오는 길에서 복권을 무는 때
 const MECH_TIME: Array[float] = [0.0, 2.2, 1.2, 0.6] ## 긁는 기계가 한 칸 긁는 데 걸리는 시간
+const LINK: Array[Array] = [[150.0, 60], [50.0, 20], [20.0, 8], [5.0, 3], [2.0, 2], [0.0, 1]] ## 슬롯에서 [이 배수 이상] 따면 동전 밀기로 넘어가는 보너스 동전 수
+const LINK_T := 1.7 ## 보너스 동전이 슬롯에서 동전 밀기까지 굴러가는 시간
 const SLOT_REST := 1.3 ## 슬롯이 멈춘 뒤 나온 그림을 보여 주는 시간
 const CRANE_TIME := 5.0 ## 크레인이 바닥을 한 번 지나는 시간
 const CRANE_LANE: Array[float] = [-1.6, -2.2, -2.8] ## 크레인이 맡는 줄. 산 차례대로 앞(판매기 앞부터), 가운데, 뒤

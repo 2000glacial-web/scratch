@@ -311,7 +311,7 @@ func _process(dt: float) -> void:
 	toast.visible = toast_t > 0 and not main.scene_on()
 	if toast.visible:
 		toast.reset_size()
-		toast.position = Vector2((size.x - toast.size.x) / 2, 34)
+		toast.position = Vector2((size.x - toast.size.x) / 2, size.y * 0.575 if main.view == 0 and open == "" else 34.0) # 정면에서는 머신과 그 위의 동전 길을 가리지 않게 바닥 쪽에
 	var h: String = main.hint() if open == "" else ""
 	tip.visible = h != ""
 	if h != "":
@@ -586,13 +586,15 @@ func _p_machine() -> void:
 	if m == "slot":
 		var gr := GridContainer.new()
 		gr.columns = 3
-		gr.add_theme_constant_override("h_separation", 26)
+		gr.add_theme_constant_override("h_separation", 14)
 		for q in 6:
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 0)
 			for k in 3:
 				h.add_child(pic(q))
 			h.add_child(label("  %d배" % D.SLOT_PAY[q], 20, CREAM))
+			if game.opened("push"):
+				h.add_child(label(" 보너스 %d개" % game.link_n(D.SLOT_PAY[q]), 16, AMBER))
 			gr.add_child(h)
 		body.add_child(gr)
 		var w := HBoxContainer.new()
@@ -600,6 +602,8 @@ func _p_machine() -> void:
 		w.add_child(label(" 만능 그림: 어떤 그림과도 맞아요. 상점의 슬롯 부품에서 넣어요" if game.s.lv.s_wild == 0 else " 만능 그림: 어떤 그림과도 맞아요. 셋이면 %d배" % D.SLOT_PAY[D.WILD], 18, DIM))
 		if game.s.lv.s_wild: body.add_child(w)
 		else: w.free()
+		if game.opened("push"):
+			body.add_child(label("당첨되면 상금과 따로, 보너스 동전이 위쪽 길을 타고 동전 밀기로 들어가요", 18, DIM))
 		if game.s.lv.s_hold:
 			var hl := label("", 18, AMBER)
 			body.add_child(hl)
@@ -929,6 +933,13 @@ func _p_test() -> void:
 	var gift: int = maxi(1000, game.lock_cost() / 10)
 	r.add_child(button("돈 %s 받기" % D.won(gift), func(): game.s.cash += gift))
 	body.add_child(r)
+	body.add_child(label("슬롯 당첨이 동전 밀기로 이어지는 모습 보기 (1번 자물쇠를 푼 뒤)", 20, AMBER))
+	var w := HBoxContainer.new()
+	for q in [D.CHERRY, D.CLOVER, D.PIG, D.SEVEN, D.STAR]:
+		var c := button("%s배" % D.comma(int(D.SLOT_PAY[q])), func(): main.test_slot(q))
+		c.disabled = not game.opened("push")
+		w.add_child(c)
+	body.add_child(w)
 	body.add_child(label("놀이 시간 %d분 (배속으로 지난 시간 포함)" % int(game.s.t / 60), 17, DIM))
 	body.add_child(button("시험 끝내고 원래 게임으로", func(): main.test_end()))
 

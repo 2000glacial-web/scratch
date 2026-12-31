@@ -73,6 +73,8 @@ var running := false
 var _since_drop := 99.0
 var _sw := 0.0
 var _cool := 0.0
+var _rain := 0.0           # 보너스 동전 사이
+var _rx := 0.0             # 보너스 동전이 떨어질 자리 (0~1, 골고루)
 var _fx_t := 0.0
 var _lift := {}            # 내려놓는 중인 보상 {ids, off, x, z, y, to}
 var _discs: Dictionary = {}
@@ -304,7 +306,7 @@ func _physics_process(dt: float) -> void:
 	_cool -= dt
 	if _go(spray, dt): # 쉬는 동안에도 움직여서, 첫 동전부터 자리를 고를 수 있어요
 		_next_spray()
-	if p.q > 0 or p.prize > 0 or not _lift.is_empty():
+	if p.q > 0 or p.rain > 0 or p.prize > 0 or not _lift.is_empty():
 		_since_drop = 0.0
 	p.live = _since_drop < REST
 	p.full = _discs.size() > MAX_BODIES + TOWER_MAX * TOWER_TOP * TOWER_N
@@ -318,6 +320,12 @@ func _physics_process(dt: float) -> void:
 		p.q -= 1
 		_cool = COOL
 		drop(drop_x())
+	_rain -= dt
+	if p.rain > 0 and _rain <= 0.0 and not p.full: # 슬롯에서 온 보너스 동전은 판 너비 전체에 비처럼 내린다. 자리가 없으면 기다린다
+		p.rain -= 1
+		_rain = 0.0 if p.rain > 12 else 0.04 if p.rain > 2 else 0.1
+		_rx = fposmod(_rx + 0.382, 1.0)
+		drop(lerpf(-SWING, SWING, _rx), 0.7)
 	step(dt)
 
 
@@ -389,11 +397,11 @@ func _spawn(kind: String, pid, xf: Transform3D) -> int:
 
 
 ## 동전 하나를 x 에서 떨어뜨려요
-func drop(x: float) -> void:
+func drop(x: float, up := 0.0) -> void:
 	_wake()
 	_since_drop = 0.0
 	var tilt := Vector3(randf_range(-0.3, 0.3), randf() * TAU, randf_range(-0.3, 0.3))
-	var id := _spawn("coin", null, Transform3D(Basis.from_euler(tilt), Vector3(clampf(x, -FX + R + 0.02, FX - R - 0.02), DROP_Y, DROP_Z)))
+	var id := _spawn("coin", null, Transform3D(Basis.from_euler(tilt), Vector3(clampf(x, -FX + R + 0.02, FX - R - 0.02), DROP_Y + up, DROP_Z)))
 	var b: RigidBody3D = _discs[id]["node"]
 	b.freeze = false
 	b.linear_velocity = Vector3(randf_range(-0.1, 0.1), -0.8, randf_range(-0.05, 0.1))
@@ -714,6 +722,7 @@ func _play(n: String, db := 0.0, vary := 0.0) -> void:
 const CHASE := 4 ## 차례로 켜지는 전구 무리
 var fading: Array = [] ## 탑 밑에서 사라지는 동전 [물체, 남은 크기]
 var coins := MultiMesh.new()
+var falling := MultiMesh.new() ## 공중에서 떨어지는 동전의 빛
 var bulbs: Array[StandardMaterial3D] = []
 var edge: StandardMaterial3D
 var spout := Node3D.new()
@@ -802,6 +811,22 @@ func _look() -> void:
 	coins.mesh = c
 	coins.instance_count = 640
 	coins.visible_instance_count = 0
+	falling.transform_format = MultiMesh.TRANSFORM_3D
+	var hot := CylinderMesh.new()
+	hot.top_radius = R
+	hot.bottom_radius = R
+	hot.height = TH
+	hot.radial_segments = 14
+	hot.rings = 1
+	hot.material = K.glow(Color(1.0, 0.75, 0.25), 1.6)
+	falling.mesh = hot
+	falling.instance_count = 80
+	falling.visible_instance_count = 0
+	falling.custom_aabb = AABB(Vector3(-2, 1, -2.5), Vector3(4, 5, 5))
+	var fi := MultiMeshInstance3D.new()
+	fi.multimesh = falling
+	fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fi)
 	coins.custom_aabb = AABB(Vector3(-2, 1, -2.5), Vector3(4, 5, 5))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = coins
@@ -855,10 +880,15 @@ func _process(dt: float) -> void:
 		var up: float = _lift.off[-1].y + (TH if _lift.tower else 0.2) if _discs.has(id) else 0.4
 		hook.position = Vector3(_lift.x, _lift.y + up, _lift.z)
 	var n := 0
+	var f_ := 0
 	for d in _discs.values():
 		if d.kind == "coin" and n < 640:
 			coins.set_instance_transform(n, d.node.transform)
 			n += 1
+			if f_ < 80 and d.node.position.y > FY + 0.6: # 떨어지는 동전은 환하게 빛난다
+				falling.set_instance_transform(f_, d.node.transform.scaled_local(Vector3.ONE * 1.25))
+				f_ += 1
+	falling.visible_instance_count = f_
 	for i in range(fading.size() - 1, -1, -1): # 탑이 설 자리의 동전은 작아지며 사라진다
 		var f: Array = fading[i]
 		f[1] -= dt * 4.5

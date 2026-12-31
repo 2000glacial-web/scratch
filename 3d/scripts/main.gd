@@ -15,6 +15,7 @@ const UI := preload("res://scripts/ui.gd")
 const Sound := preload("res://scripts/sound.gd")
 const Shop := preload("res://scripts/shop.gd")
 const Deco := preload("res://scripts/deco.gd")
+const Link := preload("res://scripts/link.gd")
 const Pipes := preload("res://scripts/pipes.gd")
 const Ending := preload("res://scripts/ending.gd")
 const Crisp := preload("res://scripts/crisp.gd")
@@ -36,6 +37,7 @@ var ticket := Ticket.new()
 var money := Money.new()
 var helpers := Helpers.new()
 var pipes := Pipes.new()
+var link := Link.new()
 var ending := Ending.new()
 var lost := Lost.new() ## 게임 오버 장면
 var swipe := true ## 긁개를 들고 휘두르기만 해도 긁힌다
@@ -118,6 +120,9 @@ func _ready() -> void:
 	pipes.game = game
 	pipes.machines = machines
 	add_child(pipes)
+	link.game = game
+	link.machines = machines
+	add_child(link)
 	ending.main = self
 	add_child(ending)
 	lost.main = self
@@ -188,6 +193,12 @@ func _ready() -> void:
 	game.scratcher = func(i): ticket.reveal(i)
 	game.pulled.connect(machines.play_lever)
 	game.piped.connect(pipes.go)
+	game.linked.connect(func(n):
+		sound.play("pour%d" % (2 if n >= 20 else 1 if n >= 8 else 0), clampf(-9.0 + n * 0.3, -9.0, 4.0), 1.35)
+		if n >= 8:
+			machines.pusher.flash = maxf(machines.pusher.flash, D.LINK_T + 0.6 + n * 0.036)
+			machines.hit("push", 1.0)
+			machines.blaze("push", 0.5 if n < 20 else 1.0))
 	game.broke.connect(func(): if ui.open == "" and not scene_on(): ui.show_panel("loan"))
 	game.escaped.connect(_escaped)
 	game.sold.connect(_feed_seller)
@@ -508,7 +519,7 @@ func _unlocked(i: int) -> void:
 	room.set_locks(i)
 	sound.play("latch")
 	bump(0.5, 0.2)
-	ui.say("%d번 자물쇠가 풀렸어요! %s" % [i, ["왼쪽(←)으로 돌아보면 동전 밀기가 열려요. 처음 쌓인 동전은 하나에 100원이에요", "왼쪽(←)으로 돌아보면 룰렛이 열려요", "왼쪽(←)으로 돌아보면 구슬 배수가 열려요", ""][i - 1]], 9)
+	ui.say("%d번 자물쇠가 풀렸어요! %s" % [i, ["왼쪽(←)으로 돌아보면 동전 밀기가 열려요. 이제 슬롯에 당첨되면 보너스 동전이 위쪽 길을 타고 여기로 쏟아져요", "왼쪽(←)으로 돌아보면 룰렛이 열려요", "왼쪽(←)으로 돌아보면 구슬 배수가 열려요", ""][i - 1]], 9)
 
 
 ## 시험 모드로 들어간다. 하던 게임을 저장해 두고, 지금 상태에서 시작한다
@@ -518,6 +529,16 @@ func test_start() -> void:
 	store(true)
 	testing = true
 	machines.set_open(true)
+
+
+## 슬롯을 공짜로 한 번 돌려 q 그림을 한 줄에 맞춘다
+func test_slot(q: int) -> void:
+	if not testing:
+		return
+	ui.close()
+	view = 0
+	game.rig = q
+	game._play("slot", game.price(), false)
 
 
 func test_end() -> void:

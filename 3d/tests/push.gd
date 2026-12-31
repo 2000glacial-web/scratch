@@ -25,6 +25,9 @@ func run() -> void:
 	g.s.locks = 1
 	root.add_child(p)
 	var n := int(a[0])
+	if a.size() > 4 and a[3] == "rain":
+		await rain(g, p, n, float(a[2]), int(a[4]))
+		return
 	var fed := 0
 	var t := 0.0
 	var gap := float(a[2])
@@ -54,4 +57,26 @@ func run() -> void:
 				print("%d개: 회수 %.3f  잃음 %.3f  판 위 %d  탑 %d" % [fed, p.stat.won / float(maxi(1, fed - 60)), p.stat.lost / float(maxi(1, fed - 60)), p._discs.size(), p._towers.size()])
 	print("떨어진 자리(왼쪽부터) ", hist)
 	print("틱 %.2fms  물체 %d~%d" % [(Time.get_ticks_msec() - t0) / float(ticks), low, high])
+	quit()
+
+
+## 보너스 동전이 한꺼번에 쏟아질 때의 회수율: -- <동전> <씨앗> <묶음 사이 초> rain <한 묶음의 동전>
+func rain(g: RefCounted, p: Node3D, n: int, gap: float, k: int) -> void:
+	var fed := 0
+	var t := gap
+	var high := 0
+	var slow := 0.0
+	while fed < n or g.pusher.rain > 0 or t < 6.0:
+		await physics_frame
+		g.step(1 / 60.0)
+		t += 1 / 60.0
+		if fed < n and t >= gap:
+			t = 0.0
+			fed += k
+			g.pusher.rain += k
+		if fed <= 100 and g.pusher.rain == 0:
+			p.stat = {won = 0, lost = 0}
+		high = maxi(high, p._discs.size())
+		slow = maxf(slow, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS))
+	print("묶음 %d개: 회수 %.3f 잃음 %.3f  판 위 최대 %d, 끝 %d  가장 느린 틱 %.1fms" % [k, p.stat.won / float(fed - 100), p.stat.lost / float(fed - 100), high, p._discs.size(), slow * 1000])
 	quit()

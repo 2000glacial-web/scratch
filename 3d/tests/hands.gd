@@ -546,6 +546,7 @@ func basic() -> void:
 	await wait(150)
 	check("셔터가 올라감", not main.machines.lock.push.visible and main.machines.lock.wheel.visible)
 	await kinds()
+	await linked()
 	s.cash = 3000.0
 	s.heap = [100, 20, 0, 0, 0]
 	await wait(60)
@@ -573,8 +574,8 @@ func basic() -> void:
 	check("바깥을 누르면 창이 닫힘", main.ui.open == "")
 	main.ui.close()
 	var deck: Dictionary = pu.save_state(true)
-	var c0: int = pu.count()
-	check("동전 판 저장과 불러오기", pu.load_state(bytes_to_var(var_to_bytes(deck))) and absi(pu.count() - c0) <= 2, "%d개" % c0)
+	var c0: int = pu._discs.values().filter(func(d): return d.gone < 0.0).size() # 이미 떨어져 돈이 된 동전은 저장하지 않는다
+	check("동전 판 저장과 불러오기", pu.load_state(bytes_to_var(var_to_bytes(deck))) and pu.count() == c0, "%d개" % c0)
 	# 시험 모드
 	await wait(400)
 	var keep: Dictionary = main.game.snapshot()
@@ -902,3 +903,33 @@ func kinds() -> void:
 	s.sz = 0
 	s.lv.rat = tidy
 	s.boost.merge({push = 0, slot = 0, wheel = 0, plinko = 0}, true)
+
+
+## 슬롯 당첨의 보너스 동전이 동전 밀기로 이어지는지
+func linked() -> void:
+	var g: RefCounted = main.game
+	var s: Dictionary = g.s
+	var pu: Node3D = main.machines.pusher
+	check("배수마다 보너스 동전 수", [0.5, 1.0, 2.0, 5.0, 24.0, 50.0, 300.0].map(func(m): return g.link_n(m)) == [1, 1, 2, 3, 8, 20, 60])
+	for auto in [false, true]: # 손으로, 관으로
+		while not g.spin.is_empty() or g.slot_rest > 0: await wait(5)
+		var made: int = pu._next
+		var plays: int = s.n.push
+		g.rig = D.STAR
+		g._play("slot", 100, auto)
+		while g.link.is_empty(): await wait(1)
+		var n: int = g.link[0].n
+		var f: float = g.snapshot().floor
+		check("굴러가는 보너스도 저장됨 (%s)" % ("관" if auto else "손"), n == 60 and f >= s.floor + 60 * 100, "%d개" % n)
+		await wait(60)
+		check("길 위에 동전이 보임", main.link.coins.visible_instance_count >= 20, str(main.link.coins.visible_instance_count))
+		var t := 0
+		while (not g.link.is_empty() or g.pusher.rain > 0) and t < 900:
+			await wait(1)
+			t += 1
+		check("보너스 동전이 하나도 안 사라지고 판에 떨어짐", pu._next - made >= n and s.n.push == plays, "%d개, %d프레임" % [pu._next - made, t])
+	s.locks = 0
+	g._link(150.0, 100.0)
+	check("코인푸셔가 닫혀 있으면 보너스 없음", g.link.is_empty())
+	s.locks = 1
+	await wait(30)

@@ -171,6 +171,32 @@ func run() -> void:
 				await wait(130)
 				await shot("spill_1")
 				await wait(260)
+			"link": # 슬롯 당첨이 동전 밀기로 이어지는 길
+				rich()
+				main.game.s.lv.feed = 2
+				await wait(5)
+				await shot("link_idle")
+				for q in [3, 0]:
+					main.game.rig = q
+					main.game.slot_rest = 0.0
+					main.game._play("slot", 100, false)
+					while main.game.link.is_empty(): await wait(1)
+					await wait(75)
+					await shot("link_%d_a" % q)
+					await wait(60)
+					await shot("link_%d_b" % q)
+					await wait(90)
+					await shot("link_%d_c" % q)
+				await wait(60)
+				await shot("link_board")
+				main.testing = true
+				main.ui.show_panel("test")
+				await wait(5)
+				await shot("link_test")
+				main.testing = false
+				main.ui.show_panel("machine", "slot")
+				await wait(5)
+				await shot("link_pay")
 			"tickets": # 복권 세 종류
 				rich()
 				main.game.s.locks = 3

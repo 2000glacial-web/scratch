@@ -8,6 +8,7 @@ signal sfx(name: String)
 signal said(text: String, seconds: float)
 signal popped(text: String, where: String, good: bool)
 signal spilled(m: String, v: float, ratio: float) ## 기계에서 돈이 바닥으로 쏟아짐. ratio는 건 돈의 몇 배인지
+signal linked(n: int) ## 슬롯 당첨의 보너스 동전 n개가 동전 밀기로 떠남
 signal pulled ## 슬롯이 한 판 돌기 시작함
 signal earned(where: String, v: float) ## 돈더미로 바로 들어온 돈
 signal boomed(flash: float, shake: float)
@@ -45,7 +46,9 @@ var wheel_a := 0.0 ## 룰렛 판의 각도
 var ball_a := 0.0 ## 구슬의 각도
 var last_num := -1
 ## 동전 밀기: 떨어뜨릴 동전, 내려올 보상, 도는 중인지, 꽉 찼는지, 방금 떨어진 동전 수. 물리는 pusher.gd가 맡는다
-var pusher := {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
+var link: Array[Dictionary] = [] ## 슬롯에서 동전 밀기로 굴러가는 보너스 동전 묶음: {n 개수, i 닿은 수, p 건 돈, t 지난 시간, gap 사이}
+var rig := -1 ## 시험 모드: 다음 슬롯 판에 나올 그림
+var pusher := {q = 0, rain = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 var push_wait := 0.0
 var cap := {}
 var hold_pile := false ## 더미의 복권을 손으로 끄는 동안 자동 판매를 멈춘다
@@ -60,6 +63,7 @@ var slot_rest := 0.0 ## 슬롯이 멈춘 뒤 다음 판까지 남은 시간
 var cranes: Array[Dictionary] = [{x = 0.0, dir = 1.0}, {x = 0.35, dir = 1.0}, {x = 0.7, dir = 1.0}] ## 줄마다 크레인의 위치 0~1
 var quick := false ## 시험용: 동전 밀기를 평균값으로 빠르게 계산
 var quick_rtp := 1.19
+var quick_rain := 0.85 ## 보너스 동전 하나의 평균 (진짜 물리, 게이지 보상이 없어서 직접 넣을 때보다 낮다)
 var quick_t := 0.0
 var pipe: Array[Dictionary] = [] ## 관 속을 굴러가는 돈: {m, p, t}
 var stuck_t := 0.0
@@ -107,7 +111,9 @@ func reset() -> void:
 	my_hand = false
 	grip = false
 	balls = []
-	pusher = {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
+	link = []
+	rig = -1
+	pusher = {q = 0, rain = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 	hold_pile = false
 	hand = []
 	push_wait = 0.0
@@ -812,6 +818,34 @@ func _gift(n: int) -> float:
 	return g * D.GIFT_V / bonus("push")
 
 
+## 슬롯에서 m배를 따면 넘어가는 동전 수
+static func link_n(m: float) -> int:
+	for q in D.LINK:
+		if m >= q[0]:
+			return q[1]
+	return 0
+
+
+## 슬롯 당첨의 보너스: 동전이 슬롯 위로 솟아 동전 밀기로 굴러간다
+func _link(m: float, p: float) -> void:
+	if not opened("push"):
+		return
+	var n := link_n(m)
+	link.append({n = n, i = 0, p = p, t = 0.0, gap = 0.036 if n >= 20 else 0.13})
+	linked.emit(n)
+
+
+func _step_link(dt: float) -> void:
+	for e in link:
+		e.t += dt
+		while e.i < e.n and e.t >= D.LINK_T + e.i * e.gap:
+			e.i += 1
+			pusher.rain += 1
+			# 판 위의 동전 값은 건 돈을 따라간다. 싼 판에서 크게 땄다고 비싼 동전이 한꺼번에 싸지지는 않게
+			s.coin_v = lerpf(s.coin_v, e.p, 0.05 if e.p >= s.coin_v else 0.05 * minf(1.0, 5.0 / e.n))
+	link = link.filter(func(e): return e.i < e.n)
+
+
 func _step_push(dt: float) -> void:
 	if push_wait > 0 and pusher.q == 0:
 		push_wait -= dt
@@ -821,6 +855,10 @@ func _step_push(dt: float) -> void:
 			sfx.emit("big")
 			popped.emit("첫 손님 보너스!", "push", true)
 			pay("push", owe * s.push_in / D.FIRST, s.push_in / D.FIRST)
+	if quick and pusher.rain > 0:
+		var n: int = pusher.rain
+		pusher.rain = 0
+		pay("push", n * s.coin_v * quick_rain + _gift(n), s.coin_v)
 	if quick: # 진짜 물리에서 잰 평균과 빠르기로 대신한다
 		quick_t -= dt
 		if pusher.q > 0 and quick_t <= 0:
@@ -834,7 +872,8 @@ func _step_push(dt: float) -> void:
 		pusher.t = 0.25
 		var v := float(pusher.won)
 		pusher.won = 0
-		_note("push", v)
+		if s.n.push > 0: # 직접 넣기 전에 보너스로 떨어진 것은 첫 10번에 세지 않는다
+			_note("push", v)
 		sfx.emit("big" if v >= 5 else "clink")
 		pay("push", v * s.coin_v + _gift(int(v)), s.coin_v)
 
@@ -1011,6 +1050,7 @@ func _step_slot(dt: float) -> void:
 			_say("대박! %s배 당첨!" % D.comma(int(m)), 6)
 		sfx.emit("jack" if m >= 10 else "hit" if m > 1 else "clink")
 		pay("slot", w.p * m, w.p)
+		_link(m, w.p)
 	elif slot_rest > 0:
 		slot_rest -= dt
 	elif not slot_q.is_empty():
@@ -1027,6 +1067,9 @@ func _step_slot(dt: float) -> void:
 			s.devil = D.DEVIL[s.lv.s_devil]
 		elif _owed("slot", m, b.no):
 			at = slot_line(st, D.PIG if b.no >= D.FIRST else D.CLOVER)
+		if rig >= 0:
+			at = slot_line(st, rig)
+			rig = -1
 		won_lines = []
 		b.merge({st = st, at = at, t = 0.0, stop = 0, ends = [1.0, 1.5, 2.1], end = 2.3})
 		spin = b
@@ -1253,6 +1296,7 @@ func step(dt: float) -> void:
 				if send(o[turn % o.size()]):
 					break
 	_step_pipe(fast)
+	_step_link(fast)
 	_step_push(dt)
 	_step_balls(fast)
 	_step_wheel(fast)
@@ -1377,6 +1421,9 @@ func snapshot() -> Dictionary:
 	if not wheel.is_empty():
 		back += wheel.p
 	c.cash += back + snappedf(pusher.q * s.coin_v, D.MONEY[0])
+	for e in link:
+		c.floor += (e.n - e.i) * e.p
+	c.floor += snappedf(pusher.rain * s.coin_v, D.MONEY[0])
 	c.floor += snappedf(pusher.won * s.coin_v * bonus("push"), D.MONEY[0])
 	fit(c.heap, int(c.cash))
 	if not cap.is_empty():
