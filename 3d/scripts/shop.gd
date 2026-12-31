@@ -5,13 +5,16 @@ const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
-## 놓는 자리: 계산대 아래 유리 진열장 6개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
 const Helpers := preload("res://scripts/helpers.gd")
+## 파는 물건. 칸과 칸막이, 이름표의 너비는 이 목록의 길이에서 계산하므로 물건을 더하면 칸도 함께 늘어난다
+## FRONT는 계산대 아래 진열장(왼쪽부터 한 칸씩), REAR는 유리 너머 선반(왼쪽 선반 두 단을 채우고 마지막 둘은 오른쪽 선반)
 const FRONT: Array[String] = ["band", "brush", "size", "rat", "broom", "sorter"]
 const REAR: Array[String] = ["scratch", "crane", "feed", "reel", "bot", "pins"]
 
 const SIZE := 1.02
-const SPOT: Array[Vector2] = [Vector2(-1.6, 1.68), Vector2(-0.95, 1.68), Vector2(-1.6, 1.14), Vector2(-0.95, 1.14), Vector2(0.92, 1.68), Vector2(0.92, 1.14)]
+const WIDE := 3.9 ## 진열장 너비
+const SHELF: Array[Vector2] = [Vector2(-1.275, 1.4), Vector2(0.92, 0.72)] ## 뒤쪽 선반장의 가운데와 너비
+const ROW: Array[float] = [1.68, 1.14] ## 선반의 높이
 const HOLE := Vector3(0, 0.99, -0.3) ## 돈 구멍
 
 var game: RefCounted
@@ -21,6 +24,7 @@ var gone := {} ## 다 팔린 자리의 "품절" 종이
 var tubes: Array[StandardMaterial3D] = []
 var inner := OmniLight3D.new()
 var goods := {}
+var fits := {} ## 물건마다 칸에 들어가는 가장 큰 크기
 var lamp := SpotLight3D.new()
 var t := 0.0
 var shown_brush := -1
@@ -43,17 +47,19 @@ func _ready() -> void:
 	K.box(set_, Vector3(3.9, 0.3, 0.6), white, Vector3(0, 0.15, -0.25))
 	K.box(set_, Vector3(3.9, 0.1, 0.61), dark, Vector3(0, 0.05, -0.24))
 	K.box(set_, Vector3(3.9, 0.56, 0.03), K.tex("gray", 0.6, 0.0, 0.8, Color(0.85, 0.75, 0.6)), Vector3(0, 0.58, -0.5))
-	for i in 6:
-		K.box(set_, Vector3(0.035, 0.56, 0.6), steel, Vector3(-1.95 + i * 0.78, 0.58, -0.22))
+	for i in FRONT.size() + 1: # 물건마다 한 칸
+		K.box(set_, Vector3(0.035, 0.56, 0.6), steel, Vector3(-WIDE / 2 + i * front_cell(), 0.58, -0.22))
 	K.box(set_, Vector3(3.9, 0.03, 0.03), steel, Vector3(0, 0.31, 0.06))
 	# 뒤쪽: 선반장 둘, 음료 냉장고, 가운데는 안쪽으로 난 어두운 문
 	K.box(set_, Vector3(3.95, 2.3, 0.02), tile, Vector3(0, 1.15, -1.235))
-	for q in [[-1.275, 1.4], [0.92, 0.72]]:
+	for q in SHELF:
 		K.box(set_, Vector3(q[1], 1.5, 0.02), K.tex("wood", 1.0, 0.0, 0.9, Color(0.6, 0.62, 0.55)), Vector3(q[0], 1.55, -1.22))
 		for y in [1.125, 1.665, 2.06]:
 			K.box(set_, Vector3(q[1], 0.03, 0.34 if y < 2 else 0.22), white, Vector3(q[0], y, -1.06 if y < 2 else -1.12))
 		for x in [-1, 1]:
 			K.box(set_, Vector3(0.03, 2.3, 0.34), white, Vector3(q[0] + x * q[1] / 2, 1.15, -1.06))
+	for i in range(1, rear_cols()): # 왼쪽 선반의 칸막이
+		K.box(set_, Vector3(0.02, 0.92, 0.3), white, Vector3(SHELF[0].x - SHELF[0].y / 2 + i * SHELF[0].y / rear_cols(), 1.6, -1.07))
 	K.box(set_, Vector3(0.94, 2.14, 0.012), K.flat(Color(0.004, 0.006, 0.007), 0.0, 1.0), Vector3(0, 1.07, -1.222))
 	for x in [-0.5, 0.5]:
 		K.box(set_, Vector3(0.07, 2.2, 0.08), steel, Vector3(x, 1.1, -1.2))
@@ -93,12 +99,17 @@ func _ready() -> void:
 		tubes.append(m)
 		K.cyl(self, 0.014, q[1], m, q[0], Vector3(0, 0, 90), -1, 8)
 	for i in FRONT.size():
-		if FRONT[i] != "":
-			_place(FRONT[i], Vector3((i - 2.5) * 0.65, 0.31, -0.2))
+		var x := -WIDE / 2 + (i + 0.5) * front_cell()
+		_place(FRONT[i], Vector3(x, 0.31, -0.2), front_cell())
+		goods[FRONT[i]].position += Vector3(x * 0.04, 0, 0.05) # 비스듬히 보이는 칸막이에 가리지 않게 바깥쪽 앞으로
+		fits[FRONT[i]] *= 1.0 - absf(x) * 0.08 / front_cell()
 	for i in REAR.size():
-		_place(REAR[i], Vector3(SPOT[i].x, SPOT[i].y, -1.03))
+		var left := i < REAR.size() - 2
+		var cell: float = SHELF[0].y / rear_cols() if left else SHELF[1].y
+		var row := i / rear_cols() if left else i - REAR.size() + 2
+		_place(REAR[i], Vector3(SHELF[0].x - SHELF[0].y / 2 + (i % rear_cols() + 0.5) * cell if left else SHELF[1].x, ROW[row], -1.03), cell)
 	for i in TOP.size():
-		_place(TOP[i], Vector3([0.62, 0.95, 1.4][i], 0.92, -0.1))
+		_place(TOP[i], Vector3([0.62, 0.95, 1.4][i], 0.92, -0.1), 0.65)
 	lamp.position = Vector3(0, 2.62, 1.5)
 	lamp.rotation_degrees = Vector3(-42, 0, 0)
 	lamp.light_color = Color(1.0, 0.93, 0.76)
@@ -283,8 +294,33 @@ func sold(id: String) -> void:
 	w.tween_callback(g.queue_free)
 
 
-## 물건 하나와 이름표
-func _place(id: String, at: Vector3) -> void:
+## 진열장 한 칸의 너비
+static func front_cell() -> float:
+	return WIDE / FRONT.size()
+
+
+## 왼쪽 선반 한 단에 놓는 물건 수
+static func rear_cols() -> int:
+	return maxi(1, ceili((REAR.size() - 2) / 2.0))
+
+
+## 모형이 칸막이에 걸치지 않는 가장 큰 크기
+func _fit(n: Node3D, cell: float) -> float:
+	var half := 0.01
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = m.get_aabb()
+		var x := Transform3D.IDENTITY
+		var p: Node = m
+		while p != n:
+			x = p.transform * x
+			p = p.get_parent()
+		for i in 8:
+			half = maxf(half, absf((n.basis.orthonormalized() * (x * b.get_endpoint(i))).x))
+	return (cell / 2 - 0.035) / half
+
+
+## 물건 하나와 이름표. cell은 놓을 칸의 너비
+func _place(id: String, at: Vector3, cell: float) -> void:
 	var n := Node3D.new()
 	n.position = at
 	add_child(n)
@@ -293,11 +329,12 @@ func _place(id: String, at: Vector3) -> void:
 	goods[id] = Node3D.new()
 	n.add_child(goods[id])
 	_model(id, goods[id])
-	goods[id].scale = Vector3.ONE * size_of(id)
+	fits[id] = _fit(goods[id], cell)
+	goods[id].scale = Vector3.ONE * minf(size_of(id), fits[id])
 	var f := Node3D.new()
 	f.position = Vector3(0, 0.055, 0.155) if top else Vector3(0, -0.13, 0.285) if front else Vector3(0, -0.085, 0.145)
 	f.rotation_degrees.x = -28 if top else -12 if front else 0
-	f.scale = Vector3.ONE * (0.52 if top else 0.98)
+	f.scale = Vector3.ONE * (0.52 if top else minf(0.98, (cell - 0.03) / 0.63))
 	n.add_child(f)
 	K.box(f, Vector3(0.61, 0.2, 0.012), K.flat(Color(0.84, 0.76, 0.56), 0.0, 0.9), Vector3.ZERO)
 	K.box(f, Vector3(0.63, 0.22, 0.008), K.flat(Color(0.62, 0.1, 0.06), 0.0, 0.7), Vector3(0, 0, -0.004))
@@ -306,7 +343,7 @@ func _place(id: String, at: Vector3) -> void:
 	if top:
 		K.spot(n, "shop_" + id, Vector3(0.32 if id != "pawn" else 0.44, 0.34, 0.34), Vector3(0, 0.14, 0.05))
 		return
-	K.spot(n, "shop_" + id, Vector3(0.64, 0.56, 0.3) if front else Vector3(0.64, 0.52, 0.34), Vector3(0, 0.13, 0.14) if front else Vector3(0, 0.1, 0.0))
+	K.spot(n, "shop_" + id, Vector3(cell - 0.01, 0.56, 0.3) if front else Vector3(cell - 0.01, 0.52, 0.34), Vector3(0, 0.13, 0.14) if front else Vector3(0, 0.1, 0.0))
 
 
 func size_of(id: String) -> float:
@@ -543,9 +580,9 @@ func _process(dt: float) -> void:
 		var out: bool = i[1] == "다 샀어요"
 		gone[id].visible = out
 		goods[id].visible = not out
-		var size := size_of(id)
+		var size := minf(size_of(id), fits[id])
 		if get_parent().over == "shop_" + id:
-			size *= 1.14
+			size = minf(size * 1.14, fits[id] * 1.06)
 		goods[id].scale = goods[id].scale.lerp(Vector3.ONE * size, minf(1.0, dt * 12))
 
 

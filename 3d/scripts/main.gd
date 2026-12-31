@@ -24,7 +24,7 @@ const SAVE := "user://save2.dat" ## 빚이 있던 옛 규칙의 save.dat은 건�
 const SPEEDS: Array[int] = [1, 2, 4, 8]
 const REST := Vector3(0.6, 0.762, 0.36) ## 긁는 동전이 쉬는 자리
 const STACK := Vector3(0.7, 0.756, 0.03) ## 긁은 복권 더미
-const QUEUE := Vector3(-0.44, 0.756, -0.3) ## 아직 안 긁은 복권
+const QUEUE := Vector3(-0.54, 0.756, 0.32) ## 아직 안 긁은 복권
 const CAM := Vector3(0, 1.86, 1.28)
 
 var game := Game.new()
@@ -260,7 +260,7 @@ func _props() -> void:
 		for i in list[2]:
 			var c := _card()
 			c.position = list[1] + Vector3(sin(i * 7.0) * 0.008, i * 0.0035, cos(i * 5.0) * 0.008)
-			c.rotation_degrees.y = sin(i * 3.7) * 7.0 + (-6 if list[0] == stack_view else 5)
+			c.rotation_degrees.y = sin(i * 3.7) * (7.0 if list[0] == stack_view else 3.0) + (-6 if list[0] == stack_view else 90)
 			c.visible = false
 			add_child(c)
 			list[0].append(c)
@@ -1078,7 +1078,8 @@ func _physics_process(dt: float) -> void:
 	if idle > 240.0 and ui.open == "" and not scene_on() and game.s.lv.feed == 0 and not testing and drag.is_empty(): # 자리를 비우면 쉬게 한다
 		ui.show_panel("menu")
 	if ui.open not in ["menu", "reset", "intro", "test", "sound", "win", "over"] and not scene_on(): # 메뉴를 보는 동안은 시간이 멈춘다
-		game.my_hand = held or (not drag.is_empty() and (drag.k == "scratch" or (drag.k == "card" and drag.from == "cur")))
+		game.grip = not drag.is_empty() and (drag.k == "scratch" or (drag.k == "card" and drag.from == "cur"))
+		game.my_hand = held or game.grip
 		game.step(dt)
 		if testing and hands and drag.is_empty() and not held and not purse:
 			tester.step(dt)
@@ -1088,7 +1089,7 @@ func _physics_process(dt: float) -> void:
 	if not drag.is_empty() and drag.k == "sweep":
 		var at := on_plane(mouse, 0.03)
 		at.x = clampf(at.x, -3.3, 2.6)
-		at.z = clampf(at.z, -3.3, -0.4 if at.x > 1.55 else -1.5) # 테이블 옆으로는 판매기 앞까지 쓸 수 있다
+		at.z = clampf(at.z, -3.3, -0.4 if at.x > 1.55 else -1.2) # 테이블 옆으로는 판매기 앞까지 쓸 수 있다
 		var v := (at - last) / dt
 		if v.length() > 5.0:
 			v = v.normalized() * 5.0
@@ -1203,7 +1204,7 @@ func _process(dt: float) -> void:
 	if held:
 		to = on_plane(shaky(mouse), 0.76)
 		to.x = clampf(to.x, -0.9, 0.9)
-		to.z = clampf(to.z, -0.4, 0.52)
+		to.z = clampf(to.z, -0.22, 0.52)
 		if drag.is_empty() and not (swipe and pick(mouse) == "ticket"):
 			to.y += 0.045
 	tool_.position = tool_.position.lerp(to, 1.0 - pow(0.002 if game.hungry() else 0.0000001, dt)) # 배고프면 손이 굼뜨다

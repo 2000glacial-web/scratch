@@ -107,8 +107,9 @@ func key(k: Key) -> void:
 func scratch_all() -> void:
 	await click(find("tool"))
 	var t: Vector3 = main.ticket.position
+	var no: int = main.game.s.cur.no
 	for r in 14:
-		if main.game.ticket_done():
+		if main.game.ticket_done() or main.game.s.cur.get("no", 0) != no: # 꽝은 저절로 옆에 쌓인다
 			return
 		var z := t.z - 0.03 + r * 0.021
 		var a := at(Vector3(t.x - 0.385, 0.755, z))
@@ -136,7 +137,7 @@ func sweep_floor(n: int) -> void:
 		for q in [Vector3(2.35, 0.03, -0.85), Vector3(2.1, 0.03, -0.62), Vector3(1.85, 0.03, -0.62)]:
 			await drag(at(q), at(Vector3(0.9, 0.03, -1.9)), 40)
 	for r in n:
-		var z: float = [-2.95, -2.6, -2.2, -1.85][r % 4]
+		var z: float = [-2.95, -2.5, -2.05, -1.6][r % 4]
 		var a := at(Vector3(2.1, 0.03, z))
 		if main.pick(a) != "floor":
 			a = at(Vector3(1.65, 0.03, z))
@@ -236,13 +237,15 @@ func basic() -> void:
 	main.swipe = true
 	await swing()
 	check("켜면 휘두르기만 해도 긁힘", s.cur.open.count(true) > 0, str(s.cur.open))
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
+	for g in s.cur.games: g.b = g.a if g.t == "won" else g.b
+	if s.cur.games.all(func(g): return g.t == "x"): s.cur.games[0].merge({t = "won", v = 10.0, b = s.cur.games[0].a}, true) # 당첨 복권은 그대로 놓여 있다
 	await scratch_all()
 	check("동전 쥐고 여섯 게임 긁기", main.game.ticket_done(), str(s.cur.get("open")))
 	check("동전을 쥐고 있음", main.held)
 	await wait(20)
 	check("긁기를 멈추면 가루도 멈춤", not main.ticket.dust.emitting)
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	check("다시 누르면 내려놓음", not main.held)
 	var cash: float = s.cash
 	var worth: float = main.game.ticket_value(s.cur)
@@ -261,6 +264,43 @@ func basic() -> void:
 	check("누르기만 해서는 안 모임", s.floor == lie and s.cash == cash, "바닥 %s 내 돈 %s" % [s.floor, s.cash])
 	await sweep_floor(10)
 	check("빗자루로 쓸어서 모두 모으기", s.floor < lie * 0.2 and is_equal_approx(s.cash + s.floor, cash + lie), "바닥 %s에서 %s로 %s" % [lie, s.floor, main.money.bodies.map(func(b): return b.position)])
+	# 그림만 긁어도 꽝이 분명하면 끝난 복권
+	s.cash = 100.0
+	for won in [false, true]:
+		await click(find("buy_cash"))
+		var pics: Array = D.PICS.cash
+		for g in s.cur.games: g.merge({v = 0.0, t = "x", a = pics[0], b = pics[1], lv = 10}, true)
+		if won: s.cur.games[5].merge({v = 20.0, t = "won", b = pics[0]}, true)
+		await wait(20)
+		var tk: Vector3 = main.ticket.position
+		await click(find("tool"))
+		var pile0: int = s.pile.size()
+		for c in [0, 1]:
+			for q in 3:
+				var o: Vector3 = main.ticket.cell(c * 3 + q)
+				if not won and c == 1 and q == 2:
+					check("그림이 하나라도 안 보이면 안 끝남", not main.game.ticket_done() and main.ticket.peel.is_empty(), str(s.cur.open))
+				for dz in [-0.03, -0.01, 0.01, 0.03]:
+					await drag(at(o + Vector3(-0.145, 0, dz)), at(o + Vector3(-0.03, 0, dz)), 8)
+		if won:
+			await wait(90)
+			check("짝이 있으면 저절로 안 끝남", not s.cur.is_empty() and not main.game.ticket_done() and s.pile.size() == pile0, str(s.cur.get("open")))
+			for i in 6: main.ticket.reveal(i)
+			await wait(120)
+			check("당첨 복권은 저절로 안 치움", not s.cur.is_empty())
+			await click(at(Vector3(0.3, 0.755, -0.2)))
+			main.game.sell_current()
+		else:
+			await wait(30)
+			check("짝이 없으면 금액을 안 긁어도 끝", main.game.ticket_done() or s.pile.size() == pile0 + 1, "%s %s %s" % [s.cur.get("open"), main.ticket.known, main.ticket.left])
+			await wait(60)
+			check("꽝 복권은 저절로 옆에 쌓임", s.cur.is_empty() and s.pile.size() == pile0 + 1 and main.held)
+			await click(at(Vector3(0.3, 0.755, -0.2)))
+			s.pile.clear()
+			main.game.pile_changed.emit()
+	s.sold = 1
+	main.money.clear()
+	s.floor = 0.0
 	# 다 긁지 않은 복권 팔기
 	s.cash = 100.0
 	await click(find("buy_cash"))
@@ -275,7 +315,7 @@ func basic() -> void:
 	await drag(at(main.ticket.position + Vector3(0, 0, -0.17)), find("seller"))
 	check("당첨이 나오면 덜 긁고 팔기", s.sold == sold1 + 1 and s.cur.is_empty(), "%s" % [s.cur])
 	check("팔고 나면 긁개를 다시 쥠", main.held)
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	main.money.clear()
 	s.floor = 0.0
 	s.cash = 100.0
@@ -284,7 +324,7 @@ func basic() -> void:
 	check("기다리는 복권", s.q.size() == 2 and s.cur.k == "slot")
 	for i in 3:
 		await scratch_all()
-		await click(at(Vector3(0.2, 0.755, -0.36)))
+		await click(at(Vector3(0.3, 0.755, -0.2)))
 		await click(find("ticket"))
 	check("슬롯 복권 3장이면 상금 +10%", s.boost.slot == 1 and s.stamp.slot == 0 and is_equal_approx(main.game.bonus("slot"), 1.1), "%s %s" % [s.boost, s.stamp])
 	check("누르면 옆에 쌓임", s.pile.size() == 3 and s.cur.is_empty())
@@ -323,7 +363,7 @@ func basic() -> void:
 	check("돈더미의 지폐가 보임", bill.x >= 0, str(bill))
 	await drag(bill, find("slot"), 12)
 	check("너무 큰 돈은 안 들어감", s.n == n0 and s.cash == 1000.0)
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	await drag(await coin(1), find("seller"))
 	check("초록 기계에 놓으면 돈 바꾸기 창", main.ui.open == "change", main.ui.open)
 	await wait(3)
@@ -391,7 +431,7 @@ func basic() -> void:
 	for z in [-0.005, 0.145]:
 		await drag(at(tk + Vector3(-0.38, 0, z)), at(tk + Vector3(0.2, 0, z)), 12)
 	check("스크래퍼로 두 번에 다 긁기", main.game.ticket_done(), str(s.cur.open))
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	await key(KEY_RIGHT)
 	await click(find("shop_rat"))
 	var sold: int = s.sold
@@ -405,7 +445,7 @@ func basic() -> void:
 	main.game.open_game(2)
 	await wait(120)
 	check("긁는 동안에는 당첨 복권이 저절로 안 팔림", not s.cur.is_empty())
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	for i in 6: main.game.open_game(i)
 	await wait(80)
 	check("다 긁으면 더미로 옮겨짐", s.cur.is_empty())
@@ -426,7 +466,7 @@ func basic() -> void:
 	check("돈을 끌어 슬롯에 넣기", s.n.slot == 10, str(s.n.slot))
 	check("첫 10번은 이득", s.floor + s.cash >= 1040, "바닥 %d원" % s.floor)
 	# 꾹 누르거나 여러 번 눌러도 클릭 한 번에 한 판
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	check("빈 곳을 누르면 돈을 내려놓음", not main.purse)
 	var k0: int = s.n.slot
 	var sp := find("slot")
@@ -440,7 +480,7 @@ func basic() -> void:
 	check("꾹 눌러도 한 판", s.n.slot == k0 + 2)
 	await click(sp)
 	check("한 번 더 누르면 한 판 더", s.n.slot == k0 + 3)
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	while not main.game.spin.is_empty() or not main.game.slot_q.is_empty() or main.game.slot_rest > 0: await wait(10)
 	s.floor = maxf(s.floor, 40.0)
 	check("바닥에 돈이 있음", s.floor >= 40, "바닥 %d원" % s.floor)
@@ -472,7 +512,7 @@ func basic() -> void:
 	await wait(40)
 	await click(find("press"))
 	await wait(40)
-	await click(at(Vector3(0.2, 0.755, -0.36)))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
 	check("코인푸셔에 넣기", s.n.push == n1 + 2, str(s.n.push))
 	await click(find("push"))
 	check("기계 창", main.ui.open == "machine")
@@ -636,7 +676,7 @@ func basic() -> void:
 		s.lv.crane = n
 		s.floor = 1200.0
 		for q in 6:
-			var k: Vector3 = [Vector3(2.0, 0.3, -0.75), Vector3(0.8, 0.3, -1.85), Vector3(0.8, 0.3, -2.4), Vector3(0.8, 0.3, -2.9), Vector3(1.4, 0.3, -2.1), Vector3(-1.0, 0.3, -2.9)][q]
+			var k: Vector3 = [Vector3(2.0, 0.3, -0.75), Vector3(0.8, 0.3, -1.5), Vector3(0.8, 0.3, -2.4), Vector3(0.8, 0.3, -2.9), Vector3(1.4, 0.3, -2.1), Vector3(-1.0, 0.3, -2.9)][q]
 			main.money.spill(k, 200, 1.0, Vector3(0, 0, 0.01))
 		await wait(60 * 70)
 		var left := {}

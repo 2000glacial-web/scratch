@@ -14,15 +14,15 @@ var cranes: Array[Dictionary] = [] ## {n, arm, wheels, beacon}
 var t := 0.0
 var hat := Node3D.new() ## 동물 세트
 var flowers := Node3D.new() ## 식물 세트
-const REST := Vector3(0.5, 0.755, -0.3) ## 쥐가 쉬는 자리
+const REST := Vector3(0.57, 0.755, -0.16) ## 쥐가 쉬는 자리
 var ticket: Node3D
 ## 쥐가 지나는 길: 쉬는 곳 근처 → 복권 더미 → 널빤지 다리 → 판매기. 끝점은 main이 판매기 자리에 맞춘다
-var path: Array[Vector3] = [Vector3(0.62, 0.765, -0.24), Vector3(0.66, 0.765, -0.06), Vector3(0.88, 0.765, -0.34), Vector3(1.14, 0.78, -0.12)]
+var path: Array[Vector3] = [Vector3(0.6, 0.765, -0.13), Vector3(0.68, 0.765, -0.04), Vector3(0.88, 0.765, -0.17), Vector3(1.14, 0.78, -0.12)]
 var card: Node3D ## 쥐가 문 복권
 var cards: Array[MeshInstance3D] = []
 var plank := Node3D.new()
 var mech: Node3D ## 긁는 기계의 팔
-const MECH := Vector3(0.14, 0.7525, -0.33)
+const MECH := Vector3(0.14, 0.7525, -0.18)
 const RIGHT := 2.0 ## 더 가면 판매기에 가린다
 
 
@@ -216,7 +216,7 @@ func crane_at(i: int, u: float) -> Vector3:
 	var end := Vector3(money.heap.edge(lane) + 0.1, 0, lane)
 	var way := [Vector3(RIGHT, 0, lane), end]
 	if i == 0:
-		way = [Vector3(2.5, 0, -0.62), Vector3(1.74, 0, -0.74), Vector3(1.68, 0, -1.4), Vector3(1.4, 0, lane), end]
+		way = [Vector3(2.5, 0, -0.62), Vector3(1.74, 0, -0.74), Vector3(1.68, 0, -1.2), Vector3(1.4, 0, lane), end]
 	var len_ := 0.0
 	for k in way.size() - 1:
 		len_ += way[k].distance_to(way[k + 1])
@@ -247,7 +247,7 @@ func _make_crane() -> Dictionary:
 	crane.add_child(arm)
 	for z in [-0.12, 0.12]:
 		K.box(arm, Vector3(0.18, 0.03, 0.03), dk, Vector3(0.08, -0.03, z))
-	K.box(arm, Vector3(0.03, 0.17, 0.66), K.tex("red", 1.5, 0.5), Vector3(0.18, -0.055, 0), Vector3(0, 0, 8))
+	K.box(arm, Vector3(0.03, 0.17, 0.86), K.tex("red", 1.5, 0.5), Vector3(0.18, -0.055, 0), Vector3(0, 0, 8))
 	var beacon := K.glow(Color(1.0, 0.5, 0.1), 2.0)
 	K.cyl(crane, 0.022, 0.04, beacon, Vector3(-0.1, 0.345, 0))
 	crane.visible = false

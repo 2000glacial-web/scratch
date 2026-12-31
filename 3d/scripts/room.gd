@@ -56,7 +56,7 @@ func _shell() -> void:
 		K.box(self, Vector3(0.16, 0.14, 6), K.tex("rust", 0.8, 0.4, 0.8), Vector3(x, TOP - 0.07, -1))
 	# 돈이 부딪히는 벽: 바닥, 테이블 뒤, 기계 앞, 양옆, 뚜껑
 	K.wall(self, Vector3(9, 1, 5), Vector3(0, -0.5, -2.2))
-	K.wall(self, Vector3(6.05, 3, 1.5), Vector3(-1.475, 1.5, -0.87))
+	K.wall(self, Vector3(6.05, 3, 1.0), Vector3(-1.475, 1.5, -0.8))
 	# 판매기 앞 바닥: 테이블에 가리지 않는 곳까지만 막고, 뒤쪽으로 쓸어 낼 길을 열어 둔다
 	K.wall(self, Vector3(2.4, 3, 1), Vector3(2.75, 1.5, 0.12))
 	K.wall(self, Vector3(1.4, 3, 0.6), Vector3(3.2, 1.5, -0.85))
@@ -82,14 +82,15 @@ func _table() -> void:
 	top.albedo_texture = load("res://art/wood.png")
 	top.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	top.roughness = 0.6
+	top.uv1_scale = Vector3(1, 0.81, 1)
 	top.roughness_texture = load("res://art/rough.png")
-	var p := K.plane(self, Vector2(1.9, 1.0), top, Vector3(0, 0.7505, 0.05), Vector3(-90, 0, 0))
+	var p := K.plane(self, Vector2(1.9, 0.81), top, Vector3(0, 0.7505, 0.145), Vector3(-90, 0, 0))
 	p.name = "TableTop"
-	K.box(self, Vector3(1.9, 0.06, 1.0), wood, Vector3(0, 0.72, 0.05))
-	K.box(self, Vector3(1.92, 0.05, 0.025), K.tex("rust", 2.0, 0.7, 0.6), Vector3(0, 0.725, -0.46))
+	K.box(self, Vector3(1.9, 0.06, 0.81), wood, Vector3(0, 0.72, 0.145))
+	K.box(self, Vector3(1.92, 0.05, 0.025), K.tex("rust", 2.0, 0.7, 0.6), Vector3(0, 0.725, -0.27))
 	for x in [-0.88, 0.88]:
-		K.box(self, Vector3(0.07, 0.7, 0.07), wood, Vector3(x, 0.35, -0.38))
-	K.spot(self, "table", Vector3(1.9, 0.02, 1.0), Vector3(0, 0.74, 0.05))
+		K.box(self, Vector3(0.07, 0.7, 0.07), wood, Vector3(x, 0.35, -0.2))
+	K.spot(self, "table", Vector3(1.9, 0.02, 0.81), Vector3(0, 0.74, 0.145))
 
 
 func _door() -> void:

@@ -49,6 +49,7 @@ var pusher := {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 var push_wait := 0.0
 var cap := {}
 var hold_pile := false ## 더미의 복권을 손으로 끄는 동안 자동 판매를 멈춘다
+var grip := false ## 마우스를 누른 채 복권을 긁거나 끄는 중
 var my_hand := false ## 사람이 복권을 긁거나 옮기는 중. 쥐가 비켜 준다
 var scratcher: Callable ## 긁는 기계가 한 칸을 긁는 방법. 화면이 있으면 은박도 함께 벗긴다
 var hand := [] ## 더미에서 집어 손에 들고 있는 복권
@@ -108,6 +109,7 @@ func reset() -> void:
 	lack = 0.0
 	stuck_t = 0.0
 	my_hand = false
+	grip = false
 	balls = []
 	pusher = {q = 0, prize = 0, live = false, full = false, won = 0, t = 0.0}
 	hold_pile = false
@@ -1355,9 +1357,14 @@ func _tidy_ok() -> bool:
 	return not my_hand and (ticket_done() or (sellable() and s.lv.scratch > 0 and s.mech_on))
 
 
+## 다 열렸는데 당첨이 없는 복권. 손에 긁개를 쥐고 있어도 저절로 옆에 쌓인다
+func dud() -> bool:
+	return ticket_done() and ticket_value(s.cur) == 0
+
+
 ## 생쥐: 다 긁은 복권은 더미에 쌓이고, 쥐가 더미에서 물어 판매기에 넣는다
 func _step_rat(dt: float) -> void:
-	if s.lv.rat and s.pile.size() < 10 and _tidy_ok():
+	if (dud() and not grip) or (s.lv.rat and s.pile.size() < 10 and _tidy_ok()):
 		tidy += dt
 		if tidy >= D.TIDY_TIME:
 			tidy = 0.0

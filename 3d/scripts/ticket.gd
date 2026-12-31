@@ -9,6 +9,8 @@ const SIZE := Vector2(0.84, 0.525)
 const PX := Vector2(512, 320) ## 복권 그림의 점 수
 const FOIL := Rect2(14, 128, 380, 180) ## 은박 자리
 const NEED := 0.52 ## 이만큼 벗기면 저절로 다 열린다
+const SEEN := 0.5 ## 그림 하나를 이만큼 벗기면 무슨 그림인지 알아본 것으로 친다
+const PEEL := 0.07 ## 꽝이 분명할 때 남은 칸을 벗기는 간격
 
 var game: RefCounted
 var paper := SubViewport.new()
@@ -18,6 +20,9 @@ var mask := Image.create_empty(190, 90, false, Image.FORMAT_L8) ## 은박 2점�
 var mask_tex: ImageTexture
 var cover := PackedByteArray()
 var left: Array[int] = [0, 0, 0, 0, 0, 0]
+var known: Array[bool] = [] ## 그림 12개(칸마다 둘)를 알아볼 수 있는지
+var peel: Array[int] = [] ## 저절로 벗길 칸
+var peel_t := 0.0
 var sheet: MeshInstance3D
 var dust := CPUParticles3D.new()
 var icons: Texture2D = preload("res://art/icons.png")
@@ -72,6 +77,9 @@ func refresh() -> void:
 	mask.fill(Color.BLACK)
 	cover.resize(190 * 90)
 	cover.fill(0)
+	peel = []
+	known.resize(12)
+	known.fill(false)
 	if visible:
 		drop = 1.0
 		for i in 6:
@@ -177,7 +185,30 @@ func scratch(a: Vector3, b: Vector3, r_px: float) -> int:
 	for i in 6:
 		if not t.open[i] and left[i] < 95 * 30 * (1.0 - NEED):
 			reveal(i)
+	if gone and peel.is_empty() and _all_known():
+		for i in 6:
+			if not t.open[i]:
+				peel.append(i)
 	return gone
+
+
+## 여섯 칸의 그림이 모두 보이고 짝이 하나도 없는지. 금액은 안 보여도 꽝인 것을 안다
+func _all_known() -> bool:
+	var t: Dictionary = game.s.cur
+	if t.is_empty() or not t.open.has(false):
+		return false
+	var all := true
+	for n in 12:
+		var i := n / 2
+		if known[n] or t.open[i]:
+			continue
+		var x := (i / 3) * 95 + 2 + (n % 2) * 23
+		var hid := 0
+		for y in range((i % 3) * 30 + 4, (i % 3) * 30 + 26):
+			hid += 22 - cover.slice(y * 190 + x, y * 190 + x + 22).count(0)
+		known[n] = hid <= 22 * 22 * (1.0 - SEEN)
+		all = all and known[n]
+	return all and not t.games.any(func(g): return g.a == g.b)
 
 
 ## 칸 가운데의 자리 (전역)
@@ -203,6 +234,10 @@ func reveal(i: int) -> void:
 
 func _process(dt: float) -> void:
 	dusty -= dt
+	peel_t -= dt
+	if not peel.is_empty() and peel_t <= 0:
+		peel_t = PEEL
+		reveal(peel.pop_front())
 	if dusty <= 0: # 긁는 동안에만 가루가 난다
 		dust.emitting = false
 	if wet > 0:

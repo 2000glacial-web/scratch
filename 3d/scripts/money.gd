@@ -79,7 +79,7 @@ func _ready() -> void:
 	var tape := K.flat(Color(0.75, 0.55, 0.08), 0.0, 0.9)
 	line = K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(Heap.EDGE, 0.003, -2.2))
 	K.spot(self, "heap", Vector3(1.2, 0.34, 1.0), Vector3(Heap.EDGE - 0.65, 0.12, -2.0))
-	K.spot(self, "floor", Vector3(9, 0.02, 1.9), Vector3(0, -0.01, -2.3))
+	K.spot(self, "floor", Vector3(9, 0.02, 2.1), Vector3(0, -0.01, -2.2))
 	K.spot(self, "floor", Vector3(1.2, 0.02, 1.1), Vector3(2.0, -0.01, -0.85)) # 판매기 앞
 	# 빗자루
 	broom = Node3D.new()
@@ -259,7 +259,7 @@ func _physics_process(dt: float) -> void:
 		if b.position.y < 0.3 and x > 1.75 and b.position.z < -1.6:
 			b.sleeping = false
 			b.linear_velocity.x = minf(b.linear_velocity.x, -0.9)
-		elif b.position.y < 0.3 and ((x < 1.5 and x > heap.edge(b.position.z) + 0.2 and b.position.z > -1.4) or (x >= 1.5 and b.position.z > -0.55)): # 테이블 밑도 마찬가지
+		elif b.position.y < 0.3 and ((x < 1.5 and x > heap.edge(b.position.z) + 0.2 and b.position.z > -1.15) or (x >= 1.5 and b.position.z > -0.55)): # 테이블 밑도 마찬가지
 			b.sleeping = false
 			b.linear_velocity.z = minf(b.linear_velocity.z, -0.8)
 		if b.position.y < -0.5 or absf(b.position.x) > 4.2 or b.position.z > -0.2 or b.position.z < -4.5:
