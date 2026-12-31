@@ -508,7 +508,7 @@ func _unlocked(i: int) -> void:
 	room.set_locks(i)
 	sound.play("latch")
 	bump(0.5, 0.2)
-	ui.say("%d번 자물쇠가 풀렸어요! %s" % [i, ["왼쪽(←)으로 돌아보면 동전 밀기가 열려요", "왼쪽(←)으로 돌아보면 룰렛이 열려요", "왼쪽(←)으로 돌아보면 구슬 배수가 열려요", ""][i - 1]], 9)
+	ui.say("%d번 자물쇠가 풀렸어요! %s" % [i, ["왼쪽(←)으로 돌아보면 동전 밀기가 열려요. 처음 쌓인 동전은 하나에 100원이에요", "왼쪽(←)으로 돌아보면 룰렛이 열려요", "왼쪽(←)으로 돌아보면 구슬 배수가 열려요", ""][i - 1]], 9)
 
 
 ## 시험 모드로 들어간다. 하던 게임을 저장해 두고, 지금 상태에서 시작한다
@@ -1108,6 +1108,9 @@ func _process(dt: float) -> void:
 			have = have.duplicate()
 			have[purse_k] -= 1
 		money.show_cash(have, s.lv.sorter > 0, dt)
+	if not s.stored and money.heap.total > 0 and not scene_on() and gaze <= 0:
+		s.stored = true
+		ui.say("돈통이 가득 찼어요! 넘친 돈은 왼쪽(←) 창고에 쌓이고, 통이 비면 저절로 채워져요", 9)
 	thud_t -= dt
 	if thud > 0 and thud_t <= 0: # 모은 돈이 언덕에 쏟아지는 소리. 언덕이 클수록 묵직하다
 		if money.heap.a > 0.25:

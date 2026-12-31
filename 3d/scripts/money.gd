@@ -75,7 +75,7 @@ func _ready() -> void:
 		{tex = mats[1].albedo_texture, rep = Vector2(3, 2), rough = 0.85},
 		{tex = mats[2].albedo_texture, rep = Vector2(3, 2), rough = 0.85},
 		{tint = Vector3(1.0, 0.78, 0.25), metal = 0.35, rough = 0.55, glow = 0.03},
-		{tint = Vector3(0.12, 0.62, 0.85), rough = 0.12, glow = 0.12},
+		{tint = Vector3(0.07, 0.42, 0.72), rough = 0.3, glow = 0.05},
 	])
 	# 돈더미 자리: 바닥에 칠한 노란 줄과 나무 턱
 	var tape := K.flat(Color(0.75, 0.55, 0.08), 0.0, 0.9)

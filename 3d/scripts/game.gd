@@ -79,7 +79,7 @@ static func fresh() -> Dictionary:
 		v = 3, cash = D.START, floor = 0.0, t = 0.0, locks = 0, lock_t = [],
 		lv = {brush = 0, size = 0, band = 0, broom = 0, rat = 0, scratch = 0, crane = 0, sorter = 0, feed = 0, pins = 0, s_swap = 0, s_wild = 0, s_hold = 0, s_combo = 0, s_devil = 0},
 		boost = {push = 0, plinko = 0, wheel = 0, slot = 0}, sz = 0, many = 1, seen = 0, send = {push = 0, plinko = 0, wheel = 0, slot = 0}, owe = {}, rem = 0.0,
-		coin_v = 10.0, gift = 0, push_in = 0.0, debt = 0, dead = false, loans = 0, loan_n = 0, borrowed = 0, out = false, loose = [],
+		coin_v = 10.0, gift = 0, stored = false, push_in = 0.0, debt = 0, dead = false, loans = 0, loan_n = 0, borrowed = 0, out = false, loose = [],
 		n = {push = 0, plinko = 0, wheel = 0, slot = 0}, first = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		gauge = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0},
 		share = {push = 10, plinko = 0, wheel = 0, slot = 20}, pot = {push = 0.0, plinko = 0.0, wheel = 0.0, slot = 0.0}, heap = [int(D.START) / D.MONEY[0], 0, 0, 0, 0], mech_on = true,

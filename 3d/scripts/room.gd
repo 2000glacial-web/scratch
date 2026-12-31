@@ -18,7 +18,7 @@ var fills: Array[Light3D] = []
 var door_bar: MeshInstance3D
 var door_text: Label3D
 var door_leaf: Node3D
-var locks: Array[Node3D] = [] ## 자물쇠 5개. 풀면 떨어진다
+var locks: Array[Node3D] = [] ## 자물쇠들. 풀면 떨어진다
 var exit_light := OmniLight3D.new()
 var swing := 0.0
 var kick := 0.0
@@ -120,7 +120,7 @@ func _door() -> void:
 	K.box(door_leaf, Vector3(0.8, 0.26, 0.05), K.flat(Color(0.04, 0.05, 0.05)), Vector3(0.55, 0.88, 0.06))
 	door_bar = K.box(door_leaf, Vector3(0.74, 0.05, 0.02), K.glow(Color(0.25, 1.0, 0.5), 2.0), Vector3(0.55, 0.8, 0.09))
 	door_text = K.label(door_leaf, "", 0.13, Color(0.4, 1.0, 0.6), Vector3(0.55, 0.925, 0.092), Vector3.ZERO, 1.3)
-	# 자물쇠 5개: 문을 가로지르는 쇠막대마다 하나씩 달려 있다
+	# 자물쇠들: 문을 가로지르는 쇠막대마다 하나씩 달려 있다
 	for i in D.LOCKS.size():
 		var n := Node3D.new()
 		n.position = Vector3(0, bar_y(i), 0.16)

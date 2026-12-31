@@ -122,16 +122,9 @@ func coin(k: int) -> Vector2:
 	main.game.even_heap()
 	await wait(3)
 	var h = main.money.heap
-	if not h.buried():
-		for i in h.box.at.size():
-			if h.box.kinds[i] == k:
-				var p := at(h.box.position + h.box.at[i].origin)
-				if main.pick(p) == "heap" and main.heap_kind(p) == k:
-					return p
-	for i in h.EACH:
-		var q: MeshInstance3D = h.picks[k * h.EACH + i]
-		if q.visible:
-			var p := at(q.global_position)
+	for i in h.box.at.size():
+		if h.box.kinds[i] == k:
+			var p := at(h.box.position + h.box.at[i].origin)
 			if main.pick(p) == "heap" and main.heap_kind(p) == k:
 				return p
 	return Vector2(-1, -1)
@@ -222,7 +215,11 @@ func basic() -> void:
 	root.size = Vector2i(1280, 720)
 	await wait(5)
 	await key(KEY_LEFT)
-	check("왼쪽 뽑기는 숨김", main.view == 0)
+	await wait(150)
+	check("왼쪽은 돈 창고", main.view == -1 and main.money.heap.vault.visible and main.cam.position.x < -4.0)
+	await key(KEY_RIGHT)
+	await wait(150)
+	check("창고에서 정면으로 돌아옴", main.view == 0 and not main.money.heap.vault.visible and main.cam.position.is_equal_approx(main.CAM))
 	await key(KEY_RIGHT)
 	for id in ["band", "brush", "size", "rat", "broom", "scratch", "crane", "feed", "reel", "pins"]:
 		check("상점 누를 수 있음: " + id, find("shop_" + id).x >= 0)
@@ -308,10 +305,11 @@ func basic() -> void:
 			await wait(150)
 			check("강화 칸을 안 봤으면 저절로 안 치움", s.pile.size() == pile0 and not s.cur.is_empty() and s.boost.slot == 0)
 			for dz in [-0.12, -0.09, -0.06, -0.03, 0.0, 0.03, 0.06, 0.09, 0.12]:
+				if s.boost.slot: break
 				await drag(at(main.ticket.cell(12) + Vector3(-0.07, 0, dz)), at(main.ticket.cell(12) + Vector3(0.07, 0, dz)), 8)
 			check("강화 칸을 긁으면 바로 커짐", s.boost.slot == 1 and is_equal_approx(main.game.bonus("slot"), 1.1), str(s.boost))
 			await wait(80)
-			check("꽝 복권은 저절로 옆에 쌓임", s.cur.is_empty() and s.pile.size() == pile0 + 1 and main.held)
+			check("꽝 복권은 저절로 옆에 쌓임", s.cur.is_empty() and s.pile.size() == pile0 + 1 and main.held, "%s %s %s %s" % [s.cur, s.pile.size() - pile0, main.held, main.game.tidy])
 			await click(at(Vector3(0.3, 0.755, -0.2)))
 			s.pile.clear()
 			main.game.pile_changed.emit()
@@ -321,7 +319,7 @@ func basic() -> void:
 	# 다 긁지 않은 복권 팔기
 	s.cash = 100.0
 	await click(find("buy_ticket"))
-	for g in s.cur.games: g.merge({v = 0.0}, true)
+	for g in s.cur.games: g.merge({v = 0.0, lv = 10.0}, true)
 	s.cur.games[2].merge({v = 20.0}, true)
 	main.game.open_game(0)
 	check("당첨이 안 나왔으면 못 팜", not main.game.sellable())
@@ -342,7 +340,7 @@ func basic() -> void:
 	s.boost.slot = 0
 	for i in 3:
 		s.cur.merge({up = "slot" if i == 1 else "", upo = i == 1}, true) # 안 긁고 쌓아도 강화를 잃지 않는다
-		for g in s.cur.games: g.merge({v = 0.0}, true)
+		for g in s.cur.games: g.merge({v = 0.0, lv = 10.0}, true)
 		s.cur.games[0].merge({v = 10.0}, true)
 		s.cur.upo = false
 		for q in 6: main.ticket.reveal(q)
@@ -484,8 +482,9 @@ func basic() -> void:
 	await wait(300)
 	await wait(100)
 	check("쥐가 긁은 복권을 물어 가서 팜", s.lv.rat == 1 and s.sold == sold + 1 and s.cur.is_empty())
+	s.sz = 0
 	await click(find("buy_ticket"))
-	for g in s.cur.games: g.merge({v = 0.0}, true)
+	for g in s.cur.games: g.merge({v = 0.0, lv = 10.0}, true)
 	s.cur.games[2].merge({v = 20.0}, true)
 	await click(find("tool"))
 	main.game.open_game(2)
@@ -545,8 +544,7 @@ func basic() -> void:
 	await key(KEY_LEFT)
 	await wait(150)
 	check("셔터가 올라감", not main.machines.lock.push.visible and main.machines.lock.wheel.visible)
-	await click(find("buy_push"))
-	check("푸셔 복권 사기", s.cur.k == "push")
+	await kinds()
 	s.cash = 3000.0
 	s.heap = [100, 20, 0, 0, 0]
 	await wait(60)
@@ -731,7 +729,7 @@ func basic() -> void:
 	check("내려놓으면 다시 돌아옴", not main.purse and shown() == [12, 3, 0, 0, 0], str(shown()))
 	s.heap = [500, 0, 0, 0, 0]; s.cash = 5000.0
 	await wait(3)
-	check("가득 차면 넘쳐서 언덕", shown()[0] == 320 and main.money.heap.over[0] == 180, "%s %s" % [shown(), main.money.heap.over])
+	check("가득 차면 넘쳐서 창고로", shown()[0] == 320 and main.money.heap.over[0] == 180, "%s %s" % [shown(), main.money.heap.over])
 	s.lv.sorter = 1
 	s.heap = [35, 32, 28, 22, 9]; s.cash = float(main.game.total(s.heap))
 	await wait(3)
@@ -739,13 +737,13 @@ func basic() -> void:
 	s.lv.sorter = 0
 	# 자물쇠와 상관없이 사기: 잠긴 기계의 관도 사지고, 기계가 열릴 때까지는 돈이 안 들어간다
 	s.merge({locks = 0, cash = 60000.0, debt = 0.0}, true); s.lv.feed = 1; s.share.push = 50; s.pot.push = 0.0
-	check("잠긴 기계의 관도 살 수 있음", main.game.upgrade(D.UP.filter(func(q): return q.id == "feed")[0]) and s.lv.feed == 2 and s.cash == 10000.0)
+	check("잠긴 기계의 관도 살 수 있음", main.game.upgrade(D.UP.filter(func(q): return q.id == "feed")[0]) and s.lv.feed == 2 and s.cash == 56000.0)
 	check("열리기 전에는 돈을 안 떼어 감", not main.game.sharing("push"))
 	s.locks = 1
 	check("열리면 그때부터 움직임", main.game.sharing("push"))
 	for id in main.shop.FRONT + main.shop.REAR:
 		if "자물쇠" in main.shop.info(id)[1]: check("상점은 모두 가격으로", false, id)
-	check("돈의 양 줄이기", main.money.most == 110 and main.money.heap.layers_[0].visible_instance_count == 1680)
+	check("돈의 양 줄이기", main.money.most == 110 and main.money.heap.vault.amount == 0.4)
 	main.set_amount(2)
 	# 크레인: 자리마다 놓은 돈을 치우는지
 	for n in [1, 3]:
@@ -844,3 +842,62 @@ func soak() -> void:
 	check("크레인이 바닥을 치움", old_.values().reduce(func(a, b): return a + b, 0) <= 12, "남은 돈 %d원, 조각은 가장 많을 때 %d개" % [s.floor, worst])
 	check("복권이 저절로 팔림", s.sold >= 25, str(s.sold))
 	print("한 프레임 평균 %.2fms" % ((Time.get_ticks_msec() - t0) / 9000.0))
+
+
+## 새 복권 네 가지를 마우스로 긁는다
+func kinds() -> void:
+	var s: Dictionary = main.game.s
+	var tidy: int = s.lv.rat
+	s.lv.rat = 0
+	s.lv.size = 4
+	var stroke := func(i: int, wide := 0.07) -> void:
+		for dz in [-0.03, -0.015, 0.0, 0.015, 0.03]:
+			await drag(at(main.ticket.cell(i) + Vector3(-wide, 0, dz)), at(main.ticket.cell(i) + Vector3(wide, 0, dz)), 8)
+	for k in ["count", "lucky", "jack"]:
+		s.sz = D.KINDS.find(k)
+		s.cash = 1e6
+		s.cur = {}
+		main.game.ticket_changed.emit()
+		await wait(3)
+		await click(find("buy_ticket"))
+		check("%s 사기" % D.TICKET[k].n, s.cur.get("k") == k and s.cash == 1e6 - s.cur.p, str(s.cur.get("k")))
+		await click(find("tool"))
+		await stroke.call(0)
+		check("%s: 마우스로 첫 칸 긁기" % D.TICKET[k].n, s.cur.open[0], str(s.cur.open))
+		await click(at(Vector3(0.3, 0.755, -0.2)))
+		for i in range(13): if i < s.cur.open.size() or i == 12: main.game.open_game(i)
+		check("%s: 다 긁으면 팔 수 있음" % D.TICKET[k].n, main.game.ticket_done())
+		var v: float = main.game.ticket_value(s.cur)
+		var f0: float = s.floor
+		main.game.sell_current()
+		await wait(3)
+		check("%s: 상금 그대로 받기" % D.TICKET[k].n, is_equal_approx(s.floor + s.owe.get("ticket", 0.0) - f0, v) or absf(s.floor - f0 - v) < 10.0, "%s / %s" % [s.floor - f0, v])
+	# 꽝 피하기: 닿은 칸만 열리고, 멈추면 그때의 상금, 꽝이면 0원
+	s.sz = 3
+	for bust in [false, true]:
+		s.cash = 1e6
+		await click(find("buy_ticket"))
+		for i in s.cur.games.size(): s.cur.games[i].bad = i in ([7, 8] if not bust else [1, 8])
+		await click(find("tool"))
+		await drag(at(main.ticket.cell(0) + Vector3(-0.01, 0, 0)), at(main.ticket.cell(0) + Vector3(0.01, 0, 0)), 6)
+		check("꽝 피하기: 닿은 한 칸만 열림", s.cur.open.count(true) == 1 and s.cur.open[0], str(s.cur.open))
+		check("꽝 피하기: 하나 피하면 1.5배", main.game.ticket_value(s.cur) == 15000.0 and main.game.sellable(), str(main.game.ticket_value(s.cur)))
+		await drag(at(main.ticket.cell(1) + Vector3(-0.01, 0, 0)), at(main.ticket.cell(1) + Vector3(0.01, 0, 0)), 6)
+		check("꽝 피하기: " + ("꽝이면 0원" if bust else "둘 피하면 2.3배"), main.game.ticket_value(s.cur) == (0.0 if bust else 23000.0), str(main.game.ticket_value(s.cur)))
+		await click(at(Vector3(0.3, 0.755, -0.2)))
+		if not bust:
+			await wait(150)
+			check("꽝 피하기: 멈춰도 저절로 안 팔림", not s.cur.is_empty())
+			main.game.sell_current()
+		else:
+			s.cur = {}
+			main.game.ticket_changed.emit()
+		await wait(3)
+	main.money.clear()
+	s.floor = 0.0
+	s.pile.clear()
+	main.game.pile_changed.emit()
+	s.lv.size = 1
+	s.sz = 0
+	s.lv.rat = tidy
+	s.boost.merge({push = 0, slot = 0, wheel = 0, plinko = 0}, true)

@@ -10,7 +10,10 @@ uniform float rough = 0.8;
 uniform float glow = 0.0;
 uniform float jitter = 0.0;
 
+varying float shade; // 하나하나 또렷하게 조금씩 다른 밝기
+
 void vertex() {
+	shade = mix(0.5, 1.15, INSTANCE_CUSTOM.y);
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float h = height(o.xz);
 	if (h <= 0.0) {
@@ -32,8 +35,8 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(tex, UV).rgb * tint;
+	ALBEDO = texture(tex, UV).rgb * tint * shade;
 	METALLIC = metal;
 	ROUGHNESS = rough;
-	EMISSION = tint * glow;
+	EMISSION = tint * glow * shade;
 }

@@ -269,6 +269,7 @@ func run() -> void:
 					main.look(-1)
 					await wait(170)
 					await shot("vault_" + q[0])
+					print("shot 삼각형 ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " 그리기 ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 					if q[0] == "4":
 						main.money.heap.slide(1.0)
 						await wait(40)
