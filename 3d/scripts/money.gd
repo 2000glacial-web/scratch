@@ -17,6 +17,8 @@ var bodies: Array[RigidBody3D] = []
 var flying := []
 var heap := Heap.new()
 var line: MeshInstance3D
+const TURN := deg_to_rad(76.0) ## 빗자루를 돌린 각도: 솔의 좁은 옆면이 앞에서 보이고 넓은 면이 돈을 왼쪽으로 민다
+const BRUSH := 0.46 ## 솔의 길이
 var broom: Node3D
 var clink_t := 0.0
 
@@ -83,10 +85,11 @@ func _ready() -> void:
 	K.spot(self, "floor", Vector3(1.2, 0.02, 1.1), Vector3(2.0, -0.01, -0.85)) # 판매기 앞
 	# 빗자루
 	broom = Node3D.new()
+	broom.rotation.y = TURN
 	add_child(broom)
 	K.cyl(broom, 0.016, 1.0, K.tex("wood", 3.0), Vector3(0, 0.62, 0.18), Vector3(20, 0, 0), -1, 6)
-	K.box(broom, Vector3(0.34, 0.06, 0.07), K.tex("red", 3.0), Vector3(0, 0.14, 0))
-	K.box(broom, Vector3(0.36, 0.12, 0.06), K.flat(Color(0.75, 0.6, 0.3)), Vector3(0, 0.06, 0))
+	K.box(broom, Vector3(BRUSH - 0.02, 0.06, 0.07), K.tex("red", 3.0), Vector3(0, 0.14, 0))
+	K.box(broom, Vector3(BRUSH, 0.12, 0.06), K.flat(Color(0.75, 0.6, 0.3)), Vector3(0, 0.06, 0))
 	broom.visible = false
 
 
@@ -173,13 +176,19 @@ func _drop(k: int, at: Vector3, wait: float, dir: Vector3) -> void:
 
 
 ## 빗자루로 쓸기: 둘레의 돈이 손을 따라 함께 밀려간다
-func sweep(p: Vector3, vel: Vector3, r: float) -> void:
+## 빗자루 솔이 닿는 돈을 민다. size는 빗자루의 배율. 솔 길이만큼 넓고 앞뒤로는 좁다
+func sweep(p: Vector3, vel: Vector3, size: float) -> void:
+	var along := Vector2(cos(TURN), -sin(TURN))
+	var half := BRUSH / 2 * size + 0.07
+	var thick := 0.18 * sqrt(size)
 	for b in bodies:
 		if not b.visible:
 			continue
 		var d := Vector2(b.position.x - p.x, b.position.z - p.z)
-		if d.length() < r and b.position.y < 0.35:
-			var go := vel * 1.08 + Vector3(d.x, 0, d.y) * 0.6
+		var a := d.dot(along)
+		if absf(a) < half and absf(d.cross(along)) < thick and b.position.y < 0.35:
+			var out := (d - along * a) * 0.6 - along * a * 0.5 # 솔 끝으로 새지 않게 가운데로 조금 모은다
+			var go := vel * 1.08 + Vector3(out.x, 0, out.y)
 			b.sleeping = false
 			b.set_meta("pushed", true)
 			b.linear_velocity = Vector3(go.x, minf(b.linear_velocity.y, 0.25) + randf() * 0.12, go.z)

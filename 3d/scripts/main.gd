@@ -1093,15 +1093,15 @@ func _physics_process(dt: float) -> void:
 		var v := (at - last) / dt
 		if v.length() > 5.0:
 			v = v.normalized() * 5.0
-		var wide := 0.5 if game.s.lv.broom else 0.3 # 큰 빗자루
+		var wide := 1.6 if game.s.lv.broom else 1.0 # 큰 빗자루
 		var steps := maxi(1, ceili(at.distance_to(last) / 0.2))
 		for i in steps:
 			money.sweep(last.lerp(at, float(i + 1) / steps), v, wide)
 		last = at
 		money.broom.visible = true
-		money.broom.scale = Vector3.ONE * (1.6 if game.s.lv.broom else 1.0)
+		money.broom.scale = Vector3.ONE * wide
 		money.broom.position = at
-		money.broom.rotation.z = lerpf(money.broom.rotation.z, clampf(-v.x * 0.12, -0.4, 0.4), 0.3)
+		money.broom.rotation.x = lerpf(money.broom.rotation.x, clampf(v.x * 0.1, -0.3, 0.3), 0.3)
 	# 조각이 하나도 없는데 바닥 돈이 남았으면 다시 쏟는다.
 	lost_t = lost_t + dt if money.bodies.is_empty() and money.flying.is_empty() and feeding.is_empty() and game.s.floor > 0 else 0.0
 	if lost_t > 1.0:

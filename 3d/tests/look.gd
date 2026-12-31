@@ -101,6 +101,21 @@ func run() -> void:
 				for k in 6:
 					await wait([40, 40, 50, 50, 40, 90][k])
 					await shot("river_%d" % k)
+			"broom": # 바닥을 쓰는 모습: 작은 빗자루 오른쪽과 왼쪽, 큰 빗자루
+				rich(1)
+				main.game.pay("slot", 600, 100)
+				await wait(200)
+				for k in 3:
+					main.game.s.lv.broom = 1 if k == 2 else 0
+					var x: float = [1.5, -1.0, 0.6][k]
+					main.drag = {k = "sweep"}
+					main.last = Vector3(x + 0.6, 0.03, -2.0)
+					for i in 30:
+						main.mouse = main.cam.unproject_position(Vector3(x + 0.6 - i * 0.02, 0.03, -2.0))
+						await wait(1)
+					await shot("broom_%d" % k)
+					main.drag = {}
+					main.money.broom.visible = false
 			"carry": # 지폐를 들고 기계로 가져가는 모습
 				rich(1)
 				main.game.s.cash = 60000.0
