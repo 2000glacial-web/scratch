@@ -8,7 +8,7 @@ const BUY := 2.6 ## 복권 한 장을 사서 자리 잡기까지 (초). 아래 �
 const SCRATCH: Array[float] = [17.0, 5.2, 4.0] ## 긁개 단계마다 한 장을 다 긁는 데
 const SELL := 3.9 ## 끌어다 팔기
 const FEED := 0.8 ## 기계에 한 번 넣기
-const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 줍기: 손, 빗자루
+const PICK: Array[float] = [4.0, 1.8] ## 바닥 돈 쓸기: 빗자루, 큰 빗자루
 const TRADE := 1.5 ## 주식 사고팔기
 
 var game: RefCounted
@@ -22,6 +22,7 @@ var tickets := true ## false면 복권을 사지 않는다
 var t := 0.0
 var fed := 0
 var turn := 0
+var stock_up := false
 
 
 func _init(g: RefCounted) -> void:
@@ -56,7 +57,7 @@ func _target() -> String:
 
 func step(dt: float) -> void:
 	var s: Dictionary = game.s
-	var busy_rat: bool = s.lv.rat > 0 and s.rat_on
+	var busy_mech: bool = s.lv.scratch > 0 and s.mech_on
 	t -= dt
 	if t > 0:
 		return
@@ -74,10 +75,10 @@ func step(dt: float) -> void:
 			t = TRADE
 			return
 	var m := _target()
-	if not busy_rat and not s.cur.is_empty() and not game.sellable(): # 긁기
+	if not busy_mech and not s.cur.is_empty() and not (game.ticket_done() if s.lv.rat else game.sellable()): # 긁기
 		open_one.call(s.cur.open.find(false))
 		t = SCRATCH[s.lv.brush] / 6.0
-	elif game.sellable() and not s.lv.auto:
+	elif game.sellable() and not s.lv.rat:
 		game.sell_current()
 		t = SELL
 	elif s.floor >= 1 and (fed >= 5 or (m == "" and fed > 0)): # 한 바퀴에 한 번 줍는다
@@ -87,8 +88,12 @@ func step(dt: float) -> void:
 	elif m != "" and fed < 5 and s.cash >= keep and game.feed(m):
 		fed += 1
 		t = FEED
-	elif tickets and not busy_rat and s.cur.is_empty() and s.cash >= D.SIZE[0]:
+	elif tickets and (s.cur.is_empty() or (busy_mech and s.q.size() < (9 if stock_up else 3))) and s.cash >= D.SIZE[0]:
 		fed = 5 if s.floor >= 1 else 0
+		if busy_mech: # 기계가 긁을 것을 한꺼번에 사 둔다
+			stock_up = game.buy(pick_kind()) and s.q.size() < 8
+			t = 0.6
+			return
 		if s.q.is_empty():
 			game.buy(pick_kind())
 		t = BUY

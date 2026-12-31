@@ -105,7 +105,7 @@ func _elbow(p: Node3D, at: Vector3) -> void:
 
 ## 동전 한 줌이 떠난다. 단계가 높을수록 한 번에 많이 굴러간다
 func go(m: String, time: float) -> void:
-	for i in 2 + int(game.s.lv.feed) * 2:
+	for i in 2 + int(game.s.lv.feed):
 		if run.size() < 200:
 			run.append({m = m, t = -i * 0.07, T = time, a = randf() * TAU})
 
@@ -123,10 +123,13 @@ func _process(dt: float) -> void:
 	var last := 0
 	for i in D.PLAY.size():
 		var m: String = D.PLAY[i]
-		var on: bool = game.opened(m)
+		var on: bool = game.opened(m) and game.has_pipe(m)
 		if on:
 			last = i
 		drop[m].visible = on
+		var many: bool = game.s.lv.feed > 1 # 나눌 곳이 생기면 밸브가 달린다
+		wheel[m].get_parent().visible = many
+		tag[m].visible = many
 		wheel[m].rotation.z = lerpf(wheel[m].rotation.z, -TAU * game.s.share[m] / 50.0, minf(1.0, dt * 6))
 		tag[m].text = "%d%%" % game.s.share[m]
 	for i in spans.size():

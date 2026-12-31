@@ -5,9 +5,9 @@ const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const MAX := 240 ## 바닥에 놓일 수 있는 돈 조각의 최대 개수
 const PILE := Vector3(-2.95, 0.0, -1.95) ## 돈더미가 있는 구석
-const ZONE_X := -2.35 ## 크레인이 이 선 너머로 밀면 모은 돈
+const ZONE_X := -2.35 ## 빗자루나 크레인이 이 선 너머로 밀면 모은 돈
 
-signal got(v: float)
+signal got(v: float, k: int) ## 구석에 닿은 돈의 값과 모양
 signal clinked(k: float)
 
 var mats := []
@@ -122,21 +122,64 @@ func _plan_heap() -> void:
 			spots[k].append(Transform3D(b, at[k] + Vector3((col - 0.5) * 0.02 if k < 4 else 0.0, yy, (col - 0.5) * (0.085 if k < 5 else 0.11))))
 
 
-## 돈더미 그리기: 300원까지는 동전을 진짜 개수대로 쌓는다
-func show_cash(v: float) -> void:
+const HEAP_MAX: Array[int] = [300, 40, 40, 40, 40, 40, 1000000] ## 모양마다 돈더미에 쌓아 두는 개수. 넘치면 열 개를 큰돈 하나로
+
+
+## 돈더미에 k 모양 한 개를 얹는다. 합은 show_cash가 가진 돈에 맞춘다
+func stack(have: Array, k: int) -> void:
+	have[k] += 1
+	shown = -1
+
+
+static func total(have: Array) -> int:
+	var n := 0
+	for k in 7:
+		n += have[k] * D.MONEY[k]
+	return n
+
+
+## have의 합을 n원에 맞춘다. 가진 모양은 되도록 그대로 두고, 모자란 만큼만 얹거나 덜어 낸다
+static func fit(have: Array, n: int) -> void:
+	var d := n - total(have)
+	if d > 0 and d == n: # 빈 자리에 처음 쌓을 때는 동전부터
+		var c := d if d <= 300 else 100 + d % 100
+		have[0] += c
+		d -= c
+	for k in range(6, 0, -1):
+		if d >= D.MONEY[k] and (k > 1 or d >= 60):
+			have[k] += d / D.MONEY[k]
+			d %= D.MONEY[k]
+	if d > 0:
+		have[0] += d
+	while d < 0:
+		var k := 6
+		while k >= 0 and (have[k] == 0 or D.MONEY[k] > -d):
+			k -= 1
+		if k >= 0:
+			var c := mini(have[k], -d / D.MONEY[k])
+			have[k] -= c
+			d += c * D.MONEY[k]
+		else: # 거스름돈: 가장 작은 큰돈 하나를 헐어 작은 돈 열 개로
+			k = 1
+			while have[k] == 0:
+				k += 1
+			have[k] -= 1
+			have[k - 1] += 10
+	for k in 6:
+		while have[k] > HEAP_MAX[k]:
+			have[k] -= 10
+			have[k + 1] += 1
+
+
+## 돈더미 그리기: 쓸어 온 모양 그대로 쌓인다
+func show_cash(v: float, have: Array) -> void:
 	var n := int(v)
 	if n == shown:
 		return
 	shown = n
-	var rest := n
+	fit(have, n)
 	for k in 7:
-		var cap := 300 if k == 0 else 30
-		var use := rest
-		if rest > cap and k < 6:
-			use = (cap - 20 if k == 0 else 10) + rest % 10
-			use -= (use - rest) % 10
-		use = mini(use, heap[k].instance_count)
-		rest = (rest - use) / 10
+		var use := mini(have[k], heap[k].instance_count)
 		for i in use:
 			heap[k].set_instance_transform(i, spots[k][i])
 		heap[k].visible_instance_count = use
@@ -218,15 +261,22 @@ func _drop(k: int, at: Vector3, wait: float, dir: Vector3) -> void:
 	b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-6, 6), randf_range(-12, 12))
 
 
-## 줍기: p 둘레 r 안의 돈이 폴짝 뛰어 돈더미로 간다. 주운 개수를 돌려준다
-func pick(p: Vector3, r: float) -> int:
-	var n := 0
-	for i in range(bodies.size() - 1, -1, -1):
-		var b := bodies[i]
-		if b.visible and b.position.y < 0.6 and Vector2(b.position.x - p.x, b.position.z - p.z).length() < r + 0.03:
-			_take(b)
-			n += 1
-	return n
+## 빗자루로 쓸기: 둘레의 돈이 손을 따라 함께 밀려간다
+func sweep(p: Vector3, vel: Vector3, r: float) -> void:
+	for b in bodies:
+		if not b.visible:
+			continue
+		var d := Vector2(b.position.x - p.x, b.position.z - p.z)
+		if d.length() < r and b.position.y < 0.35:
+			var go := vel * 1.08 + Vector3(d.x, 0, d.y) * 0.6
+			b.sleeping = false
+			b.set_meta("pushed", true)
+			b.linear_velocity = Vector3(go.x, minf(b.linear_velocity.y, 0.25) + randf() * 0.12, go.z)
+
+
+## p 가까이에 돈이 놓여 있는지
+func near(p: Vector3, r: float) -> bool:
+	return bodies.any(func(b): return b.visible and b.position.y < 0.6 and Vector2(b.position.x - p.x, b.position.z - p.z).length() < r)
 
 
 ## 작은 돈 열 개를 그 자리에서 열 배짜리 하나로 바꾼다. 합은 그대로다
@@ -310,15 +360,16 @@ func _physics_process(dt: float) -> void:
 		var f: Array = flying[i]
 		f[3] += dt * 3.2
 		var u := minf(1.0, f[3])
-		f[0].position = f[1].lerp(f[2], u) + Vector3(0, sin(u * PI) * 0.18, 0)
+		f[0].position = f[1].lerp(f[2], u) + Vector3(0, sin(u * PI) * 0.05, 0)
 		if u >= 1.0:
 			var v: float = f[0].get_meta("v")
+			var k: int = f[0].get_meta("k")
 			f[0].queue_free()
 			flying.remove_at(i)
-			got.emit(v)
+			got.emit(v, k)
 
 
-## 바닥의 돈을 모두 줍는다 (시험 모드의 손 대신 하기)
+## 바닥의 돈을 모두 구석으로 보낸다 (시험 모드의 손 대신 하기)
 func sweep_all() -> void:
 	for b in bodies.duplicate():
 		if b.visible and b.position.y < 0.6:

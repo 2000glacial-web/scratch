@@ -73,17 +73,16 @@ func one(how: String, r: int) -> Dictionary:
 	g.spilled.connect(func(m, v, _r): inc[-1][m] = inc[-1].get(m, 0.0) + v)
 	g.sold.connect(func(_l, v): inc[-1].ticket = inc[-1].get("ticket", 0.0) + v)
 	g.earned.connect(func(m, v): inc[-1][m] = inc[-1].get(m, 0.0) + v)
-	var rat_t := 0.0
-	while g.s.locks < D.LOCKS.size() and g.s.t < 10 * 3600:
+	var kind_t := 0.0
+	while g.s.locks < D.LOCKS.size() and g.s.t < 10 * 3600 and not g.s.dead:
 		var s := g.s
 		s.bet = D.BET.size() - 1 if how != "cash" else 0
-		rat_t -= dt
-		if rat_t <= 0:
-			rat_t = 5.0
-			s.rat_kind = b.pick_kind()
+		kind_t -= dt
+		if kind_t <= 0:
+			kind_t = 5.0
 			if s.lv.feed:
 				for m in g.open_machines():
-					s.share[m] = 15
+					s.share[m] = {1: 25, 2: 20}.get(int(s.lv.feed), 15)
 			s.share.stock = 20
 		var c := g.lock_cost()
 		if s.cash >= c and s.debt > 0:
@@ -93,7 +92,7 @@ func one(how: String, r: int) -> Dictionary:
 			continue
 		for u in D.UP: # 살 만한 것부터: 가진 돈의 절반을 넘지 않고, 자물쇠 값의 40%보다 싼 것
 			var q := g.cost(u)
-			if q > 0 and g.need(u) <= s.locks and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.auto) and not (u.id == "pins" and s.locks < 4):
+			if q > 0 and g.need(u) <= s.locks and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.rat) and not (u.id == "pins" and s.locks < 4):
 				g.upgrade(u)
 				log_.append("%s%d@%d" % [u.id, s.lv[u.id], s.t / 60])
 				break
@@ -103,13 +102,13 @@ func one(how: String, r: int) -> Dictionary:
 		if g.crane.dir < 0 and dir > 0 and s.lv.crane:
 			g.collect(s.floor)
 		dir = g.crane.dir
-	return {t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_}
+	return {dead = g.s.dead, t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_}
 
 
 func times(how: String, runs: int, first := 0) -> void:
 	for r in runs:
 		var o := one(how, first + r + 1)
-		print("RUN %s %s 대출 %d 복권 %d 판 %d" % [how, " ".join(o.t.map(func(x): return "%.0f" % x)), o.loans, o.sold, o.plays])
+		print("RUN %s %s 대출 %d 복권 %d 판 %d" % [how, ("게임오버 " if o.dead else "") + " ".join(o.t.map(func(x): return "%.0f" % x)), o.loans, o.sold, o.plays])
 		if r == 0 and first == 0:
 			print("LOG ", " ".join(o.log))
 			for q in o.inc:

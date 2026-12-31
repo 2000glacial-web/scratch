@@ -58,7 +58,9 @@ var inlet := Node3D.new() ## 판매기의 복권 넣는 틈. +z가 바깥
 var jolt := 0.0
 var last_draw := 0
 var buys := {}
+var buy_text := {}
 var slits := {} ## 돈 넣는 틈의 불빛
+var shut := 0 ## 게임 오버 장면에서 닫힌 기계 수
 var calling := false ## 돈을 끌고 있어서 틈이 깜박인다
 var coins: Array[Node3D] = []
 var flash := {}
@@ -145,18 +147,18 @@ func _cab(m: String, paint: String) -> Node3D:
 	var sh := Node3D.new()
 	sh.position = Vector3(0, MID + WIN / 2, 0.4)
 	n.add_child(sh)
+	var slat := K.tex("gray", 0.9, 0.15, 0.6, Color(1.05, 1.08, 1.05))
+	var part := Node3D.new()
+	sh.add_child(part)
+	K.box(part, Vector3(W - 0.12, WIN, 0.01), dk, Vector3(0, -WIN / 2, -0.012))
+	for i in 15:
+		K.box(part, Vector3(W - 0.12, WIN / 15 * 0.93, 0.02), slat, Vector3(0, -(i + 0.5) * WIN / 15, 0), Vector3(-9, 0, 0))
+	K.box(part, Vector3(W - 0.08, 0.07, 0.05), dk, Vector3(0, -WIN + 0.02, 0.01))
+	K.bake(part)
 	if D.OPEN_AT[m] > 0:
-		var slat := K.tex("gray", 0.9, 0.15, 0.6, Color(1.05, 1.08, 1.05))
-		var part := Node3D.new()
-		sh.add_child(part)
-		K.box(part, Vector3(W - 0.12, WIN, 0.01), dk, Vector3(0, -WIN / 2, -0.012))
-		for i in 15:
-			K.box(part, Vector3(W - 0.12, WIN / 15 * 0.93, 0.02), slat, Vector3(0, -(i + 0.5) * WIN / 15, 0), Vector3(-9, 0, 0))
-		K.box(part, Vector3(W - 0.08, 0.07, 0.05), dk, Vector3(0, -WIN + 0.02, 0.01))
-		K.bake(part)
 		padlock(sh, D.OPEN_AT[m], 0.62, Vector3(0, -0.72, 0.06))
 	lock[m] = sh
-	roll[m] = 1.0
+	roll[m] = 1.0 if D.OPEN_AT[m] > 0 else 0.0
 	K.spot(n, m, Vector3(W, 2.35, 0.74), Vector3(0, 1.17, 0.02))
 	return n
 
@@ -560,9 +562,9 @@ func _seller() -> void:
 	node.seller = n
 	var p := K.tex("green", 1.2, 0.35, 0.7)
 	K.box(n, Vector3(0.6, 0.6, 0.46), p, Vector3(0, 0.3, 0))
-	# 돈이 쏟아져 나오는 홈통: 뒤쪽 복도로 뻗어 있다
-	var a := Vector3(1.78, 0.56, -1.28)
-	var b: Vector3 = Vector3(1.5, 0.38, -1.8)
+	# 돈이 쏟아져 나오는 홈통: 왼쪽 옆구리에서 방 가운데 바닥으로 뻗어 있다
+	var a := Vector3(1.62, 0.6, -1.16)
+	var b: Vector3 = Vector3(1.2, 0.4, -1.5)
 	var ch := Node3D.new()
 	add_child(ch)
 	ch.look_at_from_position((a + b) / 2, b)
@@ -582,9 +584,9 @@ func _seller() -> void:
 		var x := (i % 3 - 1) * 0.18
 		var y := 0.055 - i / 3 * 0.088
 		buys[kinds[i][0]] = K.box(f, Vector3(0.168, 0.078, 0.03), K.glow(kinds[i][1], 0.55), Vector3(x, y, 0.03)).material_override
-		K.label(f, kinds[i][2], 0.066, Color(0.05, 0.03, 0.03), Vector3(x, y, 0.048))
-		K.spot(f, "buy_" + kinds[i][0], Vector3(0.178, 0.086, 0.3), Vector3(x, y, 0.15))
-	K.spot(f, "size", Vector3(0.54, 0.13, 0.2), Vector3(0, 0.17, 0.1))
+		buy_text[kinds[i][0]] = K.label(f, kinds[i][2], 0.07, Color(0.05, 0.03, 0.03), Vector3(x, y, 0.048))
+		K.spot(f, "buy_" + kinds[i][0], Vector3(0.178, 0.086, 0.03), Vector3(x, y, 0.03)) # 앞으로 튀어나오면 위 칸을 가린다
+	K.spot(f, "size", Vector3(0.54, 0.13, 0.02), Vector3(0, 0.17, 0.026))
 	K.box(f, Vector3(0.46, 0.09, 0.03), K.tex("dark", 2.0, 0.5), Vector3(0, -0.15, 0.02))
 	K.box(f, Vector3(0.4, 0.025, 0.02), K.glow(Color(0.3, 1.0, 0.5), 1.6), Vector3(0, -0.125, 0.035))
 	inlet.position = Vector3(0, -0.125, 0.05)
@@ -596,18 +598,20 @@ func _seller() -> void:
 	o.light_energy = 0.25
 	o.omni_range = 0.9
 	n.add_child(o)
-	K.spot(n, "seller", Vector3(0.62, 0.84, 0.5), Vector3(0, 0.42, 0))
+	K.spot(n, "seller", Vector3(0.6, 0.6, 0.46), Vector3(0, 0.3, 0))
+	K.spot(f, "seller", Vector3(0.6, 0.52, 0.1), Vector3(0, 0, -0.05)) # 단추보다 뒤에 있어야 단추가 눌린다
 
 
 ## 돈이 튀어나오는 자리와 방향 (방 가운데 쪽으로)
 func mouth(m: String) -> Array:
 	var q := -signf(SEAT[m].x)
-	return [node[m].to_global(Vector3(q * 0.3, 0.34, 0.42)), (node[m].global_basis.z + Vector3(q * 0.25, 0, 0)).normalized()]
+	var side := 0.9 if m == "slot" else 0.25 # 슬롯의 돈은 판매기에 가리지 않게 가운데 쪽으로
+	return [node[m].to_global(Vector3(q * 0.3, 0.34, 0.42)), (node[m].global_basis.z + Vector3(q * side, 0, 0)).normalized()]
 
 
-## 판매기에서 돈이 나오는 자리와 방향: 뒤로 뻗은 홈통을 타고 복도 바닥으로
+## 판매기에서 돈이 나오는 자리와 방향: 옆구리의 홈통을 타고 앞에서 잘 보이는 바닥으로
 func chute() -> Array:
-	return [Vector3(1.5, 0.42, -1.86), Vector3(-0.35, 0, -0.5)]
+	return [Vector3(1.12, 0.46, -1.6), Vector3(-0.4, 0, -0.42)]
 
 
 ## 손에서 놓은 돈이 기계의 틈으로 빨려 들어간다
@@ -699,7 +703,11 @@ func _process(dt: float) -> void:
 	var s: Dictionary = game.s
 	for m in D.PLAY:
 		var open: bool = game.opened(m)
-		if open and roll[m] > 0.0 and seen: # 정면을 볼 때 드르륵 올라간다
+		if D.PLAY.find(m) < shut: # 게임 오버: 셔터가 떨어진다
+			open = false
+			roll[m] = minf(1.0, roll[m] + dt * 5.0)
+			lock[m].scale.y = maxf(0.03, roll[m])
+		elif open and roll[m] > 0.0 and seen: # 정면을 볼 때 드르륵 올라간다
 			if roll[m] == 1.0:
 				jingle.emit("shutter")
 			roll[m] = maxf(0.0, roll[m] - dt * 0.55)
@@ -734,7 +742,9 @@ func _process(dt: float) -> void:
 		info.lcd[i].text = D.won(game.gacha_cost(i))
 	for k in buys:
 		var bm: String = D.TICKET[k].m
-		buys[k].emission_energy_multiplier = 0.55 if bm == "" or game.opened(bm) else 0.04
+		var can: bool = bm == "" or game.opened(bm)
+		buys[k].emission_energy_multiplier = 0.55 if can else 0.04
+		buy_text[k].modulate = Color(0.05, 0.03, 0.03) if can else Color(0.62, 0.6, 0.55)
 	jolt = maxf(0.0, jolt - dt * 2.5)
 	node.seller.rotation.z = sin(t * 60.0) * 0.012 * jolt
 	sold_t -= dt

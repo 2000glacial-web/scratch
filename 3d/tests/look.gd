@@ -33,7 +33,7 @@ func rich(locks := 1) -> void:
 	s.cash = 1845.0 if locks == 0 else 2347.0
 	s.locks = locks
 	s.made = 60
-	s.lv.merge({brush = 1, size = 1, auto = 1}, true)
+	s.lv.merge({brush = 1, size = 1, rat = 1}, true)
 	s.sz = 1
 	s.bet = 2
 	s.bet_seen = 3
@@ -101,7 +101,7 @@ func run() -> void:
 					main.game.s.cash = 5000.0
 				else:
 					rich(0)
-					main.game.s.lv.auto = 0
+					main.game.s.lv.rat = 0
 				main.view = 1
 				main.yaw = -90.0
 				await wait(20)
@@ -110,6 +110,31 @@ func run() -> void:
 					for k in 3:
 						await wait([16, 26, 24][k])
 						await shot("shopbuy_%d" % k)
+			"mech": # 긁는 기계와 쥐, 관
+				rich()
+				main.game.s.locks = 4
+				main.machines.set_open(true)
+				main.game.s.lv.merge({scratch = 2, rat = 2, feed = 2, crane = 1}, true)
+				main.game.s.share.slot = 25
+				main.game.s.pot.slot = 5000.0
+				for i in 6: main.game.buy("cash")
+				await wait(200)
+				await shot("mech_0")
+				await wait(150)
+				await shot("mech_1")
+			"over":
+				rich(0)
+				main.game.s.cash = 3.0
+				main.game.s.debt = 390
+				main.game.s.loan_n = 3
+				main.game.lack = 2.0
+				main.ui.show_panel("loan")
+				await wait(5)
+				await shot("over_0")
+				main.game.borrow()
+				await wait(130)
+				await shot("over_1")
+				await wait(260)
 			"tickets": # 복권 세 종류
 				rich()
 				main.game.s.locks = 4

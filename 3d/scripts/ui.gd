@@ -213,7 +213,7 @@ func _ready() -> void:
 	shade.color = Color(0, 0, 0, 0.55)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	shade.visible = false
-	shade.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and open not in ["item", "intro", "win"]: close())
+	shade.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and open not in ["item", "intro", "win", "over"]: close())
 	add_child(shade)
 	mid.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mid.mouse_filter = MOUSE_FILTER_IGNORE
@@ -263,22 +263,22 @@ func _process(dt: float) -> void:
 	dt /= main.speed_k # 글씨가 떠 있는 시간은 배속을 따라가지 않는다
 	cash.text = D.won(main.shown_cash)
 	var over_bet: bool = game.price() < D.BET[s.bet]
-	sub.text = "거는 돈 %s" % D.won(game.price()) + (" (가진 돈의 5%까지)" if over_bet else "") + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n관에 든 돈 %s" % D.won(game.pots()) if game.pots() >= 1 else "") + ("\n빌린 돈 %s" % D.won(s.debt) if s.debt > 0 else "")
-	bar.get_node("ratio").visible = s.lv.feed > 0 or s.lv.bot > 0 or s.lv.rat > 0
+	sub.text = "거는 돈 %s" % D.won(game.price()) + (" (가진 돈의 5%까지)" if over_bet else "") + ("   바닥에 %s" % D.won(s.floor) if s.floor >= 1 else "") + ("\n관에 든 돈 %s" % D.won(game.pots()) if game.pots() >= 1 else "") + ("\n빚 %s / 한도 %s" % [D.won(s.debt), D.won(game.debt_max())] if s.debt > 0 else "")
+	bar.get_node("ratio").visible = s.lv.feed > 0 or s.lv.bot > 0 or s.lv.scratch > 0
 	bar.get_node("loan").visible = s.debt > 0 or game.is_broke()
 	for q in [hud, bar, goal, tip, test_strip]:
-		q.modulate.a = 0.0 if main.ending.on else 1.0
-	# 돈이 모자라도 바닥에 주울 돈이 있으면 알려 준다
+		q.modulate.a = 0.0 if main.scene_on() else 1.0
+	# 돈이 모자라도 바닥에 모을 돈이 있으면 알려 준다
 	if s.cash < D.SIZE[0] and s.cash + s.floor >= D.SIZE[0] and s.cur.is_empty() and main.idle > 3.0:
 		if not poor and open == "":
 			poor = true
-			say("돈이 모자라면 바닥에 떨어진 돈을 주워요", 6)
+			say("돈이 모자라면 바닥의 돈을 왼쪽 구석으로 쓸어 모아요", 6)
 	elif s.cash >= D.SIZE[0]:
 		poor = false
 	bar.get_node("shelf").visible = D.EXTRA
-	turns[0].visible = not main.ending.on and main.view > (-1 if D.EXTRA else 0)
+	turns[0].visible = not main.scene_on() and main.view > (-1 if D.EXTRA else 0)
 	turns[0].text = "◀ 뽑기" if main.view == 0 else "◀ 정면"
-	turns[1].visible = not main.ending.on and main.view < 1
+	turns[1].visible = not main.scene_on() and main.view < 1
 	turns[1].text = "상점 ▶" if main.view == 0 else "정면 ▶"
 	if D.EXTRA:
 		_draw_belly()
@@ -291,7 +291,7 @@ func _process(dt: float) -> void:
 	goal_bar.color = Color("6fd08a") if ready_ or c < 0 else AMBER
 	toast_clock += dt
 	turns[1].modulate = Color(0.6, 1.0, 0.7) if ready_ and main.view == 0 and fmod(toast_clock, 1.4) < 0.7 else Color.WHITE
-	test_strip.visible = main.testing and not main.ending.on
+	test_strip.visible = main.testing and not main.scene_on()
 	bar.get_node("test").visible = not main.testing
 	if main.testing:
 		for i in speeds.size():
@@ -306,7 +306,7 @@ func _process(dt: float) -> void:
 			say("이제 한 번에 %s까지 걸 수 있어요. 오른쪽 아래 '거는 돈'에서 바꿔요" % D.won(D.BET[top_]), 6)
 	night.visible = game.dark > 0.4 and game.dark < 3.4
 	toast_t -= dt
-	toast.visible = toast_t > 0 and not main.ending.on
+	toast.visible = toast_t > 0 and not main.scene_on()
 	if toast.visible:
 		toast.reset_size()
 		toast.position = Vector2((size.x - toast.size.x) / 2, 34)
@@ -361,6 +361,8 @@ func _draw_belly() -> void:
 
 
 func close() -> void:
+	if open == "over" and game.s.dead: # 다시 시작하기 전에는 닫을 수 없다
+		return
 	open = ""
 	panel.visible = false
 	shade.visible = false
@@ -399,7 +401,7 @@ func head(t: String, note := "") -> void:
 	var a := label(t, 30, AMBER)
 	a.size_flags_horizontal = SIZE_EXPAND_FILL
 	r.add_child(a)
-	if open not in ["item", "intro", "win"]:
+	if open not in ["item", "intro", "win", "over"]:
 		r.add_child(button(" X ", close))
 	body.add_child(r)
 	if note != "":
@@ -446,13 +448,12 @@ func _p_reel() -> void:
 			if game.upgrade(u): again(), func(): return c > 0 and game.s.cash >= c and game.need(u) <= game.s.locks, 520)
 
 
-## 자동화: 쥐가 살 복권과 관으로 보낼 비율. 무엇을 살지와 어디에 걸지는 늘 사람이 정한다
+## 자동화: 긁는 기계를 켜고 끄기, 관으로 보낼 비율. 복권을 사는 것과 어디에 걸지는 늘 사람이 정한다
 func _p_ratio() -> void:
-	head("자동화", "복권 고르기와 돈을 나누는 비율은 직접 정해요.")
+	head("자동화", "복권은 직접 사고, 돈을 나누는 비율도 직접 정해요.")
 	var s: Dictionary = game.s
-	if s.lv.rat:
-		_pick("쥐가 살 복권", D.TICKET.keys().map(func(k): return [k, D.TICKET[k].n.trim_suffix(" 복권")]), s.rat_kind, func(k): s.rat_kind = k, func(k): return D.TICKET[k].m == "" or game.opened(D.TICKET[k].m))
-		_pick("쥐", [[true, "일하기"], [false, "쉬기"]], s.rat_on, func(k): s.rat_on = k, func(_k): return true)
+	if s.lv.scratch:
+		_pick("긁는 기계", [[true, "일하기"], [false, "쉬기"]], s.mech_on, func(k): s.mech_on = k, func(_k): return true)
 	if not s.lv.feed and not s.lv.bot:
 		return
 	body.add_child(label("바닥에서 모은 돈이 갈 곳", 22, AMBER))
@@ -483,18 +484,27 @@ func _p_loan() -> void:
 	var s: Dictionary = game.s
 	if game.is_broke():
 		var l: Array = game.loan()
+		if game.loan_kills():
+			head("더 빌리면 게임 오버예요", "바닥의 돈도, 팔 복권도, 주식도 남지 않았어요.")
+			body.add_child(label("빚이 %s에서 %s으로 늘어요. (한도 %s)" % [D.won(s.debt), D.won(s.debt + l[1]), D.won(game.debt_max())], 24, Color("ff8a70"), 600))
+			body.add_child(label("한도를 넘으면 모두 사라지고 처음부터 다시 시작해요.", 19, CREAM, 600))
+			body.add_child(button("그래도 빌리기", func(): game.borrow()))
+			return
 		head("돈이 떨어졌어요", "가진 돈 %s으로는 가장 싼 복권도 살 수 없어요." % D.won(s.cash))
 		body.add_child(label("%s을 빌리면 %s을 갚아야 해요." % [D.won(l[0]), D.won(l[1])], 24, AMBER))
+		body.add_child(label("빌린 뒤의 빚 %s / 한도 %s" % [D.won(s.debt + l[1]), D.won(game.debt_max())], 21, CREAM))
+		if game.loan_kills(true):
+			body.add_child(label("조심하세요! 갚지 않고 한 번 더 빌리면 한도를 넘어 게임 오버예요.", 20, Color("ff8a70"), 600))
 		if s.debt > 0:
 			body.add_child(label("아직 %s을 다 못 갚아서 이번에는 더 많이 갚아야 해요." % D.won(s.debt), 20, Color("ff8a70"), 600))
-		body.add_child(label("기한은 없어요. 바닥에서 돈을 주울 때마다 %d%%씩 저절로 갚고, 다 갚을 때까지 자물쇠를 풀 수 없어요." % int(D.LOAN_CUT * 100), 19, CREAM, 600))
+		body.add_child(label("기한은 없어요. 바닥의 돈을 모을 때마다 %d%%씩 저절로 갚고, 다 갚을 때까지 자물쇠를 풀 수 없어요. 빚이 한도를 넘으면 게임 오버예요." % int(D.LOAN_CUT * 100), 19, CREAM, 600))
 		body.add_child(button("%s 빌리기" % D.won(l[0]), func():
 			if game.borrow(): close()))
 		return
 	head("대출", "번 돈의 %d%%씩 저절로 갚아요. 다 갚아야 자물쇠를 풀 수 있어요." % int(D.LOAN_CUT * 100))
 	var a := label("", 26, AMBER)
 	body.add_child(a)
-	live.append(func(): a.text = "남은 빚 %s" % D.won(s.debt) if s.debt > 0 else "다 갚았어요!")
+	live.append(func(): a.text = "남은 빚 %s / 한도 %s" % [D.won(s.debt), D.won(game.debt_max())] if s.debt > 0 else "다 갚았어요!")
 	var b := button("지금 갚기", func(): game.repay_now())
 	body.add_child(b)
 	live.append(func(): b.disabled = s.debt <= 0 or s.cash <= D.SIZE[0])
@@ -810,6 +820,17 @@ func _p_win() -> void:
 	body.add_child(r)
 
 
+func _p_over() -> void:
+	var s: Dictionary = game.s
+	head("게임 오버", "빚 %s이 한도 %s을 넘었어요." % [D.won(s.debt), D.won(game.debt_max())])
+	body.add_child(label("버틴 시간  %d시간 %d분\n푼 자물쇠  %d개\n판 복권  %s장\n가장 크게 딴 돈  %s" % [int(s.t / 3600), int(s.t / 60) % 60, s.locks, D.comma(s.sold), D.won(s.best)], 21, CREAM))
+	var r := HBoxContainer.new()
+	r.add_child(button("처음부터 다시", func(): main.restart()))
+	if main.testing:
+		r.add_child(button("시험 끝내고 원래 게임으로", func(): main.lost.stop(); main.test_end()))
+	body.add_child(r)
+
+
 func _p_reset() -> void:
 	head("처음부터 다시 할까요?", "지금까지 모은 것이 모두 사라져요.")
 	var r := HBoxContainer.new()
@@ -953,7 +974,7 @@ func _pick(name_: String, list: Array, now: Variant, f: Callable, ok: Callable) 
 func _p_intro() -> void:
 	head("이 방에서 나가려면")
 	body.add_child(label("탈출문에 자물쇠가 5개 걸려 있어요.\n돈을 벌어서 하나씩 풀면 나갈 수 있어요. 기한은 없어요.", 22, CREAM, 600))
-	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 직접 주워야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
+	body.add_child(label("복권은 조금씩 꾸준히 벌고, 슬롯머신은 크게 따거나 잃어요.\n번 돈은 바닥에 쏟아져요. 빗자루로 왼쪽 구석까지 쓸어 모아야 내 돈이 돼요.\n1번 자물쇠는 %s이고, 풀 때마다 새 기계가 열려요." % D.won(D.LOCKS[0]), 20, AMBER, 600))
 	body.add_child(button("시작하기", func():
 		close()
 		if game.s.made == 0: say("오른쪽 초록 기계에서 '행운' 단추를 눌러 복권을 사요", 14)))

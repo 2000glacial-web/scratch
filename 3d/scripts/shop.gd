@@ -6,8 +6,9 @@ const D := preload("res://scripts/data.gd")
 const Deco := preload("res://scripts/deco.gd")
 const Money := preload("res://scripts/money.gd")
 ## 놓는 자리: 계산대 아래 유리 진열장 5개, 유리 너머 선반 6개(왼쪽 두 칸씩 두 단, 오른쪽 한 칸씩 두 단)
-const FRONT: Array[String] = ["band", "brush", "size", "auto", "broom"]
-const REAR: Array[String] = ["rat", "crane", "feed", "reel", "bot", "pins"]
+const Helpers := preload("res://scripts/helpers.gd")
+const FRONT: Array[String] = ["band", "brush", "size", "rat", "broom"]
+const REAR: Array[String] = ["scratch", "crane", "feed", "reel", "bot", "pins"]
 
 const SIZE := 1.02
 const SPOT: Array[Vector2] = [Vector2(-1.6, 1.68), Vector2(-0.95, 1.68), Vector2(-1.6, 1.14), Vector2(-0.95, 1.14), Vector2(0.92, 1.68), Vector2(0.92, 1.14)]
@@ -353,19 +354,12 @@ func _model(id: String, n: Node3D) -> void:
 				var big: float = [0.62, 1.0][i]
 				K.plane(n, Vector2(0.38, 0.24) * big, m, Vector3([0.16, -0.03][i], 0.045 + 0.12 * big, [-0.03, 0.02][i]), Vector3(-14, 0, [-9, 3][i]))
 			K.box(n, Vector3(0.5, 0.05, 0.12), K.tex("wood", 2.0), Vector3(0, 0.025, 0))
-		"auto": # 복권을 나르는 벨트
-			var y := K.tex("amber", 2.0, 0.4, 0.6)
-			K.box(n, Vector3(0.44, 0.014, 0.17), K.flat(Color(0.035, 0.035, 0.04), 0.0, 0.8), Vector3(0, 0.14, 0), Vector3(0, 0, 8))
-			for z in [-1, 1]:
-				K.box(n, Vector3(0.46, 0.04, 0.016), y, Vector3(0, 0.14, z * 0.094), Vector3(0, 0, 8))
-				for x in [-0.17, 0.17]:
-					K.box(n, Vector3(0.024, 0.12 + x * 0.14, 0.024), dark, Vector3(x, 0.06 + x * 0.07, z * 0.08))
-			for i in 5:
-				K.box(n, Vector3(0.01, 0.006, 0.165), K.flat(Color(0.3, 0.3, 0.32), 0.2, 0.6), Vector3((i - 2) * 0.095, 0.15 + (i - 2) * 0.0133, 0), Vector3(0, 0, 8))
-			var m := StandardMaterial3D.new()
-			m.albedo_texture = load("res://art/ticket_cash.png")
-			m.albedo_color = Color(0.75, 0.75, 0.75)
-			K.plane(n, Vector2(0.24, 0.15), m, Vector3(-0.02, 0.205, 0.0), Vector3(-52, 6, 8))
+		"scratch": # 관절 팔에 스크래퍼가 달린 기계
+			var arm: Node3D = Helpers.make_arm()
+			n.add_child(arm)
+			arm.scale = Vector3.ONE * 0.72
+			arm.position = Vector3(-0.14, 0, -0.02)
+			Helpers.bend(arm, Vector2(0.5, 0.12), 0.0)
 		"pins": # 못과 구슬이 달린 작은 판
 			K.box(n, Vector3(0.3, 0.3, 0.03), K.tex("green", 2.0, 0.3), Vector3(0, 0.16, 0), Vector3(-10, 0, 0))
 			for r in 4:
@@ -469,7 +463,15 @@ func info(id: String) -> Array:
 		"size":
 			if c > 0:
 				name_ = "%s 복권" % D.won(D.SIZE[lv + 1])
-		"rat", "crane", "feed":
+		"rat":
+			if lv and c > 0:
+				name_ += " %d단계" % (lv + 1)
+				note = "더 빨리, 한 번에 %d장씩 물어 가요" % D.RAT_CARRY[lv + 1]
+		"feed":
+			var i := step(id, lv)
+			name_ = i[0]
+			note = i[1]
+		"scratch", "crane":
 			if lv and c > 0:
 				name_ += " %d단계" % (lv + 1)
 				note = "더 빨라져요"
@@ -483,6 +485,11 @@ func info(id: String) -> Array:
 ## 단계마다 이름과 하는 일이 다른 물건: [이름, 설명]
 static func step(id: String, lv: int) -> Array:
 	match id:
+		"feed":
+			if lv < D.FEED_ORDER.size():
+				var m: String = D.M[D.FEED_ORDER[lv]].n
+				return ["%s 관" % m, "모은 돈이 관을 타고 저절로 %s에 들어가요" % m]
+			return ["빠른 관", "모든 관의 동전이 더 빨리 굴러가요"]
 		"pins":
 			return [["구슬 판 5칸", "양 끝에 3배 칸이 붙어요"], ["구슬 판 7칸", "양 끝에 7배 칸이 붙어요"], ["구슬 판 9칸", "양 끝에 13배 칸이 붙어요"], ["위험도 조절기", "낮음, 보통, 높음을 고를 수 있어요"], ["구슬 판", ""]][lv]
 		"s_swap":
@@ -514,7 +521,7 @@ func _process(dt: float) -> void:
 		tags[id][0].text = i[0]
 		tags[id][0].scale = Vector3.ONE * minf(1.0, 6.6 / maxf(1.0, i[0].length()))
 		tags[id][1].text = i[1]
-		tags[id][1].modulate = Color(0.72, 0.05, 0.03) if i[2] else Color(0.42, 0.42, 0.38)
+		tags[id][1].modulate = Color(0.72, 0.05, 0.03) if i[2] else Color(0.27, 0.26, 0.22)
 		var out: bool = i[1] == "다 샀어요"
 		gone[id].visible = out
 		goods[id].visible = not out

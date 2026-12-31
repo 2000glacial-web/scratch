@@ -1,5 +1,5 @@
 extends Node3D
-## 자동화 친구들: 복권을 긁는 생쥐와 바닥 돈을 미는 꼬마 크레인
+## 자동화 친구들: 긁은 복권을 물어 가는 생쥐, 복권을 긁는 기계, 바닥 돈을 미는 꼬마 크레인
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
@@ -19,12 +19,15 @@ var hat := Node3D.new() ## 동물 세트
 var flowers := Node3D.new() ## 식물 세트
 const REST := Vector3(0.5, 0.755, -0.3) ## 쥐가 쉬는 자리
 var ticket: Node3D
-var gate := Vector3(1.14, 0.78, -0.12) ## 벨트 끝. main이 판매기 자리에 맞춘다
-var belt := Node3D.new() ## 복권 자동 판매: 테이블에서 판매기로 가는 작은 벨트
-var ribs: Array[MeshInstance3D] = []
+## 쥐가 지나는 길: 쉬는 곳 근처 → 복권 더미 → 널빤지 다리 → 판매기. 끝점은 main이 판매기 자리에 맞춘다
+var path: Array[Vector3] = [Vector3(0.62, 0.765, -0.24), Vector3(0.66, 0.765, -0.06), Vector3(0.88, 0.765, -0.34), Vector3(1.14, 0.78, -0.12)]
+var card: Node3D ## 쥐가 문 복권
+var cards: Array[MeshInstance3D] = []
+var plank := Node3D.new()
+var mech: Node3D ## 긁는 기계의 팔
+const MECH := Vector3(0.14, 0.7525, -0.33)
 const LANE := -2.2 ## 크레인이 지나는 줄
-var slide := 0.0
-var moving := 0.0 ## 벨트가 더 도는 시간
+const RIGHT := 2.1 ## 더 가면 판매기에 가린다
 
 
 func _ready() -> void:
@@ -42,19 +45,22 @@ func _ready() -> void:
 		tail.append(body.find_child("tail%d" % i, true, false))
 	rat.visible = false
 	rat.position = REST
-	add_child(belt)
-	var from := Vector3(0.84, 0.765, -0.36)
-	belt.look_at_from_position((from + gate) / 2.0, gate)
-	var len_ := from.distance_to(gate)
-	var rubber := K.flat(Color(0.035, 0.035, 0.04), 0.0, 0.8)
-	K.box(belt, Vector3(0.2, 0.012, len_), rubber, Vector3.ZERO)
-	for x in [-1, 1]:
-		K.box(belt, Vector3(0.018, 0.04, len_ + 0.03), K.tex("amber", 2.0, 0.4, 0.6), Vector3(x * 0.108, 0.0, 0))
-	for z in [-1, 1]:
-		K.cyl(belt, 0.018, 0.2, K.flat(Color(0.7, 0.72, 0.75), 0.7, 0.3), Vector3(0, -0.006, z * len_ / 2), Vector3(0, 0, 90), -1, 8)
-	for i in 6:
-		ribs.append(K.box(belt, Vector3(0.19, 0.005, 0.012), K.flat(Color(0.3, 0.3, 0.32), 0.2, 0.6), Vector3(0, 0.008, 0)))
-	belt.set_meta("len", len_)
+	card = Node3D.new()
+	card.position = Vector3(0, 0.05, -0.15)
+	card.rotation_degrees.x = -70
+	rat.add_child(card)
+	for i in 3:
+		var pm := StandardMaterial3D.new()
+		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cards.append(K.plane(card, Vector2(0.24, 0.15), pm, Vector3(i * 0.012, i * 0.012, -i * 0.008), Vector3(0, 0, i * 5)))
+	add_child(plank) # 쥐가 건너는 널빤지
+	var a0 := path[2] + Vector3(0, -0.012, 0)
+	var a1 := path[3] + Vector3(0, -0.012, 0)
+	plank.look_at_from_position((a0 + a1) / 2.0, a1)
+	K.box(plank, Vector3(0.1, 0.015, a0.distance_to(a1) + 0.12), K.tex("wood", 2.0, 0.0, 0.8), Vector3.ZERO)
+	mech = make_arm()
+	mech.position = MECH
+	add_child(mech)
 
 	add_child(crane)
 	crane.rotation_degrees.y = 180 # 왼쪽 구석으로 민다
@@ -86,49 +92,118 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
-	belt.visible = game.s.lv.auto > 0
-	if belt.visible:
-		moving = maxf(0.0, moving - dt)
-		slide = fmod(slide + dt * (0.5 if moving > 0 else 0.0), 1.0)
-		var l: float = belt.get_meta("len")
-		for i in ribs.size():
-			ribs[i].position.z = l * (0.5 - fmod(slide + i / 6.0, 1.0))
 	hat.visible = game.has_set("animal")
 	flowers.visible = game.has_set("plant")
 	_draw_rat()
+	_draw_mech(dt)
 	_draw_crane()
 
 
-## 쥐는 복권 위에 올라가 한 칸씩 앞발로 긁고, 할 일이 없으면 테이블 구석에서 기다린다
+## 쥐는 더미에서 복권을 물고 널빤지를 건너 판매기로 간다. 할 일이 없으면 테이블 구석에서 기다린다
 func _draw_rat() -> void:
 	rat.visible = game.s.lv.rat > 0
+	plank.visible = rat.visible
 	if not rat.visible:
+		card.visible = false
 		return
-	var busy: bool = game.rat.i >= 0 and ticket.visible
+	var r: Dictionary = game.rat
 	var to := REST
-	if busy:
-		to = ticket.cell(game.rat.i) + Vector3(0.045 * sin(t * 13.0), 0.004, 0.09)
-	var go := to - rat.position
-	var far := Vector2(go.x, go.z).length()
-	rat.position = rat.position.lerp(to, 1.0 - pow(0.0008, get_process_delta_time()))
-	var run := far > 0.06
-	var face := atan2(-go.x, -go.z) if run else 0.25 * sin(t * 6.5) if busy else 0.6
-	rat.rotation.y = lerp_angle(rat.rotation.y, face, 0.2)
+	if not r.is_empty():
+		var g := D.RAT_GRAB
+		var u: float = clampf(r.t / g, 0, 1) if r.t < g else clampf((r.t - g) / (0.94 - g), 0, 1)
+		var way: Array = [path[2], path[0], path[1]] if r.t < g else [path[1], path[2], path[3]]
+		var f := u * 2.0
+		var i := mini(int(f), 1)
+		to = way[i].lerp(way[i + 1], f - i)
+	var was := rat.position
+	rat.position = rat.position.lerp(to, 1.0 - pow(0.00001, get_process_delta_time()))
+	var go := rat.position - was
+	var run := Vector2(go.x, go.z).length() > 0.0012
+	var face := atan2(-go.x, -go.z) if run else rat.rotation.y if not r.is_empty() else 0.6
+	rat.rotation.y = lerp_angle(rat.rotation.y, face, 0.25)
 	rat.scale = Vector3.ONE * 1.35
 	for k in legs.size():
 		var a := t * 26.0 + (0.0 if k in [0, 3] else PI) # 대각선 다리끼리 함께 뛴다
-		var on := run or (busy and k < 2)
-		legs[k].position.y = 0.012 * maxf(0.0, sin(a)) if on else 0.0
-		legs[k].rotation.x = cos(a) * 0.55 if on else 0.0
+		legs[k].position.y = 0.012 * maxf(0.0, sin(a)) if run else 0.0
+		legs[k].rotation.x = cos(a) * 0.55 if run else 0.0
 	for k in tail.size():
-		tail[k].rotation = Vector3((0.2 if k < 2 else -0.13) + 0.03 * sin(t * 5.0), sin(t * (9.0 if busy else 3.0) - k * 0.7) * 0.2, 0)
+		tail[k].rotation = Vector3((0.2 if k < 2 else -0.13) + 0.03 * sin(t * 5.0), sin(t * (9.0 if run else 3.0) - k * 0.7) * 0.2, 0)
+	var list: Array = r.get("cards", [])
+	card.visible = not list.is_empty()
+	for i in cards.size():
+		cards[i].visible = i < list.size()
+		if cards[i].visible:
+			cards[i].material_override.albedo_texture = load("res://art/ticket_%s.png" % list[i].k)
+
+
+## 긁는 기계: 테이블 뒤쪽에 박힌 받침, 두 마디 팔, 끝에 달린 스크래퍼
+static func make_arm() -> Node3D:
+	var n := Node3D.new()
+	var y := K.tex("amber", 2.0, 0.4, 0.6)
+	var dk := K.tex("dark", 2.0, 0.5)
+	var steel := K.flat(Color(0.7, 0.72, 0.75), 0.7, 0.3)
+	K.box(n, Vector3(0.2, 0.035, 0.15), dk, Vector3(0, 0.0175, 0))
+	K.box(n, Vector3(0.13, 0.12, 0.11), y, Vector3(0, 0.09, 0))
+	K.cyl(n, 0.012, 0.02, K.glow(Color(0.3, 1.0, 0.5), 1.8), Vector3(0.035, 0.1, 0.056), Vector3(90, 0, 0), -1, 8)
+	var one := Node3D.new()
+	one.name = "one"
+	one.position.y = 0.17
+	n.add_child(one)
+	K.cyl(one, 0.042, 0.05, dk, Vector3.ZERO, Vector3.ZERO, -1, 10)
+	K.box(one, Vector3(REACH, 0.03, 0.042), y, Vector3(REACH / 2, 0.02, 0))
+	var two := Node3D.new()
+	two.name = "two"
+	two.position = Vector3(REACH, 0.0, 0)
+	one.add_child(two)
+	K.cyl(two, 0.034, 0.07, dk, Vector3(0, 0.005, 0), Vector3.ZERO, -1, 10)
+	K.box(two, Vector3(REACH, 0.024, 0.034), y, Vector3(REACH / 2, -0.018, 0))
+	var head := Node3D.new()
+	head.name = "head"
+	head.position = Vector3(REACH, -0.02, 0)
+	two.add_child(head)
+	K.cyl(head, 0.024, 0.05, dk, Vector3.ZERO, Vector3.ZERO, -1, 10)
+	K.cyl(head, 0.009, 0.1, steel, Vector3(0, -0.05, 0), Vector3.ZERO, -1, 6)
+	K.box(head, Vector3(0.024, 0.03, 0.07), K.tex("red", 1.5, 0.5), Vector3(0, -0.095, 0))
+	K.box(head, Vector3(0.006, 0.035, 0.075), steel, Vector3(0, -0.125, 0))
+	return n
+
+
+const REACH := 0.42 ## 팔 한 마디의 길이
+
+## 팔 끝을 받침에서 본 자리 (x, z)로 보낸다. down은 날을 내린 정도
+static func bend(n: Node3D, at: Vector2, down: float) -> void:
+	var d := clampf(at.length(), 0.08, REACH * 1.98)
+	var in_ := acos(d / (2.0 * REACH))
+	var one: Node3D = n.get_node("one")
+	one.rotation.y = -atan2(at.y, at.x) + in_
+	one.get_node("two").rotation.y = -2.0 * in_
+	var head: Node3D = one.get_node("two/head")
+	head.rotation.y = -one.rotation.y - one.get_node("two").rotation.y
+	head.position.y = lerpf(0.02, -0.02, down)
+
+
+var tip := Vector2(0.3, 0.02)
+var press := 0.0
+
+func _draw_mech(dt: float) -> void:
+	mech.visible = game.s.lv.scratch > 0
+	if not mech.visible:
+		return
+	var busy: bool = game.mech.i >= 0 and ticket.visible
+	var to := Vector2(0.3, 0.02) # 쉴 때는 테이블 뒤로 접는다
+	if busy: # 한 칸을 좌우로 오가며 긁는다
+		var c: Vector3 = ticket.cell(game.mech.i) - MECH
+		to = Vector2(c.x + 0.12 * sin(t * 9.0), c.z)
+	tip = tip.lerp(to, 1.0 - pow(0.00001, dt))
+	press = move_toward(press, 1.0 if busy and absf(tip.y - to.y) < 0.03 else 0.0, dt * 6.0)
+	bend(mech, tip, press)
 
 
 func _draw_crane() -> void:
 	crane.visible = game.s.lv.crane > 0
 	if not crane.visible:
 		return
-	var x := lerpf(2.45, -2.25, game.crane.x)
+	var x := lerpf(RIGHT, -2.25, game.crane.x)
 	var old := crane.position.x
 	crane.position = Vector3(x, 0.002 * sin(t * 40.0), LANE)
 	var push: bool = game.crane.dir > 0
