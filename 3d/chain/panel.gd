@@ -28,7 +28,7 @@ func _box(c: Color, e: Color, pad := 9) -> StyleBoxFlat:
 	return b
 
 
-func _ready() -> void:
+func _style() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var th := Theme.new()
@@ -46,6 +46,10 @@ func _ready() -> void:
 	th.set_stylebox("panel", "PanelContainer", _box(Color(0.05, 0.035, 0.03, 0.85), EDGE, 14))
 	th.set_constant("separation", "VBoxContainer", 8)
 	theme = th
+
+
+func _ready() -> void:
+	_style()
 	var left := _side(PRESET_CENTER_LEFT, 14)
 	cash.add_theme_font_size_override("font_size", 26)
 	cash.add_theme_color_override("font_color", AMBER)

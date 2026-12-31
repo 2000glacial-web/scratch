@@ -3,14 +3,17 @@ config_version=5
 [application]
 
 config/name="복권방 탈출 3D"
+config/name.marble="복권방 탈출 3D 구슬과 코인푸셔 시험판"
 config/name.chain="복권방 탈출 3D 기계 쌓기 시험판"
 config/version="0.10.0"
 run/main_scene="res://main.tscn"
+run/main_scene.marble="res://marble.tscn"
 run/main_scene.chain="res://chain.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.png"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="lotto-room-3d"
+config/custom_user_dir_name.marble="lotto-room-3d-marble"
 config/custom_user_dir_name.chain="lotto-room-3d-chain"
 boot_splash/bg_color=Color(0.03, 0.03, 0.035, 1)
 boot_splash/show_image=false
