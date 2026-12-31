@@ -7,18 +7,21 @@ const Pusher := preload("res://scripts/pusher.gd")
 const Deco := preload("res://scripts/deco.gd")
 const W := 1.6
 const WIN := 1.52 ## 유리창 높이
+const SINK := 0.27 ## 몸통 아래를 이만큼 줄여서 기계를 낮춘다. 비운 위쪽으로 보너스 길이 지나간다
+const TOP := 2.28 ## 몸통 맨 위 (기계 안의 높이)
 const MID := 1.34 ## 유리창 가운데 높이
 ## 앉은 사람을 둘러싸는 반원: 양 끝 두 대가 나를 향한다
 const SEAT := {push = Vector3(-2.55, 0, -3.245), plinko = Vector3(-0.85, 0, -3.57), wheel = Vector3(0.85, 0, -3.57), slot = Vector3(2.55, 0, -3.245)}
 const TURN := {push = 22.0, plinko = 3.0, wheel = -3.0, slot = -22.0}
 const BUY_KEY := Vector2(0.53, 0.118) ## 판매기에서 누르는 칸의 크기
 const PICK_KEY := Vector2(0.53, 0.082)
+const CELLS := 12 ## 꽝 게이지의 칸
 const COLOR := {push = Color(0.12, 0.5, 1.0), plinko = Color(0.15, 0.9, 0.3), wheel = Color(1.0, 0.55, 0.08), slot = Color(1.0, 0.16, 0.12), gacha = Color(1.0, 0.72, 0.25), seller = Color(0.4, 1.0, 0.6)}
 const SIDE := {gacha = Vector3(-2.45, 0, 1.28), seller = Vector3(2.42, 0, -1.36)}
 
 var game: RefCounted
 var node := {}
-var gauge := {}
+var gauge := {} ## 꽝 게이지: 전구 칸 {mm, on, left, tag, cap, pop, burst, was}
 var signs := {}
 var board := {} ## 방금 딴 돈이 뜨는 전광판
 var board_t := {}
@@ -85,7 +88,7 @@ func _ready() -> void:
 ## 네 기계의 공통 몸통: 큰 유리창, 위쪽의 얇은 전광판, 아래쪽의 돈 구멍과 투입구, 게이지
 func _cab(m: String, paint: String) -> Node3D:
 	var n := Node3D.new()
-	n.position = SEAT[m]
+	n.position = SEAT[m] - Vector3(0, SINK, 0)
 	n.rotation_degrees.y = TURN[m]
 	add_child(n)
 	node[m] = n
@@ -97,12 +100,12 @@ func _cab(m: String, paint: String) -> Node3D:
 	for x in [-1, 1]:
 		K.box(set_, Vector3(0.09, WIN, 0.7), p, Vector3(x * (W / 2 - 0.045), MID, 0))
 	K.box(set_, Vector3(W, WIN, 0.05), dk, Vector3(0, MID, -0.32))
-	K.box(set_, Vector3(W, 0.24, 0.72), p, Vector3(0, 2.22, 0.01))
+	K.box(set_, Vector3(W, 0.18, 0.72), p, Vector3(0, 2.19, 0.01))
 	K.box(set_, Vector3(W + 0.03, 0.04, 0.76), dk, Vector3(0, 0.57, 0.03))
-	K.box(set_, Vector3(W + 0.02, 0.09, 0.72), dk, Vector3(0, 0.045, 0.0))
+	K.box(set_, Vector3(W + 0.02, 0.05, 0.72), dk, Vector3(0, SINK + 0.025, 0.0))
 	# 방금 딴 돈이 뜨는 얇은 전광판
-	K.box(set_, Vector3(W - 0.16, 0.17, 0.03), K.flat(Color(0.02, 0.015, 0.015), 0.2, 0.3), Vector3(0, 2.22, 0.375))
-	board[m] = K.label(n, "", 0.15, Color(1.0, 0.72, 0.25), Vector3(0, 2.215, 0.395), Vector3.ZERO, 1.7)
+	K.box(set_, Vector3(W - 0.16, 0.15, 0.03), K.flat(Color(0.02, 0.015, 0.015), 0.2, 0.3), Vector3(0, 2.19, 0.375))
+	board[m] = K.label(n, "", 0.14, Color(1.0, 0.72, 0.25), Vector3(0, 2.187, 0.395), Vector3.ZERO, 1.7)
 	board_t[m] = 0.0
 	# 돌아갈 때 켜지는 유리창 테두리 불
 	var sm := K.glow(COLOR[m], 0.2)
@@ -112,15 +115,15 @@ func _cab(m: String, paint: String) -> Node3D:
 	signs[m] = sm
 	# 돈 나오는 곳은 방 가운데 쪽, 넣는 곳은 바깥쪽
 	var q := -signf(SEAT[m].x)
-	K.box(set_, Vector3(0.66, 0.2, 0.05), K.flat(Color(0.02, 0.02, 0.02)), Vector3(q * 0.3, 0.24, 0.34))
-	K.box(set_, Vector3(0.72, 0.04, 0.12), dk, Vector3(q * 0.3, 0.13, 0.38))
-	K.box(set_, Vector3(0.2, 0.3, 0.05), dk, Vector3(-q * 0.5, 0.3, 0.355))
+	K.box(set_, Vector3(0.6, 0.15, 0.05), K.flat(Color(0.02, 0.02, 0.02)), Vector3(q * 0.4, 0.445, 0.34))
+	K.box(set_, Vector3(0.66, 0.03, 0.12), dk, Vector3(q * 0.4, 0.355, 0.38))
+	K.box(set_, Vector3(0.2, 0.2, 0.05), dk, Vector3(-q * 0.5, 0.43, 0.355))
 	slits[m] = K.glow(COLOR[m], 2.5)
-	K.box(n, Vector3(0.035, 0.16, 0.02), slits[m], Vector3(-q * 0.5, 0.32, 0.385))
-	info[m] = K.label(n, "", 0.12, Color(1, 0.86, 0.55), Vector3(q * 0.3, 0.44, 0.358), Vector3.ZERO, 1.1)
+	K.box(n, Vector3(0.035, 0.15, 0.02), slits[m], Vector3(-q * 0.5, 0.43, 0.385))
+	info[m] = K.label(n, "", 0.115, Color(1, 0.86, 0.55), Vector3(0.27 if m == "slot" else -q * 0.15, 0.43, 0.358), Vector3.ZERO, 1.1)
 	# 꽝 게이지
-	K.box(set_, Vector3(0.06, WIN - 0.04, 0.03), K.flat(Color(0.03, 0.03, 0.03)), Vector3(W / 2 - 0.045, MID, 0.355))
-	gauge[m] = K.box(n, Vector3(0.035, WIN - 0.08, 0.02), K.glow(Color(1.0, 0.45, 0.15), 2.0), Vector3(W / 2 - 0.045, MID, 0.375))
+	K.box(set_, Vector3(0.15, WIN + 0.02, 0.04), K.flat(Color(0.03, 0.025, 0.025), 0.2, 0.5), Vector3(q * (W / 2 - 0.075), MID, 0.36))
+	gauge[m] = _gauge(m, n, set_, q)
 	K.bake(set_)
 	var o := OmniLight3D.new() # 유리창 안을 비추는 불
 	o.position = Vector3(0, 1.55, 0.5)
@@ -160,7 +163,7 @@ func _cab(m: String, paint: String) -> Node3D:
 		padlock(sh, D.OPEN_AT[m], 0.62, Vector3(0, -0.72, 0.06))
 	lock[m] = sh
 	roll[m] = 1.0 if D.OPEN_AT[m] > 0 else 0.0
-	K.spot(n, m, Vector3(W, 2.35, 0.74), Vector3(0, 1.17, 0.02))
+	K.spot(n, m, Vector3(W, TOP - SINK, 0.74), Vector3(0, (TOP + SINK) / 2, 0.02))
 	return n
 
 
@@ -609,11 +612,77 @@ func _seller() -> void:
 	K.spot(f, "seller", Vector3(0.6, 0.52, 0.1), Vector3(0, 0, -0.05)) # 단추보다 뒤에 있어야 단추가 눌린다
 
 
+## 꽝 게이지: 방 가운데 쪽 기둥에 굵은 전구 칸 CELLS개. 남은 횟수를 아는 기계는 그 위에 숫자판이 붙는다
+func _gauge(m: String, n: Node3D, set_: Node3D, q: float) -> Dictionary:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var b := BoxMesh.new()
+	b.size = Vector3(0.1, 0.098, 0.03)
+	var p := StandardMaterial3D.new()
+	p.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.vertex_color_use_as_albedo = true
+	b.material = p
+	mm.mesh = b
+	mm.instance_count = CELLS
+	for i in CELLS:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(q * (W / 2 - 0.075), MID + (i - (CELLS - 1) / 2.0) * 0.124, 0.385)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(mi)
+	var g := {mm = mm, mi = mi, pop = 0.0, burst = 0.0, was = 0.0, left = -1}
+	if game.gauge_left(m) >= 0:
+		var plate := Node3D.new()
+		plate.position = Vector3(q * 0.42, 1.93, 0.41)
+		n.add_child(plate)
+		K.box(plate, Vector3(0.53, 0.31, 0.03), K.flat(Color(0.55, 0.42, 0.2), 0.5, 0.4), Vector3(0, 0, -0.02))
+		K.box(plate, Vector3(0.5, 0.28, 0.03), K.flat(Color(0.02, 0.015, 0.015), 0.2, 0.4), Vector3(0, 0, -0.012))
+		g.plate = plate
+		g.cap = K.label(plate, "폭발까지 꽝" if m == "slot" else "보상까지 동전", 0.072, Color(1.0, 0.86, 0.6), Vector3(0, 0.09, 0.008), Vector3.ZERO, 1.2)
+		g.tag = K.label(plate, "", 0.185, Color.WHITE, Vector3(0, -0.045, 0.008))
+	return g
+
+
+func _draw_gauge(m: String, open: bool, dt: float) -> void:
+	var g: Dictionary = gauge[m]
+	var v: float = game.s.gauge[m]
+	g.mi.visible = open
+	if v < g.was - 1.0 and g.was >= D.GAUGE[m] - 1.5 and open: # 가득 차서 터졌다
+		g.burst = 2.4
+	g.was = v
+	g.burst = maxf(0.0, g.burst - dt)
+	g.pop = maxf(0.0, g.pop - dt * 3.5)
+	var part: float = v / D.GAUGE[m]
+	var hot := clampf((part - 0.75) / 0.09, 0.0, 1.0) # 끝이 가까우면 붉게 두근거린다
+	var beat := 0.5 + 0.5 * sin(t * TAU * 1.4) # 1초에 한두 번만 부드럽게
+	var on := int(part * CELLS + 0.001)
+	for i in CELLS:
+		var c := Color(0.13, 0.07, 0.045)
+		if g.burst > 0.0: # 아래에서 위로 한꺼번에 켜졌다가 천천히 꺼진다
+			c = Color(1.0, 0.85, 0.4) * (2.6 * clampf(g.burst / 0.8, 0.05, 1.0) if (2.4 - g.burst) * 50.0 > i else 0.3)
+		elif i < on:
+			c = Color(1.0, 0.5, 0.06).lerp(Color(1.0, 0.07, 0.03), hot) * (0.95 + hot * 0.35 * beat)
+		g.mm.set_instance_color(i, c)
+	if not g.has("tag"):
+		return
+	g.plate.visible = open
+	var left: int = 0 if g.burst > 0.0 else game.gauge_left(m)
+	if left != g.left:
+		if left < g.left:
+			g.pop = 1.0
+		g.left = left
+		g.tag.text = str(left)
+	var k: float = 1.0 + 0.32 * g.pop + (0.08 * beat * hot if g.burst <= 0.0 else 0.25)
+	g.tag.scale = Vector3.ONE * k
+	g.tag.modulate = Color(1.0, 0.8, 0.35).lerp(Color(1.0, 0.2, 0.1), hot) * (1.5 + 0.5 * g.pop + hot * beat * 0.5)
+
+
 ## 돈이 튀어나오는 자리와 방향 (방 가운데 쪽으로)
 func mouth(m: String) -> Array:
 	var q := -signf(SEAT[m].x)
 	var side := 0.9 if m == "slot" else 0.25 # 슬롯의 돈은 판매기에 가리지 않게 가운데 쪽으로
-	return [node[m].to_global(Vector3(q * 0.3, 0.34, 0.42)), (node[m].global_basis.z + Vector3(q * side, 0, 0)).normalized()]
+	return [node[m].to_global(Vector3(q * 0.4, 0.5, 0.42)), (node[m].global_basis.z + Vector3(q * side, 0, 0)).normalized()]
 
 
 ## 판매기에서 돈이 나오는 자리와 방향: 앉은 사람을 보는 앞면의 구멍에서 바로 앞 바닥으로
@@ -624,7 +693,7 @@ func chute() -> Array:
 ## 손에서 놓은 돈이 기계의 틈으로 빨려 들어간다
 func coin_in(m: String, from: Vector3) -> void:
 	var q := -signf(SEAT[m].x)
-	var to: Vector3 = node[m].to_global(Vector3(-q * 0.5, 0.32, 0.4))
+	var to: Vector3 = node[m].to_global(Vector3(-q * 0.5, 0.43, 0.4))
 	for i in 3:
 		var c := Node3D.new()
 		add_child(c)
@@ -739,12 +808,9 @@ func _process(dt: float) -> void:
 		elif count.has(m):
 			count[m][1] += dt
 			board[m].text = D.won(count[m][0] * minf(1.0, 0.1 + count[m][1] / 0.9))
-		var g: float = clampf(s.gauge[m] / D.GAUGE[m], 0.004, 1.0)
-		gauge[m].scale.y = g
-		gauge[m].visible = open
-		gauge[m].position.y = MID + (WIN - 0.08) * 0.5 * (g - 1.0)
+		_draw_gauge(m, open, dt)
 		slits[m].emission_energy_multiplier = (2.2 if not calling else 4.0 + 3.0 * beat) if open else 0.1
-		info[m].text = "" if not open else "+%d%%" % (s.boost[m] * 10)
+		info[m].text = "" if not open else "+%d%%" % s.boost[m]
 	for i in info.lcd.size():
 		info.lcd[i].text = D.won(game.gacha_cost(i))
 	buys.ticket.emission_energy_multiplier = 0.55 if s.cash >= game.size() * game.many() else 0.12

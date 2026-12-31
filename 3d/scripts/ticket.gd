@@ -152,19 +152,24 @@ func _paint() -> void:
 	_text(big, Vector2(16, 89), line, 48, Color("ffe04a"), -1, HORIZONTAL_ALIGNMENT_LEFT, 10)
 	_text(small, Vector2(18, 116), rule, 19 if rule.length() < 25 else 17, ink)
 	# 강화 칸
-	if t.up == "max":
-		_text(big, Vector2(406, 205), "강화", 24, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(big, Vector2(406, 235), "완료", 24, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
-	elif t.up == "":
+	if t.up == "":
 		_text(big, Vector2(406, 205), "강화", 24, Color("8a7f74"), 96, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(big, Vector2(406, 235), "없음", 24, Color("8a7f74"), 96, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		if t.upo:
 			face.draw_rect(Rect2(410, 128, 88, 180), Color("ffd84a"))
+		var top: bool = t.get("upn", 5) >= 5
+		if top and t.upo: # 가장 큰 강화는 붉은 바탕에 빛살
+			face.draw_rect(Rect2(410, 128, 88, 180), Color("d5281c"))
+			for i in 12:
+				var a := i * TAU / 12
+				face.draw_colored_polygon(PackedVector2Array([Vector2(454, 176), Vector2(454, 176) + Vector2.from_angle(a - 0.12) * 43, Vector2(454, 176) + Vector2.from_angle(a + 0.12) * 43]), Color("ffd84a"))
+			ink = Color("fff6dc")
 		face.draw_texture_rect_region(ART[t.up], Rect2(412, 136, 84, 76), Rect2(372, 6, 126, 114))
 		_text(big, Vector2(406, 240), {slot = "슬롯", push = "푸셔", wheel = "룰렛", plinko = "구슬"}[t.up], 24, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(big, Vector2(406, 266), "상금", 20, ink, 96, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(big, Vector2(406, 296), "+%d%%" % roundi(D.BOOST * 100), 26, Color("c3261c"), 96, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(big, Vector2(406, 298), "+%d%%" % t.get("upn", 5), 32 if top else 26, Color("ffe04a") if top and t.upo else Color("c3261c"), 96, HORIZONTAL_ALIGNMENT_CENTER)
+		ink = Color("231519")
 	for i in t.games.size():
 		var r := Rect2(FOIL.position + Vector2(area(i).position) * 2.0, Vector2(area(i).size) * 2.0)
 		face.draw_rect(r, Color("7c5a48", 0.35), false, 1.5)

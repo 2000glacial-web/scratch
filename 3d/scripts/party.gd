@@ -43,7 +43,7 @@ func _ready() -> void:
 		pool[m] = 0.0
 		chase[m] = 0.0
 		_bulbs(m)
-		sparks[m] = _burst(machines.node[m], Vector3(0, 2.32, 0.4), Vector3(0.7, 0.02, 0.02))
+		sparks[m] = _burst(machines.node[m], Vector3(0, machines.TOP - 0.02, 0.4), Vector3(0.7, 0.02, 0.02))
 	_fan("push", Vector3(0, machines.MID, 0.345), 1.46, 0.55)
 	_fan("plinko", Vector3(0, 0.75, 0.1), 2.0, 0.08)
 	_fan("wheel", Vector3(0, machines.MID, 0.15), 2.1, 0.68)
@@ -112,7 +112,7 @@ func _bulbs(m: String) -> void:
 	for i in 12:
 		at.append(Vector3(-0.8, 0.72 + i * 0.14, 0.375))
 	for i in 11:
-		at.append(Vector3(-0.725 + i * 0.145, 2.36, 0.36))
+		at.append(Vector3(-0.725 + i * 0.145, machines.TOP + 0.02, 0.36))
 	for i in 12:
 		at.append(Vector3(0.8, 0.72 + (11 - i) * 0.14, 0.375))
 	var ball := SphereMesh.new()

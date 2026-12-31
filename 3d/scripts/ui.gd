@@ -183,8 +183,8 @@ func _ready() -> void:
 		add_child(q)
 		turns.append(q)
 
-	goal.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
-	goal.grow_horizontal = GROW_DIRECTION_BOTH
+	goal.set_anchors_and_offsets_preset(PRESET_TOP_LEFT) # 가운데는 슬롯에서 동전 밀기로 가는 길이 지나간다
+	goal.offset_left = 14
 	goal.offset_top = 6
 	goal.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(goal)
@@ -193,13 +193,13 @@ func _ready() -> void:
 	goal_text.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.03))
 	goal_text.add_theme_constant_override("outline_size", 8)
 	goal_text.mouse_filter = MOUSE_FILTER_IGNORE
-	goal_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	goal_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	goal.add_child(goal_text)
 	var gb := ColorRect.new()
 	gb.color = Color("2a1d16")
-	gb.custom_minimum_size = Vector2(300, 10)
+	gb.custom_minimum_size = Vector2(270, 8)
 	gb.mouse_filter = MOUSE_FILTER_IGNORE
-	gb.size_flags_horizontal = SIZE_SHRINK_CENTER
+	gb.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	goal.add_child(gb)
 	goal_bar.position = Vector2(2, 2)
 	goal_bar.mouse_filter = MOUSE_FILTER_IGNORE
@@ -289,7 +289,7 @@ func _process(dt: float) -> void:
 	var ready_: bool = c > 0 and s.cash >= c and s.debt == 0
 	goal_text.text = "자물쇠를 모두 풀었어요. 언제든 나갈 수 있어요" if c < 0 else "%d번 자물쇠를 풀 수 있어요! 오른쪽 탈출문으로 ▶" % (s.locks + 1) if ready_ else "빌린 돈을 다 갚으면 %d번 자물쇠를 풀 수 있어요" % (s.locks + 1) if c > 0 and s.cash >= c else "%d번 자물쇠까지 %s 남았어요" % [s.locks + 1, D.won(ceilf(c - s.cash))]
 	goal_text.add_theme_color_override("font_color", Color("8fe0a4") if ready_ or c < 0 else Color("e8d9b0"))
-	goal_bar.size = Vector2(296.0 * (1.0 if c < 0 else clampf(s.cash / c, 0.0, 1.0)), 6)
+	goal_bar.size = Vector2(266.0 * (1.0 if c < 0 else clampf(s.cash / c, 0.0, 1.0)), 6)
 	goal_bar.color = Color("6fd08a") if ready_ or c < 0 else AMBER
 	toast_clock += dt
 	turns[1].modulate = Color(0.6, 1.0, 0.7) if ready_ and main.view == 0 and fmod(toast_clock, 1.4) < 0.7 else Color.WHITE
@@ -542,7 +542,7 @@ func _p_machine() -> void:
 	body.add_child(bo)
 	live.append(func():
 		var n: int = game.s.boost[m]
-		bo.text = "상금 +%d%%" % (n * 10) + ("  (끝까지 키웠어요)" if n >= D.BOOST_MAX else "\n일반 복권의 강화 칸에서 +10%"))
+		bo.text = "상금 +%d%%" % n + "\n복권의 강화 칸에서\n1~5%씩 끝없이 커져요")
 	var cap := label("", 18, CREAM, 200)
 	body.add_child(cap)
 	live.append(func(): cap.text = "지금 걸 수 있는 돈:\n" + ", ".join(range(game.top_kind() + 1).map(func(k): return D.MONEY_NAME[k])))
@@ -552,7 +552,7 @@ func _p_machine() -> void:
 	body.add_child(label(ODDS[m], 18, DIM, 700 if m == "wheel" else 640))
 	var g := label("", 20)
 	body.add_child(g)
-	live.append(func(): g.text = "%s 게이지 %d%%  (가득 차면 다음 판은 큰 당첨%s)" % ["도깨비" if m == "slot" else "꽝", int(100.0 * game.s.gauge[m] / D.GAUGE[m]), ", 그 뒤 %d판은 2배" % D.DEVIL[game.s.lv.s_devil] if m == "slot" and game.s.lv.s_devil else ""])
+	live.append(func(): g.text = "게이지 %d%%  (%s%s)" % [int(100.0 * game.s.gauge[m] / D.GAUGE[m]), "꽝이 %d번 더 나오면 다음 판은 무조건 돼지 셋, %d배" % [game.gauge_left(m), D.SLOT_PAY[D.PIG]] if m == "slot" else "꽝일 때 차고, 가득 차면 다음 판은 큰 당첨", ", 그 뒤 %d판은 2배" % D.DEVIL[game.s.lv.s_devil] if m == "slot" and game.s.lv.s_devil else ""])
 	if m == "push":
 		g.visible = false
 		var pg := label("", 20)
@@ -885,7 +885,7 @@ func _make_strip() -> void:
 	test_strip.add_theme_stylebox_override("panel", box(Color(0.03, 0.09, 0.1, 0.9), Color("4fb8c0"), 2, 7))
 	test_strip.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
 	test_strip.offset_left = 12
-	test_strip.offset_top = 8
+	test_strip.offset_top = 48 # 자물쇠까지 남은 돈 아래
 	add_child(test_strip)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
@@ -970,7 +970,7 @@ func _p_tickets() -> void:
 		var b := button("", func(): game.set_size(i); again())
 		b.name = "price%d" % i
 		b.disabled = not have
-		b.custom_minimum_size = Vector2(158, 176)
+		b.custom_minimum_size = Vector2(158, 194)
 		if i == mini(s.sz, s.lv.size):
 			for st in ["normal", "hover", "pressed"]:
 				b.add_theme_stylebox_override(st, box(Color("7a4a12"), AMBER, 3, 9))
@@ -1004,7 +1004,7 @@ func _p_tickets() -> void:
 		var l := label(D.TICKET[D.KINDS[i]].n, 19, CREAM if have else DIM)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-		var l2 := label("위험 " + D.TICKET[D.KINDS[i]].risk if have else "상점에서 들여와요", 15, DIM)
+		var l2 := label("위험 %s\n강화 %d%%" % [D.TICKET[D.KINDS[i]].risk, roundi(D.UP_CHANCE[D.KINDS[i]] * 100)] if have else "상점에서 들여와요", 15, DIM)
 		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l2)
 		r.add_child(b)
@@ -1043,7 +1043,7 @@ func _p_tickets() -> void:
 		sum.text = "모두 %s   (가진 돈 %s)" % [D.won(all_), D.won(s.cash)] + ("  돈이 모자라요" if all_ > s.cash else "")
 		sum.add_theme_color_override("font_color", CREAM if all_ <= s.cash else Color("ff8a70")))
 	body.add_child(label("%s. 최고 %s" % [Cards.rule(kind, game.size()), Ticket.short(game.size() * Cards.top(kind))], 20, CREAM, 820))
-	body.add_child(label("%s\n강화: 돈과 따로 %d%%, 나온 기계의 상금 +%d%% (기계마다 %d번까지)" % [Cards.odds(kind), roundi(D.UP_CHANCE * 100), roundi(D.BOOST * 100), D.BOOST_MAX], 17, DIM, 820))
+	body.add_child(label("%s\n강화: 돈과 따로 %d%%, 나온 기계의 상금 +1~5%% (한계 없음, 쌓일수록 큰 숫자가 드물어요)" % [Cards.odds(kind), roundi(D.UP_CHANCE[kind] * 100)], 17, DIM, 820))
 
 
 func _p_intro() -> void:

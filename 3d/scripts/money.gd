@@ -94,6 +94,49 @@ func _ready() -> void:
 	broom.visible = false
 
 
+## 돈과 빗자루가 있을 수 있는 바닥. 기계 앞면 세 줄과 벽, 판매기 밖으로 p를 밀어낸다. wide(n)은 n 쪽으로 튀어나온 길이
+const FRONT: Array[Vector3] = [Vector3(0, 1, -3.1), Vector3(0.3746, 0.9272, -3.544), Vector3(-0.3746, 0.9272, -3.544), Vector3(1, 0, -3.56), Vector3(-1, 0, -3.56)] ## 안쪽을 보는 방향 x, z와 그 줄까지의 거리
+const SELLER := Vector2(2.42, -1.36)
+const SELLER_TURN := deg_to_rad(-38.0)
+const SELLER_HALF := Vector2(0.44, 0.3)
+
+static func keep(p: Vector3, wide: Callable) -> Vector3:
+	var q := Vector2(p.x, p.z)
+	var axis := Vector2(cos(SELLER_TURN), -sin(SELLER_TURN))
+	var d := q - SELLER
+	var l := Vector2(d.dot(axis), d.dot(axis.orthogonal() * -1.0))
+	var h := SELLER_HALF + Vector2(wide.call(axis), wide.call(axis.orthogonal()))
+	if absf(l.x) < h.x and absf(l.y) < h.y: # 판매기 속: 가까운 옆으로. 뒤는 안 보이니 나가지 않는다
+		if h.x + l.x < h.y - l.y:
+			l.x = -h.x
+		else:
+			l.y = h.y
+		q = SELLER + axis * l.x - axis.orthogonal() * l.y
+	for k in 2:
+		for f in FRONT:
+			var n := Vector2(f.x, f.y)
+			q += n * maxf(0.0, f.z + wide.call(n) - q.dot(n))
+	return Vector3(q.x, p.y, q.y)
+
+
+## 돈 조각이 기계나 벽 속으로 들어갔으면 바로 앞으로 되돌리고, 그쪽으로 더 가지 못하게 한다
+func _keep(b: RigidBody3D) -> void:
+	var to := keep(b.position, func(_n): return 0.0)
+	var off := to - b.position
+	if off.length_squared() < 1e-6:
+		return
+	var n := off.normalized()
+	b.sleeping = false
+	b.position = to + n * 0.02
+	b.linear_velocity -= n * minf(0.0, b.linear_velocity.dot(n))
+
+
+## 빗자루가 있을 수 있는 자리. 솔 끝까지 기계 앞에 머문다
+static func broom_at(p: Vector3, size: float) -> Vector3:
+	var along := Vector2(cos(TURN), -sin(TURN))
+	return keep(p, func(n): return absf(n.dot(along)) * BRUSH / 2 * size + 0.05)
+
+
 func show_cash(have: Array, sort: bool, dt: float, now := false) -> void:
 	heap.draw(have, sort, dt, now)
 
@@ -258,6 +301,7 @@ func _physics_process(dt: float) -> void:
 		var b := bodies[i]
 		if not b.visible:
 			continue
+		_keep(b)
 		# 판매기 뒤는 안 보이니, 들어간 돈은 보이는 바닥으로 굴러 나온다
 		var x := b.position.x
 		if b.position.y < 0.3 and x > 1.75 and b.position.z < -1.6:

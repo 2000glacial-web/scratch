@@ -161,6 +161,9 @@ func _ready() -> void:
 	c1.add_child(crisp)
 	for n in [shop, room, machines.node.seller]:
 		crisp.watch(n)
+	for g: Dictionary in machines.gauge.values():
+		if g.has("tag"):
+			crisp.watch(g.plate)
 	var c2 := CanvasLayer.new()
 	c2.layer = 1
 	add_child(c2)
@@ -208,10 +211,12 @@ func _ready() -> void:
 	game.bought.connect(func(id): if id == "brush": _make_tool())
 	game.bought.connect(shop.sold)
 	game.unlocked.connect(_unlocked)
-	game.grown.connect(func(m):
+	game.grown.connect(func(m, n):
 		if m in D.PLAY:
-			machines.hit(m, 1.0)
-			machines.show_board(m, "상금 +%d%%" % (game.s.boost[m] * 10)))
+			machines.hit(m, 0.5 + n * 0.3)
+			machines.show_board(m, "상금 +%d%%" % game.s.boost[m])
+			if n >= 5:
+				machines.blaze(m, 1.0))
 	machines.jingle.connect(sound.play)
 	tester = Tester.new(game)
 	tester.open_one = ticket.reveal
@@ -583,7 +588,7 @@ func test_jump(k: int) -> void:
 			s.send[m] = s.seen
 		for m in s.boost:
 			if D.OPEN_AT[m] <= n:
-				s.boost[m] = D.BOOST_MAX
+				s.boost[m] = 10 + 5 * n
 				if s.n.has(m):
 					s.n[m] = 180
 					s.first[m] = D.FIRST_SUM
@@ -1080,6 +1085,7 @@ func _physics_process(dt: float) -> void:
 		var at := on_plane(mouse, 0.03)
 		at.x = clampf(at.x, -3.3, 2.6)
 		at.z = clampf(at.z, -3.3, -0.4 if at.x > 1.55 else -1.2) # 테이블 옆으로는 판매기 앞까지 쓸 수 있다
+		at = money.broom_at(at, 1.6 if game.s.lv.broom else 1.0) # 기계 그림 속으로는 못 들어간다
 		var v := (at - last) / dt
 		if v.length() > 5.0:
 			v = v.normalized() * 5.0

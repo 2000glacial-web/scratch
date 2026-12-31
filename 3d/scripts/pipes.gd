@@ -38,7 +38,7 @@ func _ready() -> void:
 	_elbow(main_, from)
 	for m in D.PLAY:
 		var q := -signf(machines.SEAT[m].x)
-		var top: Vector3 = machines.node[m].to_global(Vector3(-q * 0.5, 2.36, 0.12))
+		var top: Vector3 = machines.node[m].to_global(Vector3(-q * 0.5, machines.TOP + 0.02, 0.12))
 		var at := Vector3(top.x, Y, Z)
 		var part := Node3D.new()
 		add_child(part)

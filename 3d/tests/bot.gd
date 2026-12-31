@@ -51,7 +51,7 @@ func odds() -> void:
 			var l := hit.keys()
 			l.sort()
 			print("%s%s: 평균 %.1f%%  " % [D.TICKET[k].n, " %d칸에서 멈춤" % stop if k == "dodge" else "", sum / n], "  ".join(l.map(func(v): return "%s배 %.2f%%" % [v, 100.0 * hit[v] / n])))
-	for boost in [0, 10]:
+	for boost in [0, 50]:
 		var g2 := Game.new()
 		g2.s.cash = 1e9
 		g2.s.boost.slot = boost
@@ -68,7 +68,7 @@ func odds() -> void:
 			g2.s.floor = 0.0
 		for i in 60:
 			g2.step(0.25)
-		print("슬롯 (강화 %d번): 평균 %.1f%%" % [boost, got[0] / plays / 100.0])
+		print("슬롯 (강화 +%d%%): 평균 %.1f%%" % [boost, got[0] / plays / 100.0])
 
 
 ## how: mixed 이것저것 섞어서, lazy 자동화에 맡기고 가끔만 손대기, cash 행운 복권만, slot 거의 슬롯만
@@ -94,6 +94,7 @@ func one(how: String, r: int) -> Dictionary:
 	var rate := [] # 5분마다 분당 번 돈 (산 것과 자물쇠 값은 빼지 않음)
 	var rate_t := 0.0
 	var rich := 0.0
+	var ups := [] # 자물쇠를 풀 때마다 기계 강화 횟수의 합
 	while g.s.locks < D.LOCKS.size() and g.s.t < 10 * 3600 and not g.s.dead:
 		var s := g.s
 		kind_t -= dt
@@ -114,6 +115,7 @@ func one(how: String, r: int) -> Dictionary:
 		if s.cash >= c and g.unlock():
 			spent += c
 			inc.append({})
+			ups.append(g.s.boost.values().reduce(func(x, y): return x + y))
 			continue
 		for u in D.UP: # 살 만한 것부터: 가진 돈의 절반을 넘지 않고, 자물쇠 값의 40%보다 싼 것
 			var q := g.cost(u)
@@ -136,13 +138,13 @@ func one(how: String, r: int) -> Dictionary:
 				lane[i] = 0.0
 			dir[i] = g.cranes[i].dir
 		was = s.floor
-	return {dead = g.s.dead, t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_, rate = rate}
+	return {dead = g.s.dead, t = g.s.lock_t.map(func(x): return x / 60.0), loans = g.s.loans, sold = g.s.sold, plays = g.s.plays, inc = inc, log = log_, rate = rate, ups = ups}
 
 
 func times(how: String, runs: int, first := 0) -> void:
 	for r in runs:
 		var o := one(how, first + r + 1)
-		print("RUN %s %s 대출 %d 복권 %d 판 %d" % [how, ("게임오버 " if o.dead else "") + " ".join(o.t.map(func(x): return "%.0f" % x)), o.loans, o.sold, o.plays])
+		print("RUN %s %s 대출 %d 복권 %d 판 %d 자물쇠마다 강화 %s" % [how, ("게임오버 " if o.dead else "") + " ".join(o.t.map(func(x): return "%.0f" % x)), o.loans, o.sold, o.plays, o.ups])
 		if r == 0 and first == 0:
 			print("LOG ", " ".join(o.log))
 			print("LOG 5분마다 분당 ", o.rate)

@@ -40,7 +40,7 @@ func rich(locks := 1) -> void:
 	s.made = 60
 	s.lv.merge({brush = 1, size = 1, rat = 1}, true)
 	s.sz = 1
-	s.boost.slot = 4
+	s.boost.slot = 9
 	s.gauge = {push = 9.0, plinko = 40.0, wheel = 12.0, slot = 33.0}
 	main.room.set_locks(locks, true)
 	main.machines.set_open(true)
@@ -171,6 +171,23 @@ func run() -> void:
 				await wait(130)
 				await shot("spill_1")
 				await wait(260)
+			"gauge": # 꽝 게이지: 보통, 거의 다 참, 터짐
+				rich(3)
+				main.game.s.gauge.slot = 23.0
+				await wait(40)
+				await shot("gauge_0")
+				main.game.s.gauge.slot = 54.0
+				main.game.s.gauge.wheel = 38.0
+				await wait(30)
+				await shot("gauge_1")
+				main.game.s.gauge.slot = 60.0
+				await wait(3)
+				main.game._play("slot", 100, false)
+				await wait(35)
+				await shot("gauge_2")
+			"link0": # 동전 밀기가 열리기 전: 길이 끊겨 있다
+				await wait(60)
+				await shot("link0")
 			"link": # 슬롯 당첨이 동전 밀기로 이어지는 길
 				rich()
 				main.game.s.lv.feed = 2
