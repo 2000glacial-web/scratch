@@ -445,8 +445,8 @@ func _p_reel() -> void:
 		var lv: int = game.s.lv[id]
 		var c: int = game.cost(u)
 		var i: Array = main.Shop.step(id, lv)
-		row("%s  %d/%d" % [i[0], lv, u.cost.size()], i[1], ("%d번 자물쇠 뒤" % game.need(u) if game.need(u) > game.s.locks else D.won(c)) if c > 0 else "끝", func():
-			if game.upgrade(u): again(), func(): return c > 0 and game.s.cash >= c and game.need(u) <= game.s.locks, 520)
+		row("%s  %d/%d" % [i[0], lv, u.cost.size()], i[1], D.won(c) if c > 0 else "끝", func():
+			if game.upgrade(u): again(), func(): return c > 0 and game.s.cash >= c, 520)
 
 
 ## 자동화: 긁는 기계를 켜고 끄기, 관으로 보낼 비율. 복권을 사는 것과 어디에 걸지는 늘 사람이 정한다

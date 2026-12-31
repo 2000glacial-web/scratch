@@ -1,14 +1,17 @@
 extends Node3D
-## 구석의 돈더미. 속은 언덕 하나로 채우고 겉에만 진짜 돈을 덮는다. 겉의 돈은 움직이지 않는 그림이라 수천 개를 얹어도 가볍다.
-## 가진 돈이 많을수록 언덕이 벽을 타고 올라가고 바닥을 덮는다. 크게 보이는 돈을 끌어다 기계에 넣는다
+## 돈통(moneybox.gd)에서 넘친 돈더미. 돈이 통에 다 들어가면 언덕은 없다. 속은 언덕 하나로 채우고 겉에만 진짜 돈을 덮는다. 겉의 돈은 움직이지 않는 그림이라 수천 개를 얹어도 가볍다.
+## 넘친 돈이 많을수록 언덕이 벽을 타고 올라가고 바닥을 덮는다. 크게 보이는 돈을 끌어다 기계에 넣는다
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const SPOTS: Array[int] = [4200, 1500, 1400, 1400, 1700] ## 모양마다 겉에 얹을 자리 수
 const EACH := 5 ## 모양마다 크게 보여 주는 돈의 수
-const LAST := 4.0e8 ## 이만큼 모으면 가장 큰 언덕
+const Box := preload("res://scripts/moneybox.gd")
+const LAST := 4000.0 ## 이만큼 넘치면 가장 큰 언덕 (돈의 개수)
 const EDGE := -2.35 ## 돈이 적을 때 모으는 선
 
+var box := Box.new()
+var over: Array[int] = [0, 0, 0, 0, 0] ## 통에서 넘친 돈
 var meshes := [] ## 모양마다의 그물 (money.gd와 같은 것)
 var skins: Array[ShaderMaterial] = []
 var hill_mat := ShaderMaterial.new()
@@ -18,8 +21,8 @@ var picks: Array[MeshInstance3D] = [] ## 집을 수 있는 큰 돈: 모양 k의 
 var order: Array[int] = []
 var a := 0.0 ## 언덕의 크기 0~1
 var few := 1.0
-var c := Vector2(-2.95, -2.1)
-var r := Vector2(0.42, 0.5)
+var c := Box.AT
+var r := Vector2(0.78, 0.66)
 var h := 0.1
 var slump := 0.0
 var shake := 0.0
@@ -34,6 +37,8 @@ var amount := 1.0 ## 돈의 양 설정
 
 func setup(list: Array, looks: Array) -> void:
 	meshes = list
+	add_child(box)
+	box.setup(list)
 	var g := RandomNumberGenerator.new()
 	g.seed = 11
 	for k in 5:
@@ -117,6 +122,11 @@ func setup(list: Array, looks: Array) -> void:
 		shelf.append(mi)
 
 
+## 언덕이 돈통을 덮었는지
+func buried() -> bool:
+	return height(Box.AT.x, Box.AT.y) > Box.FLOOR + Box.SIZE.y
+
+
 ## 언덕의 높이. shaders/heap.gdshaderinc와 같은 식
 func height(x: float, z: float) -> float:
 	var q := (Vector2(x, z) - c) / (r * (1.0 + 0.1 * slump))
@@ -132,8 +142,8 @@ func edge(z := -2.1) -> float:
 	return maxf(EDGE, c.x + r.x * sqrt(maxf(0.0, 1.0 - q * q)) - 0.06)
 
 
-static func size_of(cash: float) -> float:
-	return clampf(log(maxf(cash, 1.0) / 300.0) / log(LAST / 300.0), 0.0, 1.0)
+static func size_of(n: int) -> float:
+	return clampf(log(maxf(n, 1.0) / 60.0) / log(LAST / 60.0), 0.0, 1.0)
 
 
 func set_amount(q: float) -> void:
@@ -143,18 +153,21 @@ func set_amount(q: float) -> void:
 
 
 ## have에 맞춰 언덕을 부드럽게 바꾼다. now면 바로
-func draw(cash: float, have: Array, sort: bool, dt: float, now := false) -> void:
-	var to := size_of(cash)
-	var n: int = have.reduce(func(q, v): return q + v, 0)
+func draw(have: Array, sort: bool, dt: float, now := false) -> void:
+	over = box.fill(have, sort)
+	var n: int = over.reduce(func(q, v): return q + v, 0)
+	var to := size_of(n)
+	if not buried(): # 통이 묻히기 전에는 넘친 돈만 언덕에 보인다
+		have = over
 	var u := 1.0 if now else 1.0 - pow(0.08 if to < a else 0.25, dt)
 	a = lerpf(a, to, u)
 	if absf(a - to) < 0.0005:
 		a = to
 	var little := clampf(n / 60.0, 0.0, 1.0) if to <= 0.0 else 1.0 # 돈이 몇 개 없을 때는 바닥에 흩어진 만큼만
 	few = lerpf(few, little, u)
-	c = Vector2(lerpf(-2.95, -3.6, minf(1.0, a * 2.5)), -2.1)
-	r = Vector2(0.42 + 3.48 * pow(a, 1.25), 0.45 + 1.35 * a)
-	h = (0.05 + 0.09 * few if a < 0.02 else 0.14 + 0.94 * pow(a, 0.85))
+	c = Box.AT.lerp(Vector2(-3.6, -2.1), minf(1.0, a * 2.5))
+	r = Vector2(0.78 + 3.12 * pow(a, 1.25), 0.66 + 1.14 * a)
+	h = (0.02 + 0.12 * few if a < 0.02 else 0.14 + 0.94 * pow(a, 0.85))
 	slump = move_toward(slump, 0.0, dt * 0.55)
 	shake = move_toward(shake, 0.0, dt * 1.4)
 	sorted = 1.0 if sort else 0.0
@@ -184,7 +197,7 @@ func draw(cash: float, have: Array, sort: bool, dt: float, now := false) -> void
 			# 카메라 쪽 비탈에 늘어놓는다. 분류하면 모양끼리 한 줄로 모인다
 			var j: int = k * EACH + i if sort else order[k * EACH + i]
 			var ang := deg_to_rad(lerpf(-38.0, 78.0, (j / EACH + (0.5 if sort else 0.2 + 0.15 * (j % EACH))) / 5.0))
-			var far := lerpf(0.42, 0.9, ((j % EACH) + 0.5) / EACH)
+			var far := lerpf(0.42 if buried() else 0.74, 0.9, ((j % EACH) + 0.5) / EACH)
 			var x := c.x + cos(ang) * far * r.x * (1.15 if few < 0.95 else 1.0)
 			var z := c.y + sin(ang) * far * r.y * (1.15 if few < 0.95 else 1.0)
 			p.position = Vector3(x, maxf(0.0, height(x, z)) + [0.018, 0.012, 0.03, 0.04, 0.06][k], z)
@@ -294,4 +307,8 @@ func kind_at(o: Vector3, d: Vector3, far := 0.09) -> int:
 			if q < far:
 				far = q
 				best = i / EACH
+	if not buried():
+		var q := box.kind_at(o, d, far)
+		if q[0] >= 0:
+			return q[0]
 	return best

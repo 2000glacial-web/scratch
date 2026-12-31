@@ -428,7 +428,7 @@ func load_game() -> void:
 func _begin() -> void:
 	shown_cash = game.s.cash
 	game.even_heap()
-	money.show_cash(game.s.cash, game.s.heap, game.s.lv.sorter > 0, 0.0, true)
+	money.show_cash(game.s.heap, game.s.lv.sorter > 0, 0.0, true)
 	money.heap.movers.clear()
 	gaze = 0.0
 	drag = {}
@@ -1132,9 +1132,13 @@ func _process(dt: float) -> void:
 	var d: float = s.cash - shown_cash
 	shown_cash = s.cash if absf(d) < 1 else shown_cash + d * minf(1.0, dt * 6)
 	if scene_on() and lost.on == false:
-		money.heap.draw(s.cash, s.heap, s.lv.sorter > 0, dt)
+		money.heap.draw(s.heap, s.lv.sorter > 0, dt)
 	else:
-		money.show_cash(s.cash, s.heap, s.lv.sorter > 0, dt)
+		var have: Array = s.heap
+		if purse and have[purse_k] > 0: # 손에 든 하나는 통에서 뺀다
+			have = have.duplicate()
+			have[purse_k] -= 1
+		money.show_cash(have, s.lv.sorter > 0, dt)
 	thud_t -= dt
 	if thud > 0 and thud_t <= 0: # 모은 돈이 언덕에 쏟아지는 소리. 언덕이 클수록 묵직하다
 		if money.heap.a > 0.25:

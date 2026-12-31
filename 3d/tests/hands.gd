@@ -122,6 +122,12 @@ func coin(k: int) -> Vector2:
 	main.game.even_heap()
 	await wait(3)
 	var h = main.money.heap
+	if not h.buried():
+		for i in h.box.at.size():
+			if h.box.kinds[i] == k:
+				var p := at(h.box.position + h.box.at[i].origin)
+				if main.pick(p) == "heap" and main.heap_kind(p) == k:
+					return p
 	for i in h.EACH:
 		var q: MeshInstance3D = h.picks[k * h.EACH + i]
 		if q.visible:
@@ -132,6 +138,11 @@ func coin(k: int) -> Vector2:
 
 
 ## 오른쪽에서 왼쪽 구석까지 쓴다
+## 돈통에 그려진 돈의 개수
+func shown() -> Array:
+	return main.money.heap.box.layers_.map(func(m): return m.visible_instance_count)
+
+
 func sweep_floor(n: int) -> void:
 	for r in ceili(n / 4.0): # 판매기 앞에서 큰길로
 		for q in [Vector3(2.35, 0.03, -0.85), Vector3(2.1, 0.03, -0.62), Vector3(1.85, 0.03, -0.62)]:
@@ -658,6 +669,8 @@ func basic() -> void:
 	main.game.reset()
 	s.cash = 500.0; s.heap = [0, 5, 0, 0, 0]; s.floor = 300.0
 	for i in 3: main.game.collect(100.0, 1)
+	await wait(3)
+	check("돈통에 보이는 개수가 가진 개수", shown() == s.heap, "%s %s" % [shown(), s.heap])
 	check("지폐를 가져가면 지폐로 쌓임", s.heap == [0, 8, 0, 0, 0], str(s.heap))
 	# 관마다 보낼 돈
 	s.locks = 1; s.lv.feed = 2; s.cash = 50000.0; s.pot.slot = 5000.0; s.pot.push = 5000.0
@@ -667,6 +680,36 @@ func basic() -> void:
 	check("너무 크면 걸 수 있는 돈으로 낮춤", main.game.send_value("slot") == 100)
 	# 돈의 양 설정
 	main.set_amount(0)
+	# 돈통: 넣은 만큼 보이고, 하나를 들면 하나가 줄고, 넘치면 언덕
+	s.lv.sorter = 0
+	for q in [[10, 0, 0, 0, 0], [11, 0, 0, 0, 0], [40, 7, 3, 2, 1], [39, 7, 3, 2, 1], [300, 0, 0, 0, 0]]:
+		s.heap = q.duplicate(); s.cash = float(main.game.total(q))
+		await wait(3)
+		check("돈통에 %s" % [q], shown() == q and main.money.heap.over.max() == 0, str(shown()))
+	s.heap = [12, 3, 0, 0, 0]; s.cash = 420.0
+	await wait(3)
+	await click(await coin(0))
+	await wait(3)
+	check("하나를 들면 통에서 하나가 줄어듦", main.purse and shown() == [11, 3, 0, 0, 0], str(shown()))
+	await click(at(Vector3(0.3, 0.755, -0.2)))
+	await wait(3)
+	check("내려놓으면 다시 돌아옴", not main.purse and shown() == [12, 3, 0, 0, 0], str(shown()))
+	s.heap = [500, 0, 0, 0, 0]; s.cash = 5000.0
+	await wait(3)
+	check("가득 차면 넘쳐서 언덕", shown()[0] == 320 and main.money.heap.over[0] == 180, "%s %s" % [shown(), main.money.heap.over])
+	s.lv.sorter = 1
+	s.heap = [35, 32, 28, 22, 9]; s.cash = float(main.game.total(s.heap))
+	await wait(3)
+	check("분류해도 개수 그대로", shown() == [35, 32, 28, 22, 9], str(shown()))
+	s.lv.sorter = 0
+	# 자물쇠와 상관없이 사기: 잠긴 기계의 관도 사지고, 기계가 열릴 때까지는 돈이 안 들어간다
+	s.merge({locks = 0, cash = 60000.0, debt = 0.0}, true); s.lv.feed = 1; s.share.push = 50; s.pot.push = 0.0
+	check("잠긴 기계의 관도 살 수 있음", main.game.upgrade(D.UP.filter(func(q): return q.id == "feed")[0]) and s.lv.feed == 2 and s.cash == 10000.0)
+	check("열리기 전에는 돈을 안 떼어 감", not main.game.sharing("push"))
+	s.locks = 1
+	check("열리면 그때부터 움직임", main.game.sharing("push"))
+	for id in main.shop.FRONT + main.shop.REAR:
+		if "자물쇠" in main.shop.info(id)[1]: check("상점은 모두 가격으로", false, id)
 	check("돈의 양 줄이기", main.money.most == 110 and main.money.heap.layers_[0].visible_instance_count == 1680)
 	main.set_amount(2)
 	# 크레인: 자리마다 놓은 돈을 치우는지

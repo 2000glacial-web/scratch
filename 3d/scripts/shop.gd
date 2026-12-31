@@ -496,8 +496,6 @@ func info(id: String) -> Array:
 		var f := D.food(id)
 		return [f.n, D.won(game.food_price(id)), s.cash >= game.food_price(id), "배를 %d 채워요. 음식 칸 %d/%d" % [f.full, s.bag.size(), D.BAG]]
 	if id == "reel":
-		if s.locks < 1:
-			return ["슬롯 부품", "1번 자물쇠 뒤", false, "탈출문의 1번 자물쇠를 풀면 살 수 있어요"]
 		return ["슬롯 부품", "눌러서 보기", true, "그림, 만능 그림, 붙잡기, 겹줄, 도깨비 게이지"]
 	var u: Dictionary = D.UP.filter(func(q): return q.id == id)[0]
 	var lv: int = s.lv[id]
@@ -532,8 +530,6 @@ func info(id: String) -> Array:
 				note = "더 빨라져요"
 	if c < 0:
 		return [u.n, "다 샀어요", false, "더 살 것이 없어요"]
-	if game.need(u) > s.locks:
-		return [name_, "%d번 자물쇠 뒤" % game.need(u), false, "탈출문의 %d번 자물쇠를 풀면 살 수 있어요 (%s)" % [game.need(u), D.won(c)]]
 	return [name_, D.won(c), s.cash >= c, note]
 
 

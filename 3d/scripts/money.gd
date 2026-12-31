@@ -81,6 +81,7 @@ func _ready() -> void:
 	var tape := K.flat(Color(0.75, 0.55, 0.08), 0.0, 0.9)
 	line = K.box(self, Vector3(0.05, 0.004, 1.15), tape, Vector3(Heap.EDGE, 0.003, -2.2))
 	K.spot(self, "heap", Vector3(1.2, 0.34, 1.0), Vector3(Heap.EDGE - 0.65, 0.12, -2.0))
+	K.spot(self, "heap", Heap.Box.SIZE + Vector3(0, 0.12, 0), Vector3(Heap.Box.AT.x, 0.25, Heap.Box.AT.y))
 	K.spot(self, "floor", Vector3(9, 0.02, 2.1), Vector3(0, -0.01, -2.2))
 	K.spot(self, "floor", Vector3(1.2, 0.02, 1.1), Vector3(2.0, -0.01, -0.85)) # 판매기 앞
 	# 빗자루
@@ -94,8 +95,8 @@ func _ready() -> void:
 
 
 ## 돈더미 그리기. 떨어진 돈이 없는 구석의 선은 언덕에 묻히면 숨긴다
-func show_cash(v: float, have: Array, sort: bool, dt: float, now := false) -> void:
-	heap.draw(v, have, sort, dt, now)
+func show_cash(have: Array, sort: bool, dt: float, now := false) -> void:
+	heap.draw(have, sort, dt, now)
 	line.visible = heap.edge() <= Heap.EDGE
 
 
@@ -175,7 +176,6 @@ func _drop(k: int, at: Vector3, wait: float, dir: Vector3) -> void:
 	b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-6, 6), randf_range(-12, 12))
 
 
-## 빗자루로 쓸기: 둘레의 돈이 손을 따라 함께 밀려간다
 ## 빗자루 솔이 닿는 돈을 민다. size는 빗자루의 배율. 솔 길이만큼 넓고 앞뒤로는 좁다
 func sweep(p: Vector3, vel: Vector3, size: float) -> void:
 	var along := Vector2(cos(TURN), -sin(TURN))
@@ -254,7 +254,11 @@ func _take(b: RigidBody3D) -> void:
 	var to := Vector3(heap.c.x + heap.r.x * randf_range(0.1, 0.6), 0, b.position.z * 0.6 + heap.c.y * 0.4)
 	to.x = minf(to.x, b.position.x - 0.1)
 	to.y = maxf(0.0, heap.height(to.x, to.z)) + 0.04
-	flying.append([b, b.position, to, 0.0])
+	var hop := 0.05
+	if heap.a <= 0.0 and not heap.box.full(): # 돈통 턱을 넘어 안으로
+		to = heap.box.landing()
+		hop = 0.5
+	flying.append([b, b.position, to, 0.0, hop])
 
 
 func _physics_process(dt: float) -> void:
@@ -291,9 +295,9 @@ func _physics_process(dt: float) -> void:
 			_clink(b)
 	for i in range(flying.size() - 1, -1, -1):
 		var f: Array = flying[i]
-		f[3] += dt * 3.2
+		f[3] += dt * (3.2 if f[4] < 0.1 else 2.2)
 		var u := minf(1.0, f[3])
-		f[0].position = f[1].lerp(f[2], u) + Vector3(0, sin(u * PI) * 0.05, 0)
+		f[0].position = f[1].lerp(f[2], u) + Vector3(0, sin(u * PI) * f[4], 0)
 		if u >= 1.0:
 			var v: float = f[0].get_meta("v")
 			var k: int = f[0].get_meta("k")

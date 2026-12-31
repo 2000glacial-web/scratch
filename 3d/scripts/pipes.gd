@@ -7,7 +7,7 @@ const D := preload("res://scripts/data.gd")
 const R := 0.062 ## 관 반지름
 const Y := 2.56
 const Z := -2.5
-const X0 := -3.5 ## 돈더미에서 올라가는 자리
+const X0 := -3.32 ## 돈더미에서 올라가는 자리
 
 var game: RefCounted
 var machines: Node3D
@@ -32,8 +32,8 @@ func _ready() -> void:
 	glass.emission = Color(0.35, 0.6, 0.62)
 	glass.emission_energy_multiplier = 0.12
 	add_child(main_)
-	_tube(main_, Vector3(X0, 0.12, Z), Vector3(X0, Y, Z), glass)
-	K.cyl(main_, 0.2, 0.2, K.tex("amber", 2.0, 0.5, 0.5), Vector3(X0 + 0.05, 0.16, Z), Vector3.ZERO, 0.08, 12) # 돈을 빨아들이는 나팔
+	_tube(main_, Vector3(X0, 0.3, Z + 0.06), Vector3(X0, Y, Z), glass)
+	K.cyl(main_, 0.1, 0.12, K.tex("amber", 2.0, 0.5, 0.5), Vector3(X0, 0.34, Z + 0.06), Vector3.ZERO, 0.07, 12) # 돈을 빨아들이는 나팔
 	var from := Vector3(X0, Y, Z)
 	_elbow(main_, from)
 	for m in D.PLAY:

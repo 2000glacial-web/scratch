@@ -10,6 +10,7 @@ var rng_token := 1.0 / 20.0
 func _look() -> void:
 	super._look()
 	spout.visible = false
+	steady = true # 이 시험판은 옛 박자로 잰 것
 	coins.instance_count = 0 # 공짜 판에서 온 동전은 푸르게 물들인다
 	coins.use_colors = true
 	coins.instance_count = 640

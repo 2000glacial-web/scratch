@@ -61,7 +61,12 @@ const TOWER_R := 0.174     # 탑 가운데에서 동전 가운데까지 (이웃 
 const REST := 9.0          # 마지막 동전을 넣고 더 도는 시간
 const MAX_BODIES := 330
 
-var pt := 0.0              # 밀판 시간
+var pt := 0.0              # 밀판 시간 (박자가 늘 같을 때만)
+var steady := false        # 박자를 늘 같게 (옛 시험판과 비교용)
+# 한 번 갈 때마다 빠르기와 머무는 시간이 달라지는 움직임. 다음 움직임은 끝에 닿았을 때만 정해요 (누르는 것과 상관없이)
+var plate := {a = 0.0, b = 1.0, t = 0.0, T = PUSH_T / 2, rest = 0.0}   # 0 뒤, 1 앞
+var spray := {a = 0.0, b = 1.0, t = 0.0, T = SWING_T / 4, rest = 0.0}  # -1 왼쪽 끝, 1 오른쪽 끝
+var _beat := RandomNumberGenerator.new()
 var retry := 0.0           # 보상 놓을 자리가 없으면 조금 뒤에 다시
 var reward_i := 0          # 다음 보상 차례
 var running := false
@@ -216,11 +221,47 @@ func count(kind := "") -> int:
 	return _discs.values().filter(func(d): return d["kind"] == kind).size()
 
 
+## 부드럽게 출발해서 부드럽게 멈춰요
+static func along(m: Dictionary) -> float:
+	return lerpf(m.a, m.b, 0.5 - 0.5 * cos(PI * clampf(m.t / m.T, 0.0, 1.0)))
+
+
+## 끝에 닿았으면 다음 움직임을 정해요
+func _next_plate() -> void:
+	plate.a = plate.b
+	plate.b = 0.0 if plate.a > 0.5 else 1.0 if _beat.randf() < 0.8 else _beat.randf_range(0.65, 0.9)
+	plate.t = 0.0
+	plate.T = PUSH_T / 2 * _beat.randf_range(0.62, 1.4) * maxf(0.75, absf(plate.b - plate.a))
+	plate.rest = _beat.randf_range(0.2, 0.8) if _beat.randf() < 0.25 else 0.0
+
+
+func _next_spray() -> void:
+	var way := -signf(spray.b)
+	spray.a = spray.b
+	spray.b = way * (1.0 if _beat.randf() < 0.7 else _beat.randf_range(0.25, 0.85))
+	spray.t = 0.0
+	spray.T = SWING_T / 2 * _beat.randf_range(0.65, 1.45) * maxf(0.5, absf(spray.b - spray.a) / 2.0)
+	spray.rest = _beat.randf_range(0.15, 0.5) if _beat.randf() < 0.2 else 0.0
+
+
+## 한 걸음 가고, 끝에 닿았는지 알려 줘요
+static func _go(m: Dictionary, dt: float) -> bool:
+	if m.rest > 0.0:
+		m.rest -= dt
+		return false
+	m.t += dt
+	return m.t >= m.T
+
+
 func _face() -> float:
+	if not steady:
+		return PF0 + STROKE * along(plate)
 	return PF0 + STROKE * (0.5 - 0.5 * cos(TAU * pt / PUSH_T))
 
 
 func drop_x() -> float:
+	if not steady:
+		return SWING * along(spray)
 	return SWING * sin(TAU * _sw / SWING_T)
 
 
@@ -261,6 +302,8 @@ func _physics_process(dt: float) -> void:
 		return
 	var p: Dictionary = game.pusher
 	_cool -= dt
+	if _go(spray, dt): # 쉬는 동안에도 움직여서, 첫 동전부터 자리를 고를 수 있어요
+		_next_spray()
 	if p.q > 0 or p.prize > 0 or not _lift.is_empty():
 		_since_drop = 0.0
 	p.live = _since_drop < REST
@@ -280,7 +323,10 @@ func _physics_process(dt: float) -> void:
 
 ## 한 걸음: 밀판을 움직이고(더미는 물리 엔진이 민다), 넘어간 걸 세고, 보상을 내린다
 func step(delta: float) -> void:
-	pt = fmod(pt + delta * lerpf(1.0, game.pace() if game else 1.0, 0.5), PUSH_T)
+	var beat := delta * lerpf(1.0, game.pace() if game else 1.0, 0.5)
+	pt = fmod(pt + beat, PUSH_T)
+	if _go(plate, beat):
+		_next_plate()
 	_push.position.z = _face()
 	_since_drop += delta
 	_fx_t -= delta
@@ -596,7 +642,7 @@ func save_state(force := false) -> Dictionary:
 	var tw := []
 	for t in _towers:
 		tw.append([(t["ids"] as Array).duplicate(), (t["body"] as Node3D).transform])
-	return {"discs": ds, "towers": tw, "next": _next, "pt": pt, "reward_i": reward_i}
+	return {"discs": ds, "towers": tw, "next": _next, "pt": pt, "plate": plate.duplicate(), "reward_i": reward_i}
 
 
 func load_state(st: Dictionary) -> bool:
@@ -615,6 +661,12 @@ func load_state(st: Dictionary) -> bool:
 			_stand(t[0], (t[1] as Transform3D).orthonormalized())
 	_next = maxi(_next, int(st.get("next", 0)))
 	pt = float(st.get("pt", 0.0))
+	var pl = st.get("plate")
+	if pl is Dictionary and ["a", "b", "t", "T", "rest"].all(func(q): return pl.get(q) is float and is_finite(pl[q])) and pl.T > 0.1:
+		plate = {a = clampf(pl.a, 0.0, 1.0), b = clampf(pl.b, 0.0, 1.0), t = clampf(pl.t, 0.0, pl.T), T = minf(pl.T, 9.0), rest = clampf(pl.rest, 0.0, 1.0)}
+	else: # 예전 저장: 있던 자리에서 이어서
+		var out := pt < PUSH_T / 2
+		plate = {a = 0.0 if out else 1.0, b = 1.0 if out else 0.0, t = fmod(pt, PUSH_T / 2), T = PUSH_T / 2, rest = 0.0}
 	reward_i = int(st.get("reward_i", 0))
 	_push.position.z = _face()
 	return true

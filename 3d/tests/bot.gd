@@ -101,7 +101,7 @@ func one(how: String, r: int) -> Dictionary:
 			continue
 		for u in D.UP: # 살 만한 것부터: 가진 돈의 절반을 넘지 않고, 자물쇠 값의 40%보다 싼 것
 			var q := g.cost(u)
-			if q > 0 and g.need(u) <= s.locks and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.rat) and not (u.id == "pins" and s.locks < 4):
+			if q > 0 and useful(g, u) and (s.cash >= q * 2.0 or (s.locks == 0 and s.cash >= q + 30)) and q < c * 0.4 and (how != "slot" or u.id != "brush") and not (how == "cash" and u.id.begins_with("s_")) and not (u.id == "band" and s.lv.rat) and not (u.id == "pins" and s.locks < 4):
 				g.upgrade(u)
 				log_.append("%s%d@%d" % [u.id, s.lv[u.id], s.t / 60])
 				break
@@ -130,3 +130,12 @@ func times(how: String, runs: int, first := 0) -> void:
 			print("LOG ", " ".join(o.log))
 			for q in o.inc:
 				print("LOG 번 돈 ", q)
+
+
+## 아직 안 열린 기계의 물건은 살 수는 있어도 사지 않는다
+func useful(g, u: Dictionary) -> bool:
+	match u.id:
+		"feed": return g.opened(D.FEED_ORDER[mini(g.s.lv.feed, D.FEED_ORDER.size() - 1)])
+		"pins": return g.opened("plinko")
+		"bot": return g.opened("stock")
+	return true

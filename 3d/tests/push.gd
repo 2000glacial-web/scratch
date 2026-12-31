@@ -16,6 +16,9 @@ func run() -> void:
 	var p = load("res://scripts/pusher.gd").new()
 	p.game = g
 	p.vol = 0.0
+	p.steady = a.size() > 3 and a[3] == "old"
+	var aim: String = a[4] if a.size() > 4 else "" # mid: 가운데에서만, front/back: 가운데이면서 밀판이 앞/뒤일 때만, edge: 양 끝에서만
+	var hist := [0, 0, 0, 0, 0, 0, 0]
 	p.coin_won.connect(g.coins_fell)
 	g.s.cash = 1e12
 	g.s.locks = 1
@@ -33,7 +36,11 @@ func run() -> void:
 		ticks += 1
 		g.step(1 / 60.0)
 		t += 1 / 60.0
-		if t >= gap and g.feed("push"):
+		var mid: bool = absf(p.drop_x()) < 0.45
+		var out: float = (p._face() - p.PF0) / p.STROKE
+		var ok: bool = {"": true, "mid": mid, "front": mid and out > 0.8, "back": mid and out < 0.2, "edge": absf(p.drop_x()) > 0.85}[aim]
+		if ok and t >= gap * (randf_range(0.7, 1.3) if aim == "" else 1.0) and g.feed("push"):
+			hist[clampi(int((p.drop_x() / p.SWING + 1.0) * 3.5), 0, 6)] += 1
 			t = 0.0
 			fed += 1
 			if fed == 10:
@@ -44,5 +51,6 @@ func run() -> void:
 				low = mini(low, p._discs.size())
 				high = maxi(high, p._discs.size())
 				print("%d개: 회수 %.3f  잃음 %.3f  판 위 %d  탑 %d" % [fed, p.stat.won / float(maxi(1, fed - 60)), p.stat.lost / float(maxi(1, fed - 60)), p._discs.size(), p._towers.size()])
+	print("떨어진 자리(왼쪽부터) ", hist)
 	print("틱 %.2fms  물체 %d~%d" % [(Time.get_ticks_msec() - t0) / float(ticks), low, high])
 	quit()

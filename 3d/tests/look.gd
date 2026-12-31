@@ -95,7 +95,7 @@ func run() -> void:
 				rich(2)
 				main.game.s.cash = 10100000.0
 				main.game.even_heap()
-				main.money.show_cash(main.game.s.cash, main.game.s.heap, false, 0.0, true)
+				main.money.show_cash(main.game.s.heap, false, 0.0, true)
 				await wait(20)
 				main.game.unlock()
 				for k in 6:
@@ -121,7 +121,7 @@ func run() -> void:
 				main.game.s.cash = 60000.0
 				main.game.s.heap = [90, 121, 27, 2, 0]
 				main.game.s.cash = float(main.game.total(main.game.s.heap))
-				main.money.show_cash(main.game.s.cash, main.game.s.heap, false, 0.0, true)
+				main.money.show_cash(main.game.s.heap, false, 0.0, true)
 				main.purse = true
 				main.purse_k = 2
 				main.mouse = main.cam.unproject_position(Vector3(1.2, 1.2, -2.6))
@@ -223,6 +223,20 @@ func run() -> void:
 				for k in 9:
 					await wait([20, 120, 90, 60, 50, 60, 100, 130, 150][k])
 					await shot("ending_%d" % k)
+			"box": # 돈통: 적을 때, 섞인 때, 가득 찼을 때, 막 넘쳤을 때, 분류한 때
+				rich(1)
+				await wait(200)
+				main.money.clear()
+				main.look(0)
+				var n_ := 0
+				for q in [[12, 0, 0, 0, 0], [60, 25, 6, 0, 0], [318, 0, 0, 0, 0], [345, 0, 0, 0, 0], [80, 60, 14, 7, 4], [35, 32, 28, 22, 9]]:
+					main.game.s.heap = q
+					main.game.s.lv.sorter = 1 if n_ == 5 else 0
+					main.game.s.cash = float(main.game.total(q))
+					main.money.show_cash(q, n_ == 5, 0.0, true)
+					await wait(20)
+					await shot("box_%d" % n_)
+					n_ += 1
 			"heap": # 돈더미가 자라는 모습
 				rich(4)
 				main.game.s.lv.merge({feed = 4, crane = 3, rat = 0}, true)
@@ -236,7 +250,7 @@ func run() -> void:
 					main.game.s.cash = q[1]
 					main.game.s.lv.sorter = 1 if q[0] == "6" else 0
 					main.game.even_heap()
-					main.money.show_cash(main.game.s.cash, main.game.s.heap, q[0] == "6", 0.0, true)
+					main.money.show_cash(main.game.s.heap, q[0] == "6", 0.0, true)
 					await wait(30)
 					await shot("heap_" + q[0])
 			"chute": # 판매기 앞으로 돈이 나오는 모습

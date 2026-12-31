@@ -286,11 +286,6 @@ func cost(u: Dictionary) -> int:
 	return u.cost[s.lv[u.id]] if s.lv[u.id] < u.cost.size() else -1
 
 
-## 다음 단계를 사려면 먼저 풀어야 하는 자물쇠 수
-func need(u: Dictionary) -> int:
-	return u.need[s.lv[u.id]] if s.lv[u.id] < u.need.size() else 0
-
-
 ## 구슬 판의 지금 배수
 func way() -> Dictionary:
 	return D.PIN[s.lv.pins] if s.lv.pins < 3 else D.RISK[s.risk if s.lv.pins > 3 else 1]
@@ -632,13 +627,19 @@ func take_pot() -> void:
 	sfx.emit("cash")
 
 
+## 아직 안 열린 기계의 물건을 샀을 때 덧붙이는 말. 산 것은 그대로 두고, 기계가 열리면 그때부터 쓰인다
+func _later(id: String) -> String:
+	var m := ""
+	match id:
+		"feed": m = D.FEED_ORDER[mini(s.lv.feed, D.FEED_ORDER.size()) - 1]
+		"pins": m = "plinko"
+		"bot": m = "stock"
+	return "" if m == "" or opened(m) else "\n%s 기계가 아직 잠겨 있어서, 열리면 그때부터 움직여요" % D.M[m].n
+
+
 func upgrade(u: Dictionary) -> bool:
 	var c := cost(u)
 	if c < 0:
-		return false
-	if need(u) > s.locks:
-		_say("탈출문의 %d번 자물쇠를 풀면 살 수 있어요" % need(u))
-		sfx.emit("no")
 		return false
 	if s.cash < c:
 		_say("돈이 모자라요")
@@ -649,7 +650,7 @@ func upgrade(u: Dictionary) -> bool:
 	if u.id == "size":
 		s.sz = s.lv.size
 	sfx.emit("big")
-	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s짜리 복권을 팔아요. 초록 기계의 화면을 누르면 크기를 바꿔요" % D.won(D.SIZE[s.lv.size]), band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈더미가 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요", bot = "매매기가 주식을 사고팔아요. 맡길 돈은 '자동화'에서 정해요"}.get(u.id, u.n + " 설치!"), 6)
+	_say({brush = D.BRUSH_NAME[s.lv.brush] + "로 바꿨어요. " + D.BRUSH_NOTE[s.lv.brush], size = "이제 %s짜리 복권을 팔아요. 초록 기계의 화면을 누르면 크기를 바꿔요" % D.won(D.SIZE[s.lv.size]), band = "이제 쌓아 둔 복권을 한꺼번에 집어서 팔아요", broom = "이제 한 번에 더 넓게 쓸어요", crane = ["", "크레인이 초록 기계 앞과 앞줄을 맡아요. 나머지는 빗자루로 쓸어 주세요", "이제 가운데 줄도 맡아요. 뒷줄만 남았어요", "세 대가 바닥을 모두 맡아요. 이제 쓸지 않아도 돼요"][s.lv.crane], sorter = "이제 돈더미가 종류별로 나뉘고, 넘치는 작은 돈은 큰돈으로 바뀌어요", rat = "생쥐가 긁은 복권을 물어 가서 팔아요", scratch = "긁는 기계가 사 둔 복권을 대신 긁어요. 복권은 직접 사 두세요", feed = "동전 관을 이었어요. 보낼 비율은 '자동화'에서 정해요" if s.lv.feed <= D.FEED_ORDER.size() else "관을 지나는 동전이 더 빨라졌어요", bot = "매매기가 주식을 사고팔아요. 맡길 돈은 '자동화'에서 정해요"}.get(u.id, u.n + " 설치!") + _later(u.id), 6)
 	bought.emit(u.id)
 	return true
 
