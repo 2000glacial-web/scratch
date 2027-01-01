@@ -12,7 +12,7 @@ t('가게 이동만 배수를 없앰',()=>{const S=st([],{mult:3,fever:2,m:1e6})
 t('주머니: 5장, 서로 다른 카드, 팩이 없을 때만',()=>{const S=st();S.inv.fill(2);for(let c=0;c<5;c++)A(L.pin(S,c));A(!L.pin(S,5));A(!L.pin(S,0));S.packs.push(pk(0));A(!L.unpin(S,0));S.packs=[];A(L.unpin(S,0));S.packs.push(pk(0));A(!L.pin(S,6))});
 t('꽂은 마지막 1장은 못 씀',()=>{const S=st([0,4,8,12]);A.equal(L.handCards(L.HANDS[3],L.freeInv(S)),null);A.equal(L.free(S,0),0);S.inv[0]=3;A.equal(L.handCards(L.HANDS[0],L.freeInv(S)),null);S.inv[0]=4;A(L.handCards(L.HANDS[0],L.freeInv(S)))});
 t('0 딱지벌레',()=>{const S=st([0]);op(S,0);A.equal(S.mult,1.23);for(let i=0;i<20;i++)op(S,0);A.equal(S.mult,4)});
-t('1 종이배오리',()=>{const S=st([1],{mult:2.6,fever:2});L.goShop(S);A.equal(S.mult,2.6);A.equal(S.fever,0)});
+t('1 종이배오리',()=>{const S=st([1],{mult:2.6});L.goShop(S);A.equal(S.mult,2.6);S.fever=2;L.goShop(S);A.equal(S.mult,1);A.equal(S.fever,0)});
 t('2 가오리연',()=>{const S=st([2]);op(S,1);A.equal(S.fever,4)});
 t('3 천장학',()=>{const S=st([3],{mult:3,fever:1});op(S,0);A.equal(S.mult,1.5)});
 t('4 병뚜껑게',()=>{const S=st([4]);const m=S.m;L.goShop(S);A.equal(S.m,m)});

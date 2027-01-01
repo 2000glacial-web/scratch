@@ -51,7 +51,7 @@ function handCards(h,inv,spare){const m=spare?1:0;
  return best===null?null:[best,best,best]}
 const mkQuirk=()=>{const o=shuffle([{f:0,v:0},{f:0,v:1},{f:1,v:0},{f:1,v:1}]);return o.slice(0,3)};
 // ── 꽂는 카드 (주머니) ──
-const FX=['꽝마다 오르는 배수가 0.03 더 올라요','다른 가게로 가도 배수를 잃지 않아요 (피버는 끝나요)','피버가 3팩에서 4팩으로 늘어요','피버가 끝나도 올린 배수의 4분의 1이 남아요',
+const FX=['꽝마다 오르는 배수가 0.03 더 올라요','다른 가게로 가도 배수를 잃지 않아요. 단, 피버 중에 옮기면 배수도 잃어요','피버가 3팩에서 4팩으로 늘어요','피버가 끝나도 올린 배수의 4분의 1이 남아요',
  '다른 가게 가기가 공짜예요','저울 오차가 절반으로 줄어요','탐지기가 꽝 팩에는 절대 안 울려요','새 상자를 사면 당첨 팩 2개에 표시가 있어요',
  '꽝을 3번 연속 뜯을 때마다 300원을 받아요','상자 값이 1,500원 싸져요','새 상자를 사면 꽝 팩 5개에 표시가 있어요','새 상자마다 50% 확률로 반짝 1장이 대박으로 바뀌어요. 대신 탐지기를 쓸 수 없어요',
  '꽝을 뜯을 때마다 50원을 받아요','안 뜯고 파는 값이 20% 올라요','족보 상금이 10% 올라요','대박 카드의 배수 상금이 30% 올라요'];
@@ -77,7 +77,7 @@ function openPack(S,p){ // 팩 하나를 뜯는다. 화면에 보여 줄 내용�
 // ── 가게 ──
 const busCost=S=>has(S,4)?0:CFG.bus, boxCost=S=>CFG.box-(has(S,9)?1500:0);
 const moveDay=S=>{S.hot=(S.hot+1+Math.floor(R()*3))%4};
-function goShop(S){if(S.m<busCost(S))return false;S.m-=busCost(S);if(!has(S,1))S.mult=1;S.fever=0;S.duds=0;
+function goShop(S){if(S.m<busCost(S))return false;S.m-=busCost(S);if(!has(S,1)||S.fever)S.mult=1;S.fever=0;S.duds=0;
  S.shelf=mkShelf(S.q);S.peek=0;S.bl=Math.floor(R()*3);moveDay(S);return true}
 function buyBox(S){if(S.m<boxCost(S))return false;S.m-=boxCost(S);const b=mkBox(S.q,S.bl,has(S,11)&&R()<.5);
  if(has(S,7))shuffle(b.filter(p=>p.kind)).slice(0,2).forEach(p=>p.mark=1);
