@@ -594,9 +594,13 @@ func _slide(d: Vector2) -> void:
 	sound.scratch(clampf(fling.length() * 12.0, 0.0, 0.5))
 	var c := cards[turn]
 	d.y = maxf(d.y, -0.03)
-	c.position = Vector3(d.x, 0.045 + d.y + absf(d.x) * 0.06, -NEAR + 0.006)
 	c.rotation = Vector3(d.y * 1.2, d.x * 0.9, -d.x * 1.1)
+	c.position = Vector3(d.x, 0.045 + d.y + absf(d.x) * 0.06, -NEAR + 0.004 + _lift(c.rotation))
 	if absf(d.x) > 0.15 or d.y > 0.14: flip(d)
+
+
+## 기운 카드의 모서리가 뒤 카드를 뚫지 않을 만큼 앞으로
+func _lift(r: Vector3) -> float: return BIG * (0.125 * absf(sin(r.y)) + 0.175 * absf(sin(r.x)))
 
 
 ## 맨 앞 카드를 dir 쪽으로 넘긴다
@@ -609,7 +613,7 @@ func flip(dir: Vector2) -> void:
 	var k := turn
 	turn += 1
 	dir = dir.normalized() if dir.length() > 0.001 else Vector2.RIGHT
-	var away := Vector3(dir.x * 0.42, 0.045 + maxf(dir.y, 0.1) * 0.3, -NEAR + 0.01)
+	var away := Vector3(dir.x * 0.42, 0.045 + maxf(dir.y, 0.1) * 0.3, -NEAR + 0.01 + _lift(Vector3(dir.y * 0.4, dir.x * 0.7, 0)))
 	var side := Vector3(-0.505 + (k % 3) * 0.097, 0.135 - (k / 3) * 0.137, -NEAR)
 	var tw := create_tween()
 	tw.tween_property(c, "position", away, 0.13).set_ease(Tween.EASE_OUT)

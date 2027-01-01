@@ -112,7 +112,7 @@ func run() -> void:
 					await wait(2)
 				if w.begins_with("drag"):
 					await wait(8)
-					main._slide(Vector2(0.085, 0.04))
+					main._slide(Vector2(0.085, 0.04) if w != "dragup" else Vector2(0.01, 0.12))
 					await wait(4)
 				else: await wait(30 if w.begins_with("best") else 50)
 		await shot(w)
