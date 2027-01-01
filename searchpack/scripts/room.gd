@@ -1,10 +1,10 @@
 extends Node3D
-## 밤의 작은 문방구: 방, 노란 진열대, 내 테이블, 왼쪽 카드첩 벽, 오른쪽 도구 진열장, 그리고 빛
+## 밤의 작은 카드 가게: 방, 고리마다 팩이 줄줄이 걸린 타공판, 내 테이블, 왼쪽 카드첩 벽, 오른쪽 도구 진열장, 그리고 빛
 
 const K := preload("res://scripts/kit.gd")
 const D := preload("res://scripts/data.gd")
 const Card := preload("res://scripts/card.gd")
-const Figure := preload("res://scripts/figure.gd")
+const Pack := preload("res://scripts/pack.gd")
 const TOP := 2.75
 const HALF := 2.75
 const BACK := -2.1
@@ -15,6 +15,7 @@ const CHUTE := Vector3(1.13, 1.17 + DROP, -1.38) ## 돈이 나오는 곳
 const SLOT := Vector3(1.13, 1.33 + DROP, -1.45) ## 팩과 카드를 사 가는 구멍
 const BOX_AT := Vector3(1.13, 1.655 + DROP, -1.62)
 const WAIT := Vector3(1.05, TABLE + 0.08, 0.17) ## 테이블에 못 올린 팩이 기다리는 상자
+const HUNG := 0.92 ## 벽에 걸린 팩의 크기
 const DUPS := Vector3(0.99, TABLE + 0.004, -0.27)
 
 var env := Environment.new()
@@ -29,16 +30,24 @@ var t := 0.0
 var shutter: MeshInstance3D
 var shut := 0.0
 var hot_text: Label3D
-var hot_cards: Array[Node3D] = []
 var new_box := Node3D.new()
 var box_name: Label3D
+var bus_text: Label3D
+var bus_lose: Label3D
+var stock: Array[MultiMeshInstance3D] = [] ## 줄마다 뒤에 걸린 팩과 걸이 종이
+var row_mult: Array[Label3D] = []
+var row_plate: Array[MeshInstance3D] = []
+var nums: Array[Label3D] = []
+var pockets := []
+var pocket_text: Label3D
+var fever := 0.0
+var fever_on := false
 var wait_box := Node3D.new()
 var wait_text: Label3D
 var dup_node := Node3D.new()
 var dup_text: Label3D
 var album: Array[Node3D] = []
 var counts: Array[Label3D] = []
-var figures: Array[Node3D] = []
 var posters := [] ## 족보 한 줄씩
 var tool_slots := {}
 var notes := {}
@@ -85,40 +94,97 @@ func _plate(p: Node3D, text: String, size: Vector2, at: Vector3, px := 0.07, bg 
 	return K.label(p, text, px, ink, at + Vector3(0, 0, 0.011))
 
 
+## i번째 고리의 앞에서 k번째 팩이 걸리는 자리
+static func hang(i: int, k: float) -> Transform3D:
+	var yaw: float = [-0.1, -0.14, -0.19, -0.24, -0.3][i % D.ROW]
+	var far := 0.40 - k * 0.062
+	var at := Vector3(-0.87 + (i % D.ROW) * 0.332 + 0.4 * sin(-yaw), 0.925 + (i / D.ROW) * 0.455, FRONT - 0.46)
+	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * HUNG), at + Vector3(sin(yaw) * far, far * 0.03 - Pack.HOLE * HUNG, cos(yaw) * far))
+
+
 func _stall() -> void:
 	var yel := K.tex("yellow", 1.2, 0.0, 0.6)
 	var wood := K.tex("wood", 1.0, 0.0, 0.7)
-	var red := K.tex("red", 1.5, 0.1, 0.6)
 	var n := Node3D.new()
 	n.position.y = DROP
 	add_child(n)
-	# 받침과 뒤판
-	K.box(n, Vector3(3.14, 0.86, 0.5), yel, Vector3(0.06, 0.43, FRONT - 0.25))
-	K.box(n, Vector3(3.14, 0.05, 0.56), wood, Vector3(0.06, 0.865, FRONT - 0.25))
-	K.box(n, Vector3(3.14, 1.5, 0.04), K.tex("blue", 1.0, 0.0, 0.8, Color(0.8, 0.95, 1.5)), Vector3(0.06, 1.55, FRONT - 0.48))
+	# 받침. 왼쪽은 타공판이 아래까지 내려온다
+	K.box(n, Vector3(2.16, 0.72, 0.5), yel, Vector3(-0.43, 0.36, FRONT - 0.25))
+	K.box(n, Vector3(2.16, 0.04, 0.54), wood, Vector3(-0.43, 0.74, FRONT - 0.25))
+	K.box(n, Vector3(1.0, 0.86, 0.5), yel, Vector3(1.14, 0.43, FRONT - 0.25))
+	K.box(n, Vector3(1.0, 0.05, 0.56), wood, Vector3(1.14, 0.865, FRONT - 0.25))
+	K.box(n, Vector3(1.0, 1.5, 0.04), K.tex("blue", 1.0, 0.0, 0.8, Color(0.8, 0.95, 1.5)), Vector3(1.14, 1.6, FRONT - 0.48))
 	for x in [-1.5, 0.66, 1.62]:
-		K.box(n, Vector3(0.05, 1.46, 0.5), yel, Vector3(x, 1.57, FRONT - 0.25))
-	K.box(n, Vector3(2.12, 0.035, 0.34), yel, Vector3(-0.42, 1.44, FRONT - 0.3)) # 위 선반
-	K.box(n, Vector3(2.12, 0.05, 0.02), red, Vector3(-0.42, 1.435, FRONT - 0.13))
-	K.box(n, Vector3(2.12, 0.05, 0.02), red, Vector3(-0.42, 0.895, FRONT - 0.06))
+		K.box(n, Vector3(0.05, 1.66, 0.5), yel, Vector3(x, 1.56, FRONT - 0.25))
 	K.box(n, Vector3(0.94, 0.035, 0.44), yel, Vector3(1.14, 1.47, FRONT - 0.22)) # 상자 선반
-	K.box(n, Vector3(3.2, 0.05, 0.56), yel, Vector3(0.06, 2.27, FRONT - 0.24))
-	_awning(n, 3.3, Vector3(0.06, 2.33, FRONT - 0.14))
+	K.box(n, Vector3(3.2, 0.05, 0.56), yel, Vector3(0.06, 2.39, FRONT - 0.24))
+	_awning(n, 3.3, Vector3(0.06, 2.45, FRONT - 0.14))
+	# 검은 타공판과 고리
+	var peg := StandardMaterial3D.new()
+	peg.albedo_texture = load("res://art/peg.png")
+	peg.albedo_color = Color(0.9, 0.95, 1.1)
+	peg.roughness = 0.45
+	peg.metallic = 0.3
+	peg.uv1_scale = Vector3(2.11 / 0.38, 1.64 / 0.38, 1)
+	K.plane(n, Vector2(2.11, 1.64), peg, Vector3(-0.42, 1.57, FRONT - 0.46))
+	var hook := Pack.model("hook")
+	var iron := K.flat(Color(0.03, 0.03, 0.035), 0.7, 0.35)
+	for i in D.LINES.size() * D.ROW:
+		var t := hang(i, 0)
+		var q := K.mesh(self, hook, iron, Vector3.ZERO)
+		var far := 0.40
+		q.rotation.y = t.basis.get_euler().y
+		q.position = t.origin + Vector3(-sin(q.rotation.y) * far, Pack.HOLE * HUNG - far * 0.03, -cos(q.rotation.y) * far)
+	for l in D.LINES.size():
+		for part in ["pack", "header"]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = Pack.model(part)
+			mm.instance_count = D.ROW * D.DEEP
+			mm.visible_instance_count = 0
+			var v := MultiMeshInstance3D.new()
+			v.multimesh = mm
+			if part == "header": v.material_override = Pack.header_mat(l)
+			else:
+				var m := ShaderMaterial.new()
+				m.shader = preload("res://shaders/foil.gdshader")
+				m.set_shader_parameter("tex", load("res://art/pack_%d00.png" % l))
+				m.set_shader_parameter("seed", 5.0 + l)
+				v.material_override = m
+			add_child(v)
+			stock.append(v)
+		# 줄마다 이름표: 팩 이름, 값, 지금 배수
+		var y := 0.925 + l * 0.455 - 0.2 - DROP
+		var d: Dictionary = D.LINES[l]
+		row_plate.append(K.box(n, Vector3(0.37, 0.36, 0.015), K.flat(D.PC[l] * 0.9, 0, 0.8), Vector3(-1.265, y, FRONT - 0.42)))
+		K.box(n, Vector3(0.345, 0.2, 0.016), K.flat(Color("fffdf4") * 0.8, 0, 0.9), Vector3(-1.265, y + 0.067, FRONT - 0.419))
+		K.label(n, d.n, 0.088, Color("15204a"), Vector3(-1.265, y + 0.115, FRONT - 0.408))
+		K.label(n, D.won(d.cost), 0.078, Color("d3281c"), Vector3(-1.265, y + 0.022, FRONT - 0.408))
+		row_mult.append(K.label(n, "", 0.085, Color("ffe08a"), Vector3(-1.265, y - 0.103, FRONT - 0.408)))
 	# 간판
-	K.box(n, Vector3(1.1, 0.22, 0.06), K.flat(Color("15204a")), Vector3(-0.42, 2.47, FRONT - 0.05))
-	K.box(n, Vector3(1.06, 0.18, 0.07), K.flat(Color("fffdf4") * 0.85), Vector3(-0.42, 2.47, FRONT - 0.05))
-	K.label(n, "문방구", 0.17, Color("d3281c"), Vector3(-0.42, 2.465, FRONT - 0.01))
-	sold_out = K.label(n, "다 팔렸어요", 0.12, Color("fff2c0"), Vector3(-0.42, 1.68, FRONT - 0.2))
-	_plate(n, "낱팩 %s" % D.won(D.PACK), Vector2(0.66, 0.12), Vector3(-0.42, 0.79, FRONT + 0.012), 0.088, Color("ffc928"))
+	K.box(n, Vector3(1.1, 0.2, 0.06), K.flat(Color("15204a")), Vector3(-0.42, 2.455, FRONT + 0.12))
+	K.box(n, Vector3(1.06, 0.16, 0.07), K.flat(Color("fffdf4") * 0.85), Vector3(-0.42, 2.455, FRONT + 0.12))
+	K.label(n, "카드 가게", 0.15, Color("d3281c"), Vector3(-0.42, 2.472, FRONT + 0.16))
+	sold_out = K.label(n, "다 팔렸어요", 0.12, Color("fff2c0"), Vector3(0.0, 1.6, FRONT - 0.2))
 	# 셔터: 다른 가게로 갈 때 내려온다
-	shutter = K.box(n, Vector3(2.1, 1.4, 0.03), K.tex("gray", 1.2, 0.5, 0.6), Vector3(-0.42, 1.57, FRONT - 0.03))
+	shutter = K.box(n, Vector3(2.1, 1.6, 0.03), K.tex("gray", 1.2, 0.5, 0.6), Vector3(-0.42, 1.57, FRONT + 0.05))
 	for i in 9: K.box(shutter, Vector3(2.1, 0.012, 0.012), K.flat(Color(0.12, 0.13, 0.16)), Vector3(0, -0.6 + i * 0.15, 0.018))
 	shutter.visible = false
 	# 새 상자
 	new_box.position = BOX_AT
 	add_child(new_box)
-	box_name = _plate(n, "새 상자 %s" % D.won(D.BOX), Vector2(0.84, 0.11), Vector3(1.14, 1.475, FRONT + 0.02), 0.085, Color("ffc928"))
-	K.spot(self, "box", Vector3(0.9, 0.55, 0.4), BOX_AT + Vector3(0, 0.02, 0.05))
+	var pb := Node3D.new()
+	pb.position = Vector3(0, -0.15, 0)
+	pb.scale = Vector3.ONE * 1.12
+	new_box.add_child(pb)
+	K.mesh(pb, Pack.model("box"), K.flat(D.PC[0] * 0.55, 0, 0.7), Vector3.ZERO)
+	K.plane(pb, Vector2(0.49, 0.168), Card.paint("box_front", 0, 0.55), Vector3(0, 0.087, 0.1355))
+	K.plane(pb, Vector2(0.49, 0.196), Card.paint("box_lid", 0, 0.55), Vector3(0, 0.34, -0.1365), Vector3(-12, 0, 0))
+	for i in 8:
+		var q := K.mesh(pb, Pack.model("pack"), stock[0].material_override, Vector3(-0.117 if i % 2 else 0.117, 0.09, 0.08 - i / 2 * 0.05), Vector3(-9, 0, 0))
+		q.scale = Vector3.ONE * 0.8
+	box_name = _plate(n, "", Vector2(0.84, 0.11), Vector3(1.14, 1.475, FRONT + 0.02), 0.085, Color("ffc928"))
+	K.spot(self, "box", Vector3(0.9, 0.6, 0.4), BOX_AT + Vector3(0, 0.04, 0.05))
 	# 사 가는 구멍과 돈 나오는 곳
 	K.box(n, Vector3(0.92, 0.56, 0.4), K.tex("green", 1.4, 0.2, 0.6), Vector3(1.14, 1.17, FRONT - 0.2))
 	K.box(n, Vector3(0.62, 0.07, 0.02), K.flat(Color(0.01, 0.01, 0.015)), SLOT + Vector3(0, -DROP + -0.01, -0.06))
@@ -131,25 +197,14 @@ func _stall() -> void:
 	var x := -2.04
 	_plate(n, "", Vector2(0.6, 0.62), Vector3(x, 1.86, FRONT - 0.3), 0.07)
 	K.label(n, "오늘 유행", 0.095, Color("d3281c"), Vector3(x, 2.09, FRONT - 0.285))
-	hot_text = K.label(n, "", 0.072, Color("15204a"), Vector3(x, 1.615, FRONT - 0.285))
-	for i in 2:
-		var q := Node3D.new()
-		q.position = Vector3(x - 0.13 + i * 0.26, 1.85, FRONT - 0.285)
-		K.plane(q, Vector2(0.24, 0.24), Card.paint("art_0", 0, 0.5), Vector3.ZERO)
-		n.add_child(q)
-		hot_cards.append(q)
-	K.box(n, Vector3(0.6, 0.3, 0.05), K.tex("red", 1.5, 0.0, 0.6), Vector3(x, 1.32, FRONT - 0.3))
-	K.label(n, "다른 가게 가기", 0.084, Color("fffdf4"), Vector3(x, 1.375, FRONT - 0.27))
-	K.label(n, D.won(D.BUS), 0.08, Color("ffe08a"), Vector3(x, 1.265, FRONT - 0.27))
-	K.spot(self, "bus", Vector3(0.6, 0.32, 0.1), Vector3(x, 1.32 + DROP, FRONT - 0.28))
-
-
-## 상자 그림. big이면 새 상자
-static func carton(p: Node3D, line: int, size: Vector3) -> void:
-	for c in p.get_children(): c.queue_free()
-	K.box(p, size, K.flat(D.PC[line] * 0.6, 0, 0.7), Vector3.ZERO)
-	K.plane(p, Vector2(size.x, size.y), Card.paint("box_%d" % line, 0, 0.55), Vector3(0, 0, size.z / 2 + 0.001))
-	K.plane(p, Vector2(size.x, size.z), Card.paint("boxtop_%d" % line, 0, 0.55), Vector3(0, size.y / 2 + 0.001, 0), Vector3(-90, 0, 0))
+	K.label(n, "끝자리", 0.07, Color("15204a"), Vector3(x, 1.975, FRONT - 0.285))
+	hot_text = K.label(n, "", 0.2, Color("d3281c"), Vector3(x, 1.82, FRONT - 0.285))
+	K.label(n, "카드 값 1.5배", 0.072, Color("15204a"), Vector3(x, 1.63, FRONT - 0.285))
+	K.box(n, Vector3(0.6, 0.38, 0.05), K.tex("red", 1.5, 0.0, 0.6), Vector3(x, 1.3, FRONT - 0.3))
+	K.label(n, "다른 가게 가기", 0.084, Color("fffdf4"), Vector3(x, 1.41, FRONT - 0.27))
+	bus_text = K.label(n, "", 0.08, Color("ffe08a"), Vector3(x, 1.3, FRONT - 0.27))
+	bus_lose = K.label(n, "", 0.056, Color("ffd0c8"), Vector3(x, 1.19, FRONT - 0.27))
+	K.spot(self, "bus", Vector3(0.6, 0.4, 0.1), Vector3(x, 1.3 + DROP, FRONT - 0.28))
 
 
 func _table() -> void:
@@ -207,49 +262,61 @@ func _album() -> void:
 	add_child(n)
 	var yel := K.tex("yellow", 1.2, 0.0, 0.6)
 	var cx := -0.98
-	K.box(n, Vector3(1.66, 2.02, 0.04), K.flat(Color("101a44"), 0, 0.8), Vector3(cx, 1.4, 0))
-	for x in [-1, 1]: K.box(n, Vector3(0.05, 2.1, 0.1), yel, Vector3(cx + x * 0.84, 1.4, 0.03))
-	for y in [0.38, 2.43]: K.box(n, Vector3(1.73, 0.05, 0.16), yel, Vector3(cx, y, 0.05))
-	for i in 4:
-		K.label(n, D.GR[i], 0.07, [Color("f4f1e6"), Color("8fc3ff"), Color("f9b8e0"), Color("ffd257")][i], Vector3(cx - 0.6 + i * 0.4, 2.35, 0.03))
-	for c in 16:
-		var at := Vector3(cx - 0.6 + D.gr(c) * 0.4, 2.1 - D.suit(c) * 0.475, 0.035)
-		K.box(n, Vector3(0.335, 0.455, 0.012), K.flat(D.SC[D.suit(c)] * 0.35, 0, 0.9), at - Vector3(0, 0, 0.012))
-		var q := Card.new(c)
-		q.position = at
-		q.scale = Vector3.ONE * 1.22
-		n.add_child(q)
-		album.append(q)
-		var l := K.label(n, "", 0.075, Color("fff7d0"), at + Vector3(0.12, 0.18, 0.03))
-		l.outline_size = 22
-		l.outline_modulate = Color("15204a")
-		counts.append(l)
-		K.spot(n, "card", Vector3(0.34, 0.46, 0.05), at).set_meta("i", c)
-	for i in 4:
-		var f := Figure.new(i)
-		f.position = Vector3(cx - 0.6 + i * 0.4, 2.57 if i != 2 else 2.6, 0.09)
-		f.scale = Vector3.ONE * 0.85
-		n.add_child(f)
-		figures.append(f)
+	K.box(n, Vector3(1.66, 2.06, 0.04), K.flat(Color("101a44"), 0, 0.8), Vector3(cx, 1.4, 0))
+	for x in [-1, 1]: K.box(n, Vector3(0.05, 2.14, 0.1), yel, Vector3(cx + x * 0.84, 1.4, 0.03))
+	for y in [0.36, 2.45]: K.box(n, Vector3(1.73, 0.05, 0.16), yel, Vector3(cx, y, 0.05))
+	var y := 2.395
+	for g in 4:
+		var hd := K.label(n, "%s %d~%d" % [D.GR[g], D.FIRST[g] + 1, D.FIRST[g + 1]], 0.05, D.GC[g].lightened(0.3), Vector3(cx - 0.77, y, 0.03))
+		hd.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		y -= 0.1
+		for c in range(D.FIRST[g], D.FIRST[g + 1]):
+			var k: int = c - D.FIRST[g]
+			var at := Vector3(cx - 0.6975 + (k % 10) * 0.155, y - (k / 10) * 0.145, 0.028)
+			var m := Card.paint("tile_%d" % g, 0.0, 0.52, g)
+			m.set_shader_parameter("size", Vector2(0.25, 0.25))
+			var q := K.plane(n, Vector2(0.136, 0.136), m, at)
+			q.set_meta("c", c)
+			album.append(q)
+			nums.append(K.label(n, str(c + 1), 0.07, [Color("3a3c46"), Color.WHITE, Color.WHITE, Color("ffe98a")][g], at + Vector3(0, 0.006, 0.004)))
+			if g:
+				nums[c].outline_size = 14
+				nums[c].outline_modulate = [Color.BLACK, Color("0b2f78"), Color("4a007e"), Color("2a1400")][g]
+			var l := K.label(n, "", 0.045, Color("fff7d0"), at + Vector3(0.042, -0.046, 0.006))
+			l.outline_size = 22
+			l.outline_modulate = Color("15204a")
+			counts.append(l)
+			K.spot(n, "card", Vector3(0.15, 0.142, 0.04), at).set_meta("i", c)
+		y -= ((D.FIRST[g + 1] - D.FIRST[g]) / 10 - 1) * 0.145 + 0.1
 	# 족보
 	var hx := 0.98
-	K.box(n, Vector3(1.86, 2.02, 0.04), K.tex("yellow", 0.8, 0.0, 0.7), Vector3(hx, 1.4, 0))
-	K.box(n, Vector3(1.8, 1.96, 0.05), K.tex("paper", 1.0, 0.0, 0.95, Color(0.62, 0.62, 0.62)), Vector3(hx, 1.4, 0))
-	K.label(n, "족보", 0.13, Color("b81f14"), Vector3(hx - 0.68, 2.27, 0.03))
-	K.label(n, "카드를 내면 상금! 낸 카드는 사라져요", 0.062, Color("15204a"), Vector3(hx + 0.2, 2.265, 0.03))
+	K.box(n, Vector3(1.86, 1.42, 0.04), K.tex("yellow", 0.8, 0.0, 0.7), Vector3(hx, 1.75, 0))
+	K.box(n, Vector3(1.8, 1.36, 0.05), K.tex("paper", 1.0, 0.0, 0.95, Color(0.62, 0.62, 0.62)), Vector3(hx, 1.75, 0))
+	K.label(n, "족보", 0.12, Color("b81f14"), Vector3(hx - 0.7, 2.345, 0.03))
+	K.label(n, "카드를 내면 상금! 낸 카드는 사라져요", 0.06, Color("15204a"), Vector3(hx + 0.2, 2.34, 0.03))
 	for i in D.HANDS.size():
 		var h: Dictionary = D.HANDS[i]
-		var y := 2.11 - i * 0.178
-		K.box(n, Vector3(1.74, 0.006, 0.004), K.flat(Color(0.35, 0.3, 0.2)), Vector3(hx, y + 0.089, 0.027))
-		var nm := K.label(n, h.n, 0.075, Color("15204a"), Vector3(hx - 0.85, y, 0.03))
+		var hy := 2.175 - i * 0.174
+		K.box(n, Vector3(1.74, 0.006, 0.004), K.flat(Color(0.35, 0.3, 0.2)), Vector3(hx, hy + 0.087, 0.027))
+		var nm := K.label(n, h.n, 0.075, Color("15204a"), Vector3(hx - 0.86, hy, 0.03))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var icons := []
-		for k in h.cards.size() if h.has("cards") else 3:
-			icons.append(K.plane(n, Vector2(0.145, 0.145), Card.paint("art_0"), Vector3(hx - 0.13 + k * 0.155, y, 0.03)))
-		var b := K.box(n, Vector3(0.36, 0.13, 0.03), K.flat(Color("15204a")), Vector3(hx + 0.69, y, 0.03))
-		var pay := K.label(n, D.won(h.pay), 0.072, Color.WHITE, Vector3(hx + 0.69, y, 0.05))
-		K.spot(n, "hand", Vector3(1.78, 0.172, 0.06), Vector3(hx, y, 0.02)).set_meta("i", i)
+		for k in 3 if h.has("same") else 4:
+			icons.append(K.plane(n, Vector2(0.107, 0.15), Card.face(0), Vector3(hx - 0.06 + k * 0.125, hy, 0.03)))
+		var b := K.box(n, Vector3(0.36, 0.13, 0.03), K.flat(Color("15204a")), Vector3(hx + 0.69, hy, 0.03))
+		var pay := K.label(n, "", 0.072, Color.WHITE, Vector3(hx + 0.69, hy, 0.05))
+		K.spot(n, "hand", Vector3(1.78, 0.168, 0.06), Vector3(hx, hy, 0.02)).set_meta("i", i)
 		posters.append({icons = icons, button = b, pay = pay})
+	# 주머니: 꽂은 카드 다섯 칸
+	K.box(n, Vector3(1.86, 0.62, 0.04), yel, Vector3(hx, 0.68, 0))
+	K.box(n, Vector3(1.8, 0.56, 0.05), K.flat(Color("7c1f16"), 0, 0.85), Vector3(hx, 0.68, 0))
+	pocket_text = K.label(n, "", 0.058, Color("fff2c0"), Vector3(hx, 0.915, 0.03))
+	for i in D.SLOTS:
+		var at := Vector3(hx - 0.7 + i * 0.35, 0.635, 0.032)
+		K.box(n, Vector3(0.3, 0.44, 0.01), K.flat(Color("3a0c08"), 0, 0.9), at - Vector3(0, 0, 0.005))
+		var q := K.plane(n, Vector2(0.29, 0.406), Card.face(0), at + Vector3(0, 0, 0.006))
+		pockets.append([q, K.label(n, "빈칸", 0.06, Color("a8695c"), at + Vector3(0, 0, 0.006))])
+		K.spot(n, "pin", Vector3(0.33, 0.46, 0.05), at).set_meta("i", i)
 
 
 func _tools() -> void:
@@ -286,20 +353,20 @@ func _tools() -> void:
 	for i in 12: # 수첩 고리
 		K.cyl(n, 0.018, 0.12, K.flat(Color(0.7, 0.72, 0.75), 0.8, 0.3), Vector3(hx - 0.72 + i * 0.131, 2.07, 0.03), Vector3(20, 0, 0))
 	K.label(n, "써치 수첩", 0.13, Color("15204a"), Vector3(hx - 0.5, 1.93, 0.04))
-	K.label(n, "뜯은 팩 중 반짝, 대박이 나온 수", 0.058, Color("4b5170"), Vector3(hx + 0.32, 1.92, 0.04))
+	K.label(n, "뜯은 팩 중 초레어, 대박이 나온 수", 0.058, Color("4b5170"), Vector3(hx + 0.32, 1.92, 0.04))
 	for i in 4:
 		K.label(n, ["띠 위", "띠 아래", "별 왼쪽", "별 오른쪽"][i], 0.068, Color("15204a"), Vector3(hx - 0.42 + i * 0.37, 1.74, 0.04))
 	for l in 3:
 		var y := 1.5 - l * 0.28
 		K.box(n, Vector3(1.56, 0.006, 0.004), K.flat(Color(0.3, 0.3, 0.45)), Vector3(hx, y + 0.145, 0.037))
 		K.box(n, Vector3(0.24, 0.2, 0.01), K.flat(D.PC[l] * 0.75), Vector3(hx - 0.68, y, 0.037))
-		K.label(n, D.LN[l] + "라인", 0.072, Color.WHITE, Vector3(hx - 0.68, y, 0.045))
+		K.label(n, "%d장" % D.LINES[l].cards, 0.072, Color.WHITE, Vector3(hx - 0.68, y, 0.045))
 		for f in 2: for v in 2:
 			var x := hx - 0.42 + (f * 2 + v) * 0.37
 			var a := K.label(n, "", 0.085, Color("15204a"), Vector3(x, y + 0.035, 0.04))
 			var b := K.label(n, "", 0.056, Color("4b5170"), Vector3(x, y - 0.055, 0.04))
 			notes["%d%d%d" % [l, f, v]] = [a, b]
-	K.label(n, "라인마다 좋은 팩에 잘 나타나는 인쇄 버릇이 하나씩 있어요", 0.056, Color("b81f14"), Vector3(hx, 0.72, 0.04))
+	K.label(n, "팩 종류마다 좋은 팩에 잘 나타나는 인쇄 버릇이 하나씩 있어요", 0.056, Color("b81f14"), Vector3(hx, 0.72, 0.04))
 	# 외상 쪽지
 	owe_note.position = Vector3(hx, 0.42, 0.05)
 	n.add_child(owe_note)
@@ -428,37 +495,65 @@ func _process(dt: float) -> void:
 	lamp_light.light_energy = 2.3 * (1.0 - dim)
 	lamp_glow.light_energy = 0.25 * (1.0 - dim)
 	for i in inner.size(): inner[i].light_energy = [0.8, 0.8, 0.6][i] * (1.0 - dim * 0.85)
-	env.ambient_light_energy = 0.34 * (1.0 - dim * 0.7)
+	env.ambient_light_energy = lerpf(0.34, 0.62, fever) * (1.0 - dim * 0.7)
+	fever = move_toward(fever, 1.0 if fever_on else 0.0, dt * 2.0)
+	var beat := 0.5 + 0.5 * sin(t * 3.0) # 피버: 방이 천천히 붉은빛과 보랏빛으로 물든다
+	env.ambient_light_color = Color(0.5, 0.62, 1.0).lerp(Color(1.0, 0.16, 0.42).lerp(Color(0.85, 0.2, 1.0), beat), fever)
+	for l in inner: l.light_color = Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.5, 0.25), fever)
+	for i in row_mult.size(): row_mult[i].scale = Vector3.ONE * (1.0 + (0.08 * sin(t * 6.0) if row_plate[i].get_meta("hot", false) else 0.0))
 	shutter.visible = shut > 0.01
 	shutter.scale.y = maxf(0.02, shut)
-	shutter.position.y = 2.27 - 0.7 * shut
+	shutter.position.y = 2.37 - 0.8 * shut
 
 
 ## 상태에 맞춰 글씨와 카드첩, 족보, 수첩을 다시 그린다
 func refresh(game: RefCounted) -> void:
 	var s: Dictionary = game.s
-	hot_text.text = "%s 카드 1.5배" % D.SU[s.hot]
-	for i in 2: hot_cards[i].get_child(0).material_override = Card.paint("art_%d" % (s.hot * 4 + [1, 3][i]))
-	carton(new_box, s.bl, Vector3(0.44, 0.33, 0.28))
-	sold_out.visible = s.shelf.is_empty()
-	for c in 16:
-		album[c].mat.set_shader_parameter("off", 0.0 if s.inv[c] else 1.0)
-		counts[c].text = "x%d" % s.inv[c] if s.inv[c] > 1 else ""
-	for i in 4: figures[i].visible = s.inv[i * 4 + 3] > 0
+	hot_text.text = "%d, %d" % [s.hot, s.hot + 5]
+	box_name.text = "새 상자 %s" % D.won(game.box_cost())
+	var lose := []
+	for l in 3:
+		var hot: bool = s.fever[l] > 0
+		row_mult[l].text = "피버 %d팩" % s.fever[l] if hot else D.times(s.mult[l])
+		row_mult[l].modulate = Color("ffffff") if hot else Color("ffe08a") if s.mult[l] > 1 else Color(1, 0.95, 0.85, 1) * 0.75
+		row_plate[l].set_meta("hot", hot)
+		row_plate[l].material_override = K.glow(Color(1.0, 0.2, 0.45), 0.9) if hot else K.flat(D.PC[l] * 0.9, 0, 0.8)
+		if s.mult[l] > 1 and (hot or not game.has(D.KEEP)): lose.append(D.times(s.mult[l]))
+	bus_text.text = D.won(game.bus_cost()) if game.bus_cost() else "무료"
+	bus_lose.text = "%s 잃어요" % ", ".join(lose) if lose else ""
+	for l in 3:
+		var n := 0
+		for j in D.ROW:
+			var i: int = l * D.ROW + j
+			for k in range(1, s.wall[i].left):
+				var at := hang(i, k)
+				stock[l * 2].multimesh.set_instance_transform(n, at)
+				stock[l * 2 + 1].multimesh.set_instance_transform(n, at * Transform3D(Basis(), Vector3(0, Pack.HOLE, 0)))
+				n += 1
+		for q in 2: stock[l * 2 + q].multimesh.visible_instance_count = n
+	sold_out.visible = game.shelf().is_empty()
+	for c in D.N:
+		var yes: bool = s.inv[c] > 0
+		album[c].material_override.set_shader_parameter("off", 0.0 if yes else 1.0)
+		nums[c].modulate = [Color("3a3c46"), Color.WHITE, Color.WHITE, Color("ffe98a")][D.gr(c)] if yes else Color("5a6590")
+		nums[c].outline_size = 14 if yes and D.gr(c) else 0
+		counts[c].text = "꽂음" if c in s.pin else "x%d" % s.inv[c] if s.inv[c] > 1 else ""
+	pocket_text.text = "주머니 %d / %d   효과가 적힌 카드를 꽂아 두세요%s" % [s.pin.size(), D.SLOTS, " (안 뜯은 팩이 없을 때)" if s.packs.size() else ""]
+	for i in D.SLOTS:
+		var on: bool = i < s.pin.size()
+		pockets[i][0].visible = on
+		pockets[i][1].visible = not on
+		if on: pockets[i][0].material_override = Card.face(s.pin[i])
 	for i in posters.size():
 		var h: Dictionary = D.HANDS[i]
 		var p: Dictionary = posters[i]
-		var any := D.hand_cards(h, s.inv).size() > 0
+		var any: bool = game.hand_take(i).size() > 0
 		var spare := D.hand_cards(h, s.inv, true).size() > 0
-		var cs: Array = h.get("cards", [])
-		if cs.is_empty():
-			var b := 0
-			for q in 4: if s.inv[q * 4 + h.same] > s.inv[b * 4 + h.same]: b = q
-			cs = [b * 4 + h.same, b * 4 + h.same, b * 4 + h.same]
+		var see := D.hand_show(h, game.spare_inv())
 		for k in p.icons.size():
-			var yes: bool = s.inv[cs[k]] > (0 if h.has("cards") else k)
-			p.icons[k].material_override = Card.paint("art_%d" % cs[k], 0.0, 0.5 if yes else 0.13)
+			p.icons[k].material_override = Card.paint("card_%d" % see[k][0], 0.0, 0.5 if see[k][1] else 0.12, D.gr(see[k][0]) if see[k][1] else 0)
 		p.button.material_override = K.flat(Color("c9281d") if spare else Color("d99a10") if any else Color("8a8574") * 0.6)
+		p.pay.text = D.won(game.hand_pay(i))
 		p.pay.modulate = Color.WHITE if any else Color("d8d2bd")
 	for id in tool_slots:
 		var q: Dictionary = tool_slots[id]

@@ -12,6 +12,8 @@ var cash := Label.new()
 var goal := Label.new()
 var hud := PanelContainer.new()
 var bar := ColorRect.new()
+var hot := Label.new() ## 위쪽의 큰 배수
+var hot_sub := Label.new()
 var toast := Label.new()
 var toast_t := 0.0
 var title := Label.new()
@@ -146,11 +148,21 @@ func _ready() -> void:
 	acts.mouse_filter = MOUSE_FILTER_IGNORE
 	acts.add_theme_constant_override("separation", 10)
 	low.add_child(acts)
+	for l in [hot, hot_sub]:
+		l.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+		l.grow_horizontal = GROW_DIRECTION_BOTH
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.offset_top = 2 if l == hot else 66
+		l.add_theme_font_size_override("font_size", 62 if l == hot else 22)
+		l.add_theme_color_override("font_outline_color", Color("0a1130"))
+		l.add_theme_constant_override("outline_size", 18 if l == hot else 10)
+		l.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(l)
 	toast.add_theme_stylebox_override("normal", box(Color(0.05, 0.08, 0.2, 0.95), YEL, 2, 10))
 	toast.add_theme_font_size_override("font_size", 22)
 	toast.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	toast.grow_horizontal = GROW_DIRECTION_BOTH
-	toast.offset_top = 14
+	toast.offset_top = 104
 	toast.mouse_filter = MOUSE_FILTER_IGNORE
 	toast.visible = false
 	add_child(toast)
@@ -168,6 +180,12 @@ func _ready() -> void:
 	mid.add_child(panel)
 	body.add_theme_constant_override("separation", 10)
 	panel.add_child(body)
+
+
+func heat(big: String, small: String, fever: bool) -> void:
+	hot.text = big
+	hot_sub.text = small
+	for l in [hot, hot_sub]: l.add_theme_color_override("font_color", Color("ff6a9a") if fever else Color("ffd34a") if big != "1.0배" else PAPER)
 
 
 func say(text: String, sec := 2.4) -> void:
@@ -227,21 +245,22 @@ func show_panel(id: String, arg := 0) -> void:
 	match id:
 		"intro":
 			_clear("써치팩")
-			_text("카드팩을 뜯기 전에 살펴보고, 안 뜯은 채 팔지 직접 뜯을지 고르는 게임이에요.")
-			_text("1. 진열대의 팩을 눌러 집어 보고 사세요.\n2. 팩 윗부분을 옆으로 그어 뜯으세요.\n3. 마지막 카드는 덮개를 옆으로 밀어서 봐요.\n4. 겹친 카드를 팔거나 족보로 내서 돈을 불리세요.\n5. 카드 16종을 모두 모으면 끝이에요.")
-			_text("같은 라인의 팩이라도 흰 띠의 높이와 별의 위치가 조금씩 달라요. 좋은 팩에 잘 나타나는 모양이 라인마다 하나씩 있어요.")
+			_text("카드팩을 골라 사서, 안 뜯고 팔지 직접 뜯을지 고르는 게임이에요. 카드 %d종을 모두 모으면 끝이에요." % D.N, 620)
+			_text("1. 벽에 걸린 팩을 눌러 사고, 윗부분을 옆으로 그어 뜯으세요.\n2. 카드를 누른 채 옆이나 위로 밀면 한 장씩 넘어가요. 좋은 카드는 맨 뒤쪽에 있어요.\n3. 등급은 노말, 레어, 초레어, 대박이에요. 초레어와 대박이 당첨이에요.", 620)
+			_text("꽝을 뜯을수록 그 팩의 배수가 올라요. 당첨이 나오면 배수만큼 상금을 더 받고, 다음 3팩 동안 같은 배수를 쓰는 피버가 시작돼요. 배수는 팩 종류마다 따로 올라요.", 620)
+			_text("효과가 적힌 카드는 왼쪽 카드첩 옆 주머니에 5장까지 꽂아 쓸 수 있어요.", 620)
 			_row([button("시작하기", close, "red", 24)])
 		"loan":
 			_clear("밑천이 다 떨어졌어요")
-			_text("문방구에서 %s을 외상으로 빌려준대요. 갚을 돈은 %s이에요. 기한은 없지만, 다 갚아야 게임을 끝낼 수 있어요. 빚이 있는데 또 돈이 떨어지면 파산이에요." % [D.won(D.LOAN), D.won(D.REPAY)])
+			_text("가게에서 %s을 외상으로 빌려준대요. 갚을 돈은 %s이에요. 기한은 없지만, 다 갚아야 게임을 끝낼 수 있어요. 빚이 있는데 또 돈이 떨어지면 파산이에요." % [D.won(D.LOAN), D.won(D.REPAY)])
 			_row([button("외상으로 빌리기", func(): main.take_loan(), "red", 22)])
 		"over":
 			_clear("파산했어요")
 			_text("외상을 갚을 길이 없어요. 팩 %d개를 뜯었고 카드 %d종을 모았어요." % [s.op, main.game.have()])
 			_row([button("처음부터 다시", func(): main.restart(), "red", 22)])
 		"win":
-			_clear("카드 16종 완성!")
-			_text("팩 %d개를 뜯어 반짝과 대박이 %d번 나왔고, 상자 %d개를 샀어요. 남은 돈은 %s이에요." % [s.op, s.hit, s.box, D.won(s.m)])
+			_clear("카드 120종 완성!")
+			_text("팩 %d개를 뜯어 당첨이 %d번 나왔고, 상자 %d개를 샀어요. 남은 돈은 %s이에요." % [s.op, s.hit, s.box, D.won(s.m)])
 			_row([button("계속하기", close, "white", 22), button("새로 하기", func(): main.restart(), "red", 22)])
 		"card":
 			var n: int = s.inv[arg]
@@ -252,11 +271,23 @@ func show_panel(id: String, arg := 0) -> void:
 			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			pic.custom_minimum_size = Vector2(380, 260)
 			body.add_child(pic)
-			body.add_child(button("한 장 팔기 %s%s" % [D.won(main.game.val(arg)), " (빈칸이 돼요)" if n == 1 else ""], func(): main.sell_one(arg), "red" if n > 1 else "white"))
-			if D.gr(arg) < 3 and n > 2:
-				for q in 4:
-					var z := q * 4 + D.gr(arg)
-					if s.inv[z] == 0: body.add_child(button("2장을 %s 1장으로 바꾸기" % D.nm(z), func(): main.swap(arg, z), "yellow"))
+			if D.FX_OF.has(arg):
+				var on: bool = arg in s.pin
+				var fx := label("꽂으면: " + D.FX[D.FX_OF[arg]], 20, INK, 420)
+				fx.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				body.add_child(fx)
+				var why := "안 뜯은 팩이 없을 때만 꽂거나 뺄 수 있어요" if s.packs.size() else "주머니가 꽉 찼어요. 먼저 한 장을 빼세요" if not on and s.pin.size() >= D.SLOTS else ""
+				if why:
+					var w := label(why, 17, Color("8a5a20"), 420)
+					w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					body.add_child(w)
+				var b := button("주머니에서 빼기" if on else "주머니에 꽂기", func(): main.pin(arg, not on), "white" if on else "red")
+				b.disabled = why != ""
+				body.add_child(b)
+			if main.game.spare(arg) > 0: body.add_child(button("한 장 팔기 %s%s" % [D.won(main.game.val(arg)), " (빈칸이 돼요)" if n == 1 else ""], func(): main.sell_one(arg), "red" if n > 1 else "white"))
+			else: body.add_child(label("꽂은 카드는 먼저 빼야 팔 수 있어요", 17, INK))
+			if D.gr(arg) < 3 and n > 2 and main.game.missing(D.gr(arg)).size():
+				body.add_child(button("2장을 아직 없는 %s 카드 1장으로 바꾸기" % D.GR[D.gr(arg)], func(): main.swap(arg), "yellow"))
 			body.add_child(button("닫기", close))
 		"menu":
 			_clear("메뉴")
@@ -293,8 +324,8 @@ func show_panel(id: String, arg := 0) -> void:
 				_row([button("시험 모드 켜기", func(): main.begin_test(), "red")])
 			else:
 				_row([button("돈 10만원", func(): main.cheat("money"), "yellow"), button("도구 모두", func(): main.cheat("tools"), "yellow"), button("새 상자 하나", func(): main.cheat("box"), "yellow")])
-				_row([button("고급 팩", func(): main.cheat("g1"), "white"), button("반짝 팩", func(): main.cheat("g2"), "white"), button("대박 팩", func(): main.cheat("g3"), "white")])
-				_row([button("카드 15종 모으기", func(): main.cheat("cards"), "white"), button("돈 다 없애기", func(): main.cheat("poor"), "white")])
+				_row([button("꽝 팩", func(): main.cheat("g0"), "white"), button("초레어 팩", func(): main.cheat("g1"), "white"), button("대박 팩", func(): main.cheat("g2"), "white")])
+				_row([button("배수 3배", func(): main.cheat("mult"), "white"), button("꽂는 카드 모두", func(): main.cheat("pins"), "white"), button("한 장 빼고 다 모으기", func(): main.cheat("cards"), "white"), button("돈 다 없애기", func(): main.cheat("poor"), "white")])
 			_row([button("닫기", close)])
 
 
@@ -303,12 +334,12 @@ func _process(dt: float) -> void:
 		toast_t -= dt / maxf(1.0, Engine.time_scale)
 		if toast_t <= 0: toast.visible = false
 	var h: int = main.game.have()
-	goal.text = "카드 %d / 16종%s" % [h, "  외상 " + D.won(main.game.s.owe) if main.game.s.owe else ""]
-	bar.size.x = 186.0 * h / 16
+	goal.text = "카드 %d / 120종%s" % [h, "  외상 " + D.won(main.game.s.owe) if main.game.s.owe else ""]
+	bar.size.x = 186.0 * h / D.N
 	for i in 2:
 		var v: int = main.view + (-1 if i == 0 else 1)
 		turns[i].visible = absi(v) <= 1 and main.mode == "" and open == ""
-		turns[i].text = [["", ""], ["◀ 카드첩", "도구 가게 ▶"], ["◀ 문방구", "문방구 ▶"]][1 if main.view == 0 else 2][i]
+		turns[i].text = [["", ""], ["◀ 카드첩", "도구 가게 ▶"], ["◀ 가게", "가게 ▶"]][1 if main.view == 0 else 2][i]
 	strip.visible = main.testing
 	hud.position.y = 12.0 if main.view >= 0 else size.y - hud.size.y - 12.0
 	for i in 4: speeds[i].modulate = Color(1.3, 1.2, 0.6) if main.speed == [1, 2, 4, 8][i] else Color.WHITE

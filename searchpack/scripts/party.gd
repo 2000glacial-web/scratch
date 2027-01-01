@@ -19,13 +19,15 @@ var paper: CPUParticles3D
 var spots: Array[SpotLight3D] = []
 var t := 0.0
 var chase := 0.0
+var tint := GOLD ## 지금 효과의 색 (등급 색)
+var fever := false
 
 
 func _ready() -> void:
 	var at: Array[Vector3] = [] # 진열대 둘레
-	for i in 12: at.append(Vector3(-1.53, 0.68 + i * 0.11, -1.49))
-	for i in 31: at.append(Vector3(-1.53 + i * 0.106, 1.975, -1.18))
-	for i in 12: at.append(Vector3(1.65, 0.68 + (11 - i) * 0.11, -1.49))
+	for i in 12: at.append(Vector3(-1.53, 0.52 + i * 0.13, -1.49))
+	for i in 31: at.append(Vector3(-1.53 + i * 0.106, 2.095, -1.18))
+	for i in 12: at.append(Vector3(1.65, 0.68 + (11 - i) * 0.115, -1.49))
 	_bulbs(at)
 	at = []
 	for i in 18: at.append(Vector3(-2.63, 0.4 + i * 0.12, 1.45 + 0.05))
@@ -131,7 +133,8 @@ func _burst(size: float) -> CPUParticles3D:
 
 
 ## k단계 효과. at은 터지는 자리 (세계 좌표)
-func win(k: int, at: Vector3) -> int:
+func win(k: int, at: Vector3, color := GOLD) -> int:
+	tint = color
 	if soft: k = mini(k, 1)
 	if k >= 2 and t - last[1] < REST and k <= last[0]: k -= 1
 	elif k >= 1: last = [k, t]
@@ -142,7 +145,7 @@ func win(k: int, at: Vector3) -> int:
 	if k >= 2:
 		sparks.global_position = at
 		sparks.amount = [0, 0, 26, 60, 110][k]
-		sparks.color_initial_ramp = _ramp([GOLD, Color(1, 0.93, 0.6), Color(1, 0.4, 0.1)] if k == 2 else [GOLD, Color(1, 0.08, 0.05), Color(0.08, 0.8, 0.2), Color(0.08, 0.35, 1), Color(1, 0.9, 0.5)])
+		sparks.color_initial_ramp = _ramp([tint, tint.lightened(0.5), Color.WHITE] if k == 2 else [tint, tint, tint.lightened(0.5), Color.WHITE, GOLD] if k == 3 else [GOLD, Color(1, 0.08, 0.05), Color(0.08, 0.8, 0.2), Color(0.08, 0.35, 1), Color(1, 0.9, 0.5)])
 		sparks.restart()
 	if k >= 3: room.kick = maxf(room.kick, [0.0, 0.0, 0.0, 0.3, 0.7][k])
 	if k == 4: paper.restart()
@@ -167,19 +170,19 @@ func _process(dt: float) -> void:
 	var amp := clampf(age / 0.12, 0, 1) * clampf((long - age) / 0.9, 0, 1) if lv else 0.0
 	var hue := fposmod(t * 0.35, 1.0)
 	var pulse := 0.5 + 0.5 * sin(t * 10.0)
-	chase += dt * (1.2 + lv * 4.0)
+	chase += dt * (1.2 + lv * 4.0 + (5.0 if fever else 0.0))
 	for mm in bulbs:
 		for i in mm.instance_count:
 			var tail := clampf(1.0 - fposmod(chase - i, 5.0) / 2.5, 0, 1)
-			var e := 0.3 + 0.25 * tail + amp * (0.6 + 0.3 * lv) * lerpf(tail, 1.0, 0.2 + 0.3 * pulse)
-			var c := Color.from_hsv(fposmod(hue * 1.5 + i * 2.0 / mm.instance_count, 1), 0.95, 1) if lv >= 3 else GOLD if lv else Color(1.0, 0.66, 0.34)
+			var e := (0.7 if fever else 0.3) + 0.25 * tail + amp * (0.6 + 0.3 * lv) * lerpf(tail, 1.0, 0.2 + 0.3 * pulse)
+			var c := Color.from_hsv(fposmod(hue * 1.5 + i * 2.0 / mm.instance_count, 1), 0.95, 1) if lv == 4 or fever else tint if lv else Color(1.0, 0.66, 0.34)
 			mm.set_instance_color(i, Color(c.r * e, c.g * e, c.b * e))
 	fan.visible = lv >= 2
 	if fan.visible:
 		var s: ShaderMaterial = fan.material_override
 		s.set_shader_parameter("power", amp * [0, 0, 0.3, 0.42, 0.55][lv])
 		s.set_shader_parameter("spin", t * 1.6)
-		s.set_shader_parameter("tint", GOLD)
+		s.set_shader_parameter("tint", tint)
 		s.set_shader_parameter("rainbow", 1.0 if lv == 4 else 0.0)
 		s.set_shader_parameter("hue", hue)
 	for i in 2:
@@ -188,5 +191,5 @@ func _process(dt: float) -> void:
 		if l.visible:
 			var q := -1.0 if i == 0 else 1.0
 			l.rotation = Vector3(-1.0 + 0.35 * sin(t * 1.7 + i), q * 0.6 * sin(t * 1.3), 0)
-			l.light_color = Color.from_hsv(fposmod(hue + i * 0.5, 1), 0.8, 1) if lv == 4 else GOLD
+			l.light_color = Color.from_hsv(fposmod(hue + i * 0.5, 1), 0.8, 1) if lv == 4 else tint
 			l.light_energy = amp * (10.0 if lv == 4 else 5.0)

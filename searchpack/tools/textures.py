@@ -60,3 +60,13 @@ m = mix(m, full(S, S, '7a4a18'), (b - .77) * 30)
 save(m, 'yellow')
 a = noise(S, S, 4, 41)
 save(mix(full(S, S, 'f1ead6'), full(S, S, 'c8bda0'), (a - .35) * 1.8), 'paper')
+# 타공판: 검은 판에 작은 구멍이 줄지어 뚫려 있다
+S = 256
+g = noise(S, S, 5, 51)
+m = mix(full(S, S, '2b2e38'), full(S, S, '1c1e27'), (g - .3) * 1.6)
+yy, xx = np.mgrid[0:S, 0:S]
+r = np.hypot((xx % 32) - 15.5, (yy % 32) - 15.5)
+m[r < 7.2] = col('4a4f5e')   # 구멍 아래쪽 모서리에 빛이 걸린다
+r2 = np.hypot((xx % 32) - 15.5, (yy % 32) - 14.3)
+m[(r < 7.2) & (r2 < 6.8)] = col('040508')
+save(m, 'peg')

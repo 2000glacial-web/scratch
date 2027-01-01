@@ -25,18 +25,21 @@ func rich(g := 2) -> void:
 	var s: Dictionary = main.game.s
 	s.m = 46350
 	for t in D.TOOLS: s.tools[t.id] = true
-	s.packs = D.mk_box(s.q, 1)
-	for i in 9: s.packs.append(D.mk_pack(0, 0, s.q))
-	for i in 6: for id in ["loupe", "scale", "metal", "light"].slice(0, 1 + i % 4): s.packs[i].seen[id] = true
-	for i in 4: for id in ["loupe", "scale", "metal", "light"].slice(0, 1 + i % 4): s.shelf[i].seen[id] = true
-	for c in 16: s.inv[c] = [4, 2, 1, 0][c % 4]
-	s.inv[3] = 1
-	s.inv[11] = 1
-	s.inv[14] = 0
-	s.hot = 1
+	s.packs = D.mk_box(s.q)
+	for i in 9: s.packs.append(D.mk_loose(i % 3, s.q))
+	for i in 6: for id in ["loupe", "scale", "metal", "light"].slice(0, 1 + i % 4): s.packs[i].seen[id] = 1
+	s.packs[3].mark = 1
+	for i in 3: for id in ["loupe", "scale", "metal", "light"].slice(0, 2 + i): s.wall[i * 6].p.seen[id] = 1
+	s.peek = 3
+	for c in D.N: s.inv[c] = [randi_range(0, 4), randi_range(0, 2), randi_range(0, 1), randi_range(0, 1)][D.gr(c)]
+	for c in [0, 60, 91, 110]:
+		s.inv[c] = 1
+		s.pin.append(c)
+	s.hot = 3
 	s.owe = 13000
+	s.mult = [2.4, 1.4, 1.0]
 	s.note = {"000": [22, 9], "001": [15, 2], "010": [18, 5], "011": [19, 6], "101": [4, 1]}
-	s.packs[0].cards[2] = randi_range(0, 3) * 4 + g
+	s.packs.push_front(D.mk_pack(2 if g == 2 else 0, g, s.q))
 
 
 func run() -> void:
@@ -71,7 +74,7 @@ func run() -> void:
 				await wait(50)
 			"lens", "torch", "metal":
 				main.grip = {lens = "loupe", torch = "light", metal = "metal"}[w]
-				main.mouse = main.cam.unproject_position(main._shelf_at(6).origin)
+				main.mouse = main.cam.unproject_position(main._shelf_at(7).origin)
 				await wait(30)
 			"pick":
 				main.pick_up(main.packs[main.game.s.packs[2].id])
@@ -82,19 +85,15 @@ func run() -> void:
 				main.tear_dir = 1.0
 				main._tear_to(0.03)
 				await wait(3)
-			"toys": # 대박 모형 네 개를 한 줄로
-				for i in 4:
-					var f: Node3D = main.Figure.new(i)
-					main.cam.add_child(f)
-					f.position = Vector3(-0.33 + (i % 2) * 0.66, 0.16 - (i / 2) * 0.33, -0.62)
-					f.rotation.y = 0.35
-					f.scale = Vector3.ONE * 0.95
-				main.mode = "look"
-				main.held = main.packs.values()[0]
-				main.mode = "reveal"
-				await wait(25)
-				main.mode = ""
-				main.held = null
+			"fever":
+				main.game.s.fever = [2, 0, 0]
+				main.refresh()
+				await wait(40)
+			"cardwin":
+				main.view = -1
+				await wait(40)
+				main.ui.show_panel("card", 110)
+				await wait(10)
 			"bus":
 				main.ride_bus()
 				await wait(13)
@@ -102,16 +101,19 @@ func run() -> void:
 				await wait(40)
 				main.game.s.m += 18000
 				await wait(22)
-			_: # slide1, last0~last3
+			_: # drag2 끄는 중, best0~best2 가장 좋은 카드가 드러난 순간, end0~end2 다 넘긴 뒤
 				main.next_pack()
 				await wait(25)
 				main.open_pack()
-				await wait(45)
-				if w.begins_with("slide"):
-					main._slide(0.085)
+				await wait(36)
+				var stop: int = 2 if w.begins_with("drag") else main.res.at if w.begins_with("best") else main.cards.size() - 1
+				while main.turn < stop:
+					if not main.busy: main.flip(Vector2(1, 0.3))
 					await wait(2)
-				else:
-					main.show_last(1.0)
-					await wait(52)
+				if w.begins_with("drag"):
+					await wait(8)
+					main._slide(Vector2(0.085, 0.04))
+					await wait(4)
+				else: await wait(30 if w.begins_with("best") else 50)
 		await shot(w)
 	quit()
